@@ -33,7 +33,7 @@ export function validarAsistencia(c: Pick<AsistenciaCfg, "radio_m" | "completo_h
   const en = (v: number, a: number, b: number) => Number.isFinite(v) && v >= a && v <= b;
   if (!Number.isInteger(c.radio_m)) return "El rango del negocio debe ser un número entero de metros.";
   if (!Number.isInteger(c.tolerancia_min)) return "La tolerancia de llegada debe ser un número entero de minutos.";
-  if (!en(c.radio_m, 30, 1000)) return "El rango del negocio debe estar entre 30 y 1000 m.";
+  if (!en(c.radio_m, 20, 1000)) return "El rango del negocio debe estar entre 20 y 1000 m.";
   if (!en(c.completo_h, 1, 16)) return "El turno completo debe estar entre 1 y 16 horas.";
   if (!en(c.medio_h, 0.5, 16) || c.medio_h >= c.completo_h) return "El medio turno debe ser de al menos 0.5 horas y menor que el turno completo.";
   if (!en(c.tolerancia_min, 0, 120)) return "La tolerancia de llegada debe estar entre 0 y 120 min.";
@@ -92,4 +92,35 @@ export function avisoTexto(a: Aviso, distancia?: number | null): string {
     case "retardo": return "Retardo";
     case "pocas_horas": return "Muy pocas horas";
   }
+}
+
+const NUM = String.raw`(-?\d{1,3}(?:\.\d+)?)`;
+const COMA = String.raw`(?:,|%2C)\s*`;
+// [patrón, es el pin del lugar (no el centro del mapa), viene primero la longitud]
+const ENLACES: [RegExp, boolean, boolean][] = [
+  [new RegExp(`!3d${NUM}!4d${NUM}`), true, false], // enlace de un lugar: el pin
+  [new RegExp(`[?&](?:q|ll|query|center)=${NUM}${COMA}${NUM}`), true, false],
+  [new RegExp(`^${NUM}${COMA}${NUM}$`), true, false], // "19.4255, -99.1611"
+  [new RegExp(`@${NUM},${NUM}`), false, false], // hacia donde mira el mapa
+  [new RegExp(`!2d${NUM}!3d${NUM}`), false, true], // mapa incrustado: su centro
+];
+
+/** Coordenadas de un enlace de Google Maps o de "lat, lng". `exacto`: es el pin del lugar; si no, es el centro del mapa. */
+export function coordsDeEnlace(texto: string): { lat: number; lng: number; exacto: boolean } | null {
+  const t = texto.trim();
+  for (const [re, exacto, lngPrimero] of ENLACES) {
+    const m = t.match(re);
+    if (!m) continue;
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    const [lat, lng] = lngPrimero ? [b, a] : [a, b];
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng, exacto };
+  }
+  return null;
+}
+
+/** Acercamiento del mapa para que el círculo del rango mida unos 60 px de radio (mosaicos de 256 px, Web Mercator). */
+export function mapaDelRango(lat: number, radioM: number) {
+  const metrosPorPx0 = 156543.03392 * Math.cos((lat * Math.PI) / 180);
+  const zoom = Math.max(3, Math.min(20, Math.round(Math.log2((metrosPorPx0 * 60) / radioM))));
+  return { zoom, radioPx: (radioM * 2 ** zoom) / metrosPorPx0 };
 }

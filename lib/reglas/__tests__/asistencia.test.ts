@@ -1,6 +1,37 @@
 import { describe, expect, test } from "vitest";
 import type { Settings } from "@/lib/tenant";
-import { asistenciaCfg, avisosDelDia, avisoTexto, diaLaboral, horasSalidaTemprana, validarAsistencia, type Marca } from "../asistencia";
+import { asistenciaCfg, avisosDelDia, avisoTexto, coordsDeEnlace, diaLaboral, horasSalidaTemprana, mapaDelRango, validarAsistencia, type Marca } from "../asistencia";
+
+describe("coordsDeEnlace (pegar enlace de Google Maps)", () => {
+  test("enlace de un lugar: el pin exacto (!3d lat !4d lng)", () =>
+    expect(coordsDeEnlace("https://www.google.com/maps/place/Olaf+Osteria/@19.4255,-99.1637,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d19.4255425!4d-99.1611208"))
+      .toEqual({ lat: 19.4255425, lng: -99.1611208, exacto: true }));
+  test("solo @lat,lng: es el centro del mapa, no el pin", () =>
+    expect(coordsDeEnlace("https://www.google.com/maps/@19.4255,-99.1611,18z")).toEqual({ lat: 19.4255, lng: -99.1611, exacto: false }));
+  test("q=lat,lng y coordenadas sueltas: exactas", () => {
+    expect(coordsDeEnlace("https://maps.google.com/?q=19.4255,-99.1611")).toEqual({ lat: 19.4255, lng: -99.1611, exacto: true });
+    expect(coordsDeEnlace("19.4255425, -99.1611208")).toEqual({ lat: 19.4255425, lng: -99.1611208, exacto: true });
+  });
+  test("mapa incrustado (!2d lng !3d lat): centro del mapa", () =>
+    expect(coordsDeEnlace('<iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3762.69!2d-99.16369042405796!3d19.42558804090314!2m3">'))
+      .toEqual({ lat: 19.42558804090314, lng: -99.16369042405796, exacto: false }));
+  test("enlace corto o texto sin coordenadas: null", () => {
+    expect(coordsDeEnlace("https://maps.app.goo.gl/abc123")).toBeNull();
+    expect(coordsDeEnlace("Liverpool 92")).toBeNull();
+    expect(coordsDeEnlace("@123.5,-99.1")).toBeNull(); // latitud imposible
+  });
+});
+
+describe("mapaDelRango (círculo del rango sobre el mapa)", () => {
+  test("el círculo queda de un tamaño visible (entre 30 y 90 px de radio)", () => {
+    for (const radio of [20, 50, 100, 300, 1000]) {
+      const { radioPx } = mapaDelRango(19.4255, radio);
+      expect(radioPx).toBeGreaterThanOrEqual(30);
+      expect(radioPx).toBeLessThanOrEqual(90);
+    }
+  });
+  test("20 m necesita más acercamiento que 300 m", () => expect(mapaDelRango(19.4255, 20).zoom).toBeGreaterThan(mapaDelRango(19.4255, 300).zoom));
+});
 
 const tz = "America/Mexico_City";
 const cfg = asistenciaCfg({} as Settings);
@@ -67,7 +98,8 @@ describe("avisoTexto", () => {
 describe("validarAsistencia", () => {
   const ok = { radio_m: 100, completo_h: 6, medio_h: 3, tolerancia_min: 10, cierre: "23:00" };
   test("valores por omision son validos", () => expect(validarAsistencia(ok)).toBeNull());
-  test("radio fuera de rango", () => expect(validarAsistencia({ ...ok, radio_m: 20 })).toMatch(/30 y 1000/));
+  test("radio fuera de rango", () => expect(validarAsistencia({ ...ok, radio_m: 19 })).toMatch(/20 y 1000/));
+  test("radio de 20 m es valido (GPS aparte suma hasta otro rango)", () => expect(validarAsistencia({ ...ok, radio_m: 20 })).toBeNull());
   test("turno completo fuera de rango", () => expect(validarAsistencia({ ...ok, completo_h: 17 })).not.toBeNull());
   test("medio turno debe ser menor que completo", () => expect(validarAsistencia({ ...ok, medio_h: 6 })).not.toBeNull());
   test("medio turno minimo 0.5", () => expect(validarAsistencia({ ...ok, medio_h: 0.4 })).not.toBeNull());

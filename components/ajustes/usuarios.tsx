@@ -2,15 +2,16 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, KeyRound, LoaderCircle, MessageCircle, Pencil, RefreshCw, UserMinus, UserPlus } from "lucide-react";
+import { Copy, Ellipsis, KeyRound, LoaderCircle, MessageCircle, Pencil, RefreshCw, Search, UserMinus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
 import type { Role } from "@/lib/tenant";
-import { randomPin, suggestUsername, validUsername } from "@/lib/usuarios";
+import { coincideUsuario, randomPin, suggestUsername, validUsername } from "@/lib/usuarios";
 
 type Member = { user_id: string; username: string | null; display_name: string | null; role: Role; areas: string[] };
 type Staff = { id: string; name: string; area: string | null; user_id: string | null };
@@ -32,6 +33,7 @@ const AYUDA: Record<Role, string> = {
   jefe: "Jefe: los módulos de sus áreas; aprueba y edita. Ve Mi nómina.",
   personal: "Personal: los módulos de sus áreas; captura y consulta. Ve Mi nómina.",
 };
+const SEGMENTOS = [{ value: "todos", label: "Todos" }, ...AREAS, { value: "dueno", label: "Dueños" }];
 const SAVE_ERROR = "No se pudo guardar. Intenta de nuevo.";
 const roleLabel = (r: Role) => ROLES.find((x) => x.value === r)?.label ?? r;
 const areaLabels = (a: string[]) => a.map((k) => AREAS.find((x) => x.value === k)?.label ?? k).join(", ") || "Sin áreas";
@@ -338,6 +340,8 @@ export function Usuarios({ restaurantId, restaurantName = "el restaurante", meId
 }) {
   const [modo, setModo] = useState<Modo>(null);
   const [listo, setListo] = useState<Listo | null>(null);
+  const [texto, setTexto] = useState("");
+  const [segmento, setSegmento] = useState("todos");
   const nameOf = (m: Member) => staff.find((s) => s.user_id === m.user_id)?.name ?? m.display_name ?? m.username ?? "Sin nombre";
   const sorted = [...members].sort((a, b) => nameOf(a).localeCompare(nameOf(b), "es"));
   const close = () => setModo(null);
@@ -345,45 +349,82 @@ export function Usuarios({ restaurantId, restaurantName = "el restaurante", meId
   const title =
     modo?.kind === "alta" ? "Dar de alta usuario" : modo?.kind === "editar" ? "Editar usuario" : modo?.kind === "pin" ? "Cambiar PIN" : "Dar de baja";
 
+  const visibles = sorted.filter((m) => coincideUsuario({ ...m, nombre: nameOf(m) }, texto, segmento));
+
   return (
-    <section className="grid gap-3">
+    <section className="surface grid gap-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-xl">Usuarios</h2>
+        <h2 className="font-display text-xl">
+          Usuarios <span className="font-sans text-sm text-muted-foreground">({members.length})</span>
+        </h2>
         <Button className="min-h-11" onClick={() => setModo({ kind: "alta" })}>
           <UserPlus strokeWidth={1.75} aria-hidden />
           Dar de alta usuario
         </Button>
       </div>
-      <ul className="grid gap-3">
-        {sorted.map((m) => (
-          <li key={m.user_id} className="surface grid gap-2 p-3 sm:grid-cols-[1fr_auto] sm:items-center">
-            <div className="min-w-0">
-              <p className="font-medium [overflow-wrap:anywhere]">{nameOf(m)}</p>
-              <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-                {m.username ? <>Usuario: <span className="font-medium text-foreground">{m.username}</span></> : "Entra con correo"} · {roleLabel(m.role)}
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+        <Input
+          className="h-11 bg-white pl-9 text-base"
+          type="search"
+          placeholder="Buscar por nombre o usuario"
+          aria-label="Buscar usuario"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+        />
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por área">
+        {SEGMENTOS.map((s) => (
+          <button
+            key={s.value}
+            type="button"
+            aria-pressed={segmento === s.value}
+            onClick={() => setSegmento(s.value)}
+            className="min-h-9 rounded-full border border-border px-3 text-sm transition-colors hover:bg-primary/5 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+      <ul className="max-h-[26rem] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-white/60">
+        {visibles.map((m) => (
+          <li key={m.user_id} className="flex items-center gap-3 px-3 py-2">
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium">{nameOf(m)}</p>
+              <p className="truncate text-sm text-muted-foreground">
+                {m.username ?? "Entra con correo"} · {roleLabel(m.role)}
                 {m.role !== "dueno" && ` · ${areaLabels(m.areas)}`}
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {m.role !== "dueno" && m.user_id !== meId && (
-                <Button variant="outline" className="min-h-11" onClick={() => setModo({ kind: "pin", member: m })}>
-                  <KeyRound strokeWidth={1.75} aria-hidden />
-                  Cambiar PIN
-                </Button>
-              )}
-              <Button variant="outline" className="min-h-11" onClick={() => setModo({ kind: "editar", member: m })}>
-                <Pencil strokeWidth={1.75} aria-hidden />
-                Editar
-              </Button>
-              {m.user_id !== meId && (
-                <Button variant="ghost" className="min-h-11" onClick={() => setModo({ kind: "baja", member: m })}>
-                  <UserMinus strokeWidth={1.75} aria-hidden />
-                  Dar de baja
-                </Button>
-              )}
-            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label={`Opciones de ${nameOf(m)}`}
+                className="flex size-11 shrink-0 items-center justify-center rounded-xl outline-none transition-colors hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <Ellipsis className="size-5" strokeWidth={1.75} aria-hidden />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="glass w-48 p-1.5">
+                {m.role !== "dueno" && m.user_id !== meId && (
+                  <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={() => setModo({ kind: "pin", member: m })}>
+                    <KeyRound className="size-5" strokeWidth={1.75} aria-hidden />
+                    Cambiar PIN
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={() => setModo({ kind: "editar", member: m })}>
+                  <Pencil className="size-5" strokeWidth={1.75} aria-hidden />
+                  Editar
+                </DropdownMenuItem>
+                {m.user_id !== meId && (
+                  <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={() => setModo({ kind: "baja", member: m })}>
+                    <UserMinus className="size-5" strokeWidth={1.75} aria-hidden />
+                    Dar de baja
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </li>
         ))}
+        {visibles.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted-foreground">Nadie coincide con la búsqueda.</li>}
       </ul>
       <Dialog open={!!modo} onOpenChange={(o) => !o && close()}>
         <DialogContent className="glass max-h-[90dvh] overflow-y-auto sm:max-w-md">

@@ -8,6 +8,18 @@ export function loginEmail(input: string): string {
   return v.includes("@") ? v : `${v}@${LOGIN_DOMAIN}`;
 }
 
+/** Filtro de Ajustes › Usuarios: texto (nombre o usuario, sin acentos) y segmento ("todos", "dueno" o un área). */
+export function coincideUsuario(
+  u: { nombre: string; username: string | null; role: string; areas: string[] },
+  texto: string,
+  segmento: string,
+): boolean {
+  // Los dueños tienen todas las áreas: solo salen en "Dueños" (y en "Todos").
+  if (segmento === "dueno" ? u.role !== "dueno" : segmento !== "todos" && (u.role === "dueno" || !u.areas.includes(segmento))) return false;
+  const q = plano(texto.trim());
+  return !q || plano(u.nombre).includes(q) || plano(u.username ?? "").includes(q);
+}
+
 export function suggestUsername(name: string): string {
   return plano(name.trim().split(/\s+/)[0] ?? "").replace(/[^a-z0-9.]/g, "");
 }

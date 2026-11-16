@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MapPin } from "lucide-react";
 import { leerUbicacion } from "@/components/asistencia/ubicacion";
-import { type AsistenciaCfg, validarAsistencia } from "@/lib/reglas/asistencia";
+import { type AsistenciaCfg, coordsDeEnlace, mapaDelRango, validarAsistencia } from "@/lib/reglas/asistencia";
 import { createClient } from "@/lib/supabase/client";
 import type { Json } from "@/lib/supabase/types";
 import { cn } from "@/lib/utils";
@@ -89,6 +89,23 @@ export function AsistenciaForm({ restaurantId, asistencia, className }: { restau
   const [medio, setMedio] = useState(String(asistencia.medio_h));
   const [tolerancia, setTolerancia] = useState(String(asistencia.tolerancia_min));
   const [cierre, setCierre] = useState(asistencia.cierre);
+  const [enlace, setEnlace] = useState("");
+  const [avisoEnlace, setAvisoEnlace] = useState("");
+
+  function usarEnlace(v: string) {
+    setEnlace(v);
+    if (!v.trim()) return setAvisoEnlace("");
+    const c = coordsDeEnlace(v);
+    if (!c) {
+      setAvisoEnlace(/goo\.gl/.test(v) ? "Es un enlace corto: ábrelo y copia la dirección completa de la barra." : "No encontré la ubicación en ese enlace.");
+      return;
+    }
+    setLat(c.lat);
+    setLng(c.lng);
+    setPrecision(null);
+    setGuardada(false);
+    setAvisoEnlace(c.exacto ? "Ubicación tomada del enlace. Revisa el mapa y toca Guardar." : "Es el centro del mapa, no el pin: revisa que el círculo quede sobre el restaurante.");
+  }
 
   async function usarUbicacion() {
     setLocBusy(true);
@@ -125,7 +142,8 @@ export function AsistenciaForm({ restaurantId, asistencia, className }: { restau
   return (
     <form noValidate onSubmit={save} className={cn("surface grid gap-4 p-4", className)}>
       <h2 className="font-display text-xl">Asistencia</h2>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid content-start gap-1.5 text-sm">
           <span className="font-medium">Ubicación del restaurante</span>
           <Button type="button" variant="outline" className="min-h-11" disabled={locBusy} onClick={usarUbicacion}>
@@ -141,8 +159,15 @@ export function AsistenciaForm({ restaurantId, asistencia, className }: { restau
           </p>
         </div>
         <label className="grid content-start gap-1.5 text-sm font-medium">
+          O pega el enlace de Google Maps
+          <Input className="h-11" placeholder="Enlace del restaurante en Google Maps" value={enlace} onChange={(e) => usarEnlace(e.target.value)} />
+          <span className="text-xs font-normal text-muted-foreground">
+            {avisoEnlace || "Abre el restaurante en Google Maps y copia la dirección de la barra del navegador."}
+          </span>
+        </label>
+        <label className="grid content-start gap-1.5 text-sm font-medium">
           Rango del negocio (m)
-          <Input className="h-11" type="number" inputMode="numeric" min={30} max={1000} step="1" value={radio} onChange={(e) => setRadio(e.target.value)} />
+          <Input className="h-11" type="number" inputMode="numeric" min={20} max={1000} step="1" value={radio} onChange={(e) => setRadio(e.target.value)} />
         </label>
         <label className="grid content-start gap-1.5 text-sm font-medium">
           Tolerancia de llegada (min)
@@ -161,7 +186,38 @@ export function AsistenciaForm({ restaurantId, asistencia, className }: { restau
           <Input className="h-11" type="time" value={cierre} onChange={(e) => setCierre(e.target.value)} />
         </label>
       </div>
+      <MapaRango lat={lat} lng={lng} radio={Number(radio)} />
+      </div>
       <Button type="submit" className="min-h-11 sm:w-48 sm:justify-self-end" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</Button>
     </form>
+  );
+}
+
+/** Mapa con el pin del restaurante y el círculo del rango encima (el mapa se centra en el pin). */
+function MapaRango({ lat, lng, radio }: { lat: number | null; lng: number | null; radio: number }) {
+  if (lat == null || lng == null)
+    return (
+      <div className="grid min-h-56 place-items-center rounded-xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+        Sin ubicación todavía
+      </div>
+    );
+  const r = Number.isFinite(radio) && radio > 0 ? radio : 100;
+  const { zoom, radioPx } = mapaDelRango(lat, r);
+  return (
+    <figure className="relative min-h-56 overflow-hidden rounded-xl border border-border">
+      <iframe
+        title="Ubicación del restaurante"
+        src={`https://maps.google.com/maps?q=${lat},${lng}&z=${zoom}&output=embed`}
+        className="absolute inset-0 size-full"
+        loading="lazy"
+        referrerPolicy="no-referrer"
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary bg-primary/15"
+        style={{ width: radioPx * 2, height: radioPx * 2 }}
+      />
+      <figcaption className="absolute right-2 bottom-2 rounded-md bg-white/90 px-2 py-1 text-xs font-medium">Rango: {r} m</figcaption>
+    </figure>
   );
 }
