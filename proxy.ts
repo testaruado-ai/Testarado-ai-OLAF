@@ -23,7 +23,9 @@ export async function proxy(request: NextRequest) {
 
   const { data } = await supabase.auth.getClaims();
 
-  if (!data?.claims && request.nextUrl.pathname !== "/login" && !request.nextUrl.pathname.startsWith("/qr/")) {
+  // Sin sesion solo pasan /login, el pase de QR y /api/version (solo dice que version esta publicada).
+  const libre = ["/login", "/api/version"].includes(request.nextUrl.pathname) || request.nextUrl.pathname.startsWith("/qr/");
+  if (!data?.claims && !libre) {
     const redirect = NextResponse.redirect(new URL("/login", request.url));
     response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
     return redirect;
