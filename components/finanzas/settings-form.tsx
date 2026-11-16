@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MapPin } from "lucide-react";
+import { MapPin, QrCode } from "lucide-react";
 import { leerUbicacion } from "@/components/asistencia/ubicacion";
 import { type AsistenciaCfg, coordsDeEnlace, mapaDelRango, validarAsistencia } from "@/lib/reglas/asistencia";
 import { createClient } from "@/lib/supabase/client";
@@ -77,7 +78,7 @@ export function PropinaForm({ restaurantId, tipPct, wineStep }: { restaurantId: 
 }
 
 /** Tarjeta "Asistencia": ubicación del restaurante, rango, turnos, tolerancia y hora de cierre. */
-export function AsistenciaForm({ restaurantId, asistencia, className }: { restaurantId: string; asistencia: AsistenciaCfg; className?: string }) {
+export function AsistenciaForm({ restaurantId, slug, asistencia, className }: { restaurantId: string; slug: string; asistencia: AsistenciaCfg; className?: string }) {
   const [busy, setBusy] = useState(false);
   const [lat, setLat] = useState(asistencia.lat);
   const [lng, setLng] = useState(asistencia.lng);
@@ -141,7 +142,14 @@ export function AsistenciaForm({ restaurantId, asistencia, className }: { restau
 
   return (
     <form noValidate onSubmit={save} className={cn("surface grid gap-4 p-4", className)}>
-      <h2 className="font-display text-xl">Asistencia</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-xl">Asistencia</h2>
+        {/* Para dejarlo abierto en una tablet en la entrada: el equipo lo escanea con la cámara. */}
+        <Link href={`/pantalla-qr/${slug}`} className={buttonVariants({ variant: "outline", className: "min-h-11" })}>
+          <QrCode strokeWidth={1.75} aria-hidden />
+          Mostrar QR de asistencia
+        </Link>
+      </div>
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid content-start gap-1.5 text-sm">

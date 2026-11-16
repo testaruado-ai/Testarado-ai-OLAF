@@ -41,7 +41,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
             </section>
           )}
         </div>
-        <AsistenciaForm className="lg:col-span-3" restaurantId={restaurant.id} asistencia={asistenciaCfg(settings)} />
+        <AsistenciaForm className="lg:col-span-3" restaurantId={restaurant.id} slug={restaurant.slug} asistencia={asistenciaCfg(settings)} />
       </div>
     </>
   );

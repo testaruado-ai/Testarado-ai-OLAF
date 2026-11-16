@@ -157,7 +157,6 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, week,
     asistencia: (
       <div className="p-3">
         <Asistencia
-          slug={slug}
           restaurantId={restaurantId}
           people={people}
           days={days}

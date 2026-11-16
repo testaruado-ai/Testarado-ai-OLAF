@@ -1,11 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
-import { CalendarCheck, Minus, Plus, QrCode, TriangleAlert } from "lucide-react";
+import { CalendarCheck, Minus, Plus, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { areaGroups } from "@/components/horarios/horario";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { num } from "@/lib/format";
@@ -26,8 +25,7 @@ const short = (d: string) => {
 };
 const dayNum = (d: string) => Number(d.slice(8));
 
-export function Asistencia({ slug, restaurantId, people, days, today, closedWeekdays, points, sources, marcas, cfg, tz, shifts, week, asistencias, ajuste, onAjuste, onSaved }: {
-  slug: string;
+export function Asistencia({ restaurantId, people, days, today, closedWeekdays, points, sources, marcas, cfg, tz, shifts, week, asistencias, ajuste, onAjuste, onSaved }: {
   restaurantId: string;
   people: Person[];
   days: string[];
@@ -210,10 +208,6 @@ export function Asistencia({ slug, restaurantId, people, days, today, closedWeek
           <CalendarCheck strokeWidth={1.75} aria-hidden />
           Llenar con el horario
         </Button>
-        <Link href={`/pantalla-qr/${slug}`} className={buttonVariants({ variant: "outline", className: "min-h-11" })}>
-          <QrCode strokeWidth={1.75} aria-hidden />
-          Mostrar QR de asistencia
-        </Link>
       </div>
 
       {/* Desde md: persona x dia */}
