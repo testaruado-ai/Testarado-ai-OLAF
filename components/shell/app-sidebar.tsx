@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { logout } from "@/app/login/actions";
+import { soltarAvisos } from "@/lib/push";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -139,7 +140,7 @@ export function UserMenu({ membership, compact = false }: { membership: Membersh
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={() => void logout()}>
+        <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={() => void soltarAvisos().then(() => logout())}>
           <LogOut className="size-5" strokeWidth={1.75} aria-hidden />
           Cerrar sesión
         </DropdownMenuItem>

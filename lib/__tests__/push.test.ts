@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { esInstalada } from "../instalar";
-import { base64UrlABytes, estadoAvisos, iphoneSinInstalar, urlInterna } from "../push";
+import { base64UrlABytes, estadoAvisos, iphoneSinInstalar, soltarAvisos, urlInterna } from "../push";
 
 const rpc = vi.fn();
-vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc }) }));
+const eq = vi.fn();
+const from = vi.fn(() => ({ delete: () => ({ eq }) }));
+vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc, from }) }));
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1";
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36";
@@ -70,6 +72,53 @@ describe("estadoAvisos con permiso", () => {
     simular(null);
     expect(await estadoAvisos()).toBe("inactivo");
     expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("soltarAvisos (cerrar sesion)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    eq.mockReset();
+    from.mockClear();
+  });
+  test("borra la suscripcion de la cuenta y deja la del navegador (la siguiente cuenta la toma sola)", async () => {
+    const unsubscribe = vi.fn(async () => true);
+    simular({ ...SUB, endpoint: "https://push.example.com/x", unsubscribe });
+    eq.mockResolvedValue({ error: null });
+    await soltarAvisos();
+    expect(from).toHaveBeenCalledWith("push_subscriptions");
+    expect(eq).toHaveBeenCalledWith("endpoint", "https://push.example.com/x");
+    expect(unsubscribe).not.toHaveBeenCalled();
+  });
+  test("si el borrado falla la da de baja en el navegador", async () => {
+    const unsubscribe = vi.fn(async () => true);
+    simular({ ...SUB, endpoint: "https://push.example.com/x", unsubscribe });
+    eq.mockResolvedValue({ error: { message: "x" } });
+    await soltarAvisos();
+    expect(unsubscribe).toHaveBeenCalled();
+  });
+  test("si el borrado se cuelga, a los 3 s la da de baja y deja cerrar sesion", async () => {
+    vi.useFakeTimers();
+    try {
+      const unsubscribe = vi.fn(async () => true);
+      simular({ ...SUB, endpoint: "https://push.example.com/x", unsubscribe });
+      eq.mockReturnValue(new Promise(() => {}));
+      const p = soltarAvisos();
+      await vi.advanceTimersByTimeAsync(3000);
+      await expect(p).resolves.toBeUndefined();
+      expect(unsubscribe).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  test("sin suscripcion no hace nada", async () => {
+    simular(null);
+    await soltarAvisos();
+    expect(eq).not.toHaveBeenCalled();
+  });
+  test("si algo truena no detiene el cierre de sesion", async () => {
+    vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => { throw new Error("x"); } } });
+    await expect(soltarAvisos()).resolves.toBeUndefined();
   });
 });
 

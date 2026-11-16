@@ -11,7 +11,7 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(d.title || "Testarudo", {
       body: d.body || "",
       icon: "/icon-192.png",
-      badge: "/icon-192.png",
+      badge: "/badge-96.png", // Android usa solo la silueta (blanco sobre transparente)
       data: { url: d.url },
     }),
   );

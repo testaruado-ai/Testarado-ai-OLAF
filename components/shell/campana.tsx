@@ -67,16 +67,19 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
   );
 
   // Tocar la notificación del celular abre la app con ?aviso=<id>: se marca leído (idempotente) y se quita el parámetro.
+  // Se lee al crear el estado, así las dos campanitas (celular y escritorio) lo ven antes de que la primera lo quite.
+  const [avisoUrl] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(location.search).get("aviso")));
   useEffect(() => {
+    if (!avisoUrl) return;
     const params = new URLSearchParams(location.search);
-    const id = params.get("aviso");
-    if (!id) return;
-    params.delete("aviso");
-    const resto = params.toString();
-    history.replaceState(null, "", location.pathname + (resto ? `?${resto}` : "") + location.hash);
-    void createClient().from("notificaciones").update({ read_at: new Date().toISOString() }).eq("id", id).is("read_at", null)
+    if (params.has("aviso")) {
+      params.delete("aviso");
+      const resto = params.toString();
+      history.replaceState(null, "", location.pathname + (resto ? `?${resto}` : "") + location.hash);
+    }
+    void createClient().from("notificaciones").update({ read_at: new Date().toISOString() }).eq("id", avisoUrl).is("read_at", null)
       .then(() => void refetch());
-  }, [refetch]);
+  }, [avisoUrl, refetch]);
 
   function alAbrir(v: boolean) {
     setOpen(v);
@@ -112,7 +115,8 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
 
   async function activar() {
     const r = await activarAvisos(VAPID!);
-    if (r === "error") toast.error("No se pudieron activar los avisos. Intenta de nuevo.");
+    if (r !== "error") return setEstado(r); // activarAvisos ya guardó: no se vuelve a llamar al rpc
+    toast.error("No se pudieron activar los avisos. Intenta de nuevo.");
     setEstado(await estadoAvisos());
   }
 
@@ -170,7 +174,7 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
               <p className="text-muted-foreground">Para recibir avisos en tu iPhone: Compartir → Agregar a inicio, y abre la app desde ahí.</p>
             )}
             {!instalada && evento && (
-              <Button variant="outline" className="min-h-11" onClick={() => void evento.prompt().finally(() => setInstalar(null))}>
+              <Button variant="outline" className="min-h-11" onClick={() => void evento.prompt().catch(() => {}).finally(() => setInstalar(null))}>
                 Instalar app
               </Button>
             )}

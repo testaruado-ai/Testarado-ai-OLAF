@@ -51,6 +51,24 @@ export async function resincronizarSuscripcion(): Promise<boolean> {
   }
 }
 
+/**
+ * Al cerrar sesión: este aparato deja de recibir los avisos de la cuenta. Nunca truena ni tarda más de 3 s.
+ * Si se borra la fila, la suscripción del navegador se queda y la siguiente cuenta que entra la toma sola.
+ * Si el borrado falla o se cuelga (mala señal), se da de baja en el navegador: el servicio responde 410
+ * y la función avisos borra la fila.
+ */
+export async function soltarAvisos(): Promise<void> {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    if (!sub) return;
+    const borrado = Promise.resolve(createClient().from("push_subscriptions").delete().eq("endpoint", sub.endpoint))
+      .then(({ error }) => !error, () => false);
+    const ok = await Promise.race([borrado, new Promise<boolean>((r) => setTimeout(() => r(false), 3000))]);
+    if (!ok) await sub.unsubscribe();
+  } catch {}
+}
+
 /** Solo rutas internas: lo que el navegador resuelve a otro origen cae al inicio del restaurante. */
 export function urlInterna(url: string, slug: string, origin: string) {
   try {

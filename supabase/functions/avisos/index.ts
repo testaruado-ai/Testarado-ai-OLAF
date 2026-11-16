@@ -57,7 +57,8 @@ Deno.serve(async (req) => {
         .eq("user_id", a.user_id);
       if (subsErr) {
         console.error("suscripciones: error");
-        await db.from("notificaciones").update({ push_sent_at: null }).eq("id", a.id); // se reintenta
+        const { error: soltarErr } = await db.from("notificaciones").update({ push_sent_at: null }).eq("id", a.id); // se reintenta
+        if (soltarErr) console.error("liberar aviso: error");
         marcados--;
         continue;
       }
