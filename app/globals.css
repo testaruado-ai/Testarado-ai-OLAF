@@ -1,0 +1,161 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-display: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-ref: var(--ref);
+  --color-ok: var(--ok);
+  --color-cream: var(--cream);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: 1rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  color-scheme: light;
+  --brand: #504A2C;
+  --up: #3A6EA5; /* fuerte o bueno */
+  --down: #C0493A; /* flojo o malo */
+  --ref: #C9973F; /* referencia: semana pasada y nomina */
+  --ok: #4C9A48; /* recibido: llego (semaforo del pedido) */
+  --cream: #E5E1D8;
+  --ink: color-mix(in oklab, var(--brand) 70%, black);
+  --background: color-mix(in oklab, var(--cream) 35%, white); /* papel claro; la cuadricula usa el crema */
+  --foreground: var(--ink);
+  --card: #fff;
+  --card-foreground: var(--ink);
+  --popover: #fff;
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: #fff;
+  --secondary: color-mix(in oklab, var(--cream) 80%, var(--brand));
+  --secondary-foreground: var(--ink);
+  --muted: color-mix(in oklab, var(--cream) 85%, var(--brand));
+  --muted-foreground: color-mix(in oklab, var(--brand) 85%, black);
+  --accent: color-mix(in oklab, var(--cream) 80%, var(--brand));
+  --accent-foreground: var(--ink);
+  --destructive: oklch(0.52 0.2 27);
+  --border: color-mix(in oklab, var(--cream) 75%, var(--brand));
+  --input: color-mix(in oklab, var(--cream) 65%, var(--brand));
+  --ring: var(--brand);
+  --chart-1: var(--brand);
+  --chart-2: color-mix(in oklab, var(--brand) 70%, white);
+  --chart-3: #B8893A;
+  --chart-4: color-mix(in oklab, var(--brand) 45%, white);
+  --chart-5: color-mix(in oklab, var(--brand) 25%, white);
+  --radius: 0.75rem; /* controles 12 px; tarjetas 16 px con rounded-2xl */
+  --sidebar: transparent;
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: #fff;
+  --sidebar-accent: color-mix(in oklab, var(--cream) 80%, var(--brand));
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--brand);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* Cuadricula tipo papel: lineas de 1 px en el crema de la marca, cada 24 px */
+body {
+  background-image:
+    linear-gradient(to right, var(--cream) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--cream) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-attachment: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Titulos y cifras: sans pesada con letras juntas. En components para que una utilidad pueda ajustarla. */
+@layer components {
+  .font-display {
+    font-weight: 700;
+    letter-spacing: -0.035em;
+  }
+}
+
+/* Vidrio solo para capas flotantes (menu, barra inferior, dialogos, KPI) */
+.glass {
+  @apply rounded-2xl border border-white/50 bg-white/60 backdrop-blur-xl;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.6);
+}
+
+/* Superficie solida para tablas (todos los modulos): sin contorno, con la sombra de las tarjetas KPI */
+.surface {
+  @apply rounded-2xl bg-white;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Firma del recibo (misma fuente que el PDF) */
+@font-face {
+  font-family: "Firma";
+  src: url("/fonts/dancing-script-600.woff") format("woff");
+  font-weight: 600;
+  font-display: swap;
+}
+.font-firma {
+  font-family: "Firma", cursive;
+  font-weight: 600;
+}

@@ -1,0 +1,282 @@
+"use client";
+
+import { useState } from "react";
+import { Banknote, ChevronDown, HandCoins, TriangleAlert, Users } from "lucide-react";
+import { useReducedMotion } from "motion/react";
+import { KpiCard } from "@/components/inicio/kpi-card";
+import { MiniBars } from "@/components/inicio/mini-bars";
+import { Ring } from "@/components/inicio/ring";
+import { money } from "@/lib/format";
+import { expectedDays } from "@/lib/reglas/nomina";
+import { pctChange, shiftWeek, weekDays } from "@/lib/reglas/semana";
+import { dayTone, daySale, saleAverage, weekTotals, type SaleDay } from "@/lib/reglas/ventas";
+import type { AsistenciaCfg, Marca } from "@/lib/reglas/asistencia";
+import { tipPool } from "@/lib/reglas/propinas";
+import type { Brand } from "@/lib/tenant";
+import {
+  countableDays, payRows, prevElapsed, payTotals, saleAlertText, saleAlerts, scheduleDiffs, sectionToOpen, stepTone, weekPeople,
+  type Mark, type Paid, type Section, type Shift, type Tone,
+} from "./cierre";
+import { EquipoDialog } from "./equipo-dialog";
+import { Pagar } from "./pagar";
+import { Asistencia } from "./asistencia";
+import { isoWeekday, pointKey, type Person, type Points } from "./types";
+import { VentasTab } from "./ventas-tab";
+import { WeekPicker } from "./week-picker";
+
+const DOT: Record<Tone, string> = { down: "bg-down", ref: "bg-ref", ok: "bg-ok", none: "bg-muted-foreground/40" };
+const GOLD = "bg-ref/15 text-[color-mix(in_oklab,var(--ref)_60%,black)]";
+const empty = (day: string): SaleDay => ({ day, cash: 0, cash_tips: 0, debit: 0, credit: 0 });
+const dias = (n: number, m: number) => `${n} de ${m} ${m === 1 ? "día" : "días"}`;
+
+/** Estado de la semana: semaforo, tarjetas y secciones se recalculan de aqui al instante, sin recargar. */
+export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, week, today, initialSection, staff, sales: initialSales, prevSales, points: initialPoints, sources: initialSources, marcas, asistenciaCfg, timezone, prevPoints, shifts, prevShifts, paid: initialPaid, prevPaid, ajuste: initialAjuste, prevAjuste, closedWeekdays, tipPct }: {
+  slug: string;
+  restaurantId: string;
+  restaurantName: string;
+  brand: Brand;
+  week: string;
+  today: string;
+  initialSection: Section | null;
+  staff: Person[];
+  sales: SaleDay[];
+  prevSales: SaleDay[];
+  points: Points;
+  /** Quien escribio cada asistencia: "marcas" (la base, desde las marcas del equipo) o "manual". */
+  sources: Record<string, string>;
+  marcas: (Marca & { staff_id: string })[];
+  asistenciaCfg: AsistenciaCfg;
+  timezone: string;
+  prevPoints: Points;
+  shifts: Shift[];
+  prevShifts: Mark[];
+  paid: Paid[];
+  prevPaid: Paid[];
+  ajuste: Record<string, number>;
+  prevAjuste: Record<string, number>;
+  closedWeekdays: number[];
+  tipPct: number;
+}) {
+  const [sales, setSales] = useState(() => Object.fromEntries(initialSales.map((s) => [s.day, s])));
+  const [points, setPoints] = useState(initialPoints);
+  const [sources, setSources] = useState(initialSources);
+  const [paid, setPaid] = useState(initialPaid);
+  const [ajuste, setAjuste] = useState(initialAjuste);
+  const reduce = useReducedMotion();
+  const days = weekDays(week);
+  const prevDays = weekDays(shiftWeek(week, -1));
+  const closed = (d: string) => closedWeekdays.includes(isoWeekday(d));
+  const countable = countableDays(days, closed, today);
+  const isOpen = (d: string) => !closed(d);
+  const current = days.includes(today);
+
+  const saleRows = days.map((d) => sales[d] ?? empty(d));
+  const weekSale = weekTotals(saleRows).total;
+  const attended = new Set(Object.keys(points).map((k) => k.split("|")[1]));
+  const people = weekPeople(staff, points, days, paid.map((p) => p.staff_id));
+  const pool = tipPool(weekSale, tipPct);
+  const expected = expectedDays(shifts, isOpen, today);
+  const pay = payRows({ people, points, days, pool, paid, expected, ajuste });
+  const totals = payTotals(pay.rows);
+
+  // Semana pasada: misma regla (lo pagado tal cual, lo demas con los sueldos de hoy).
+  // En la semana en curso, venta y propinas se comparan solo con los mismos dias transcurridos.
+  const sameDays = prevElapsed(days, prevDays, today);
+  const prevSale = weekTotals(prevSales).total;
+  const prevSaleSame = weekTotals(prevSales.filter((s) => sameDays.includes(s.day))).total;
+  const prevPool = tipPool(prevSale, tipPct);
+  const prevPoolSame = tipPool(prevSaleSame, tipPct);
+  const prevPay = payRows({
+    people: weekPeople(staff, prevPoints, prevDays, prevPaid.map((p) => p.staff_id)),
+    points: prevPoints,
+    days: prevDays,
+    pool: prevPool,
+    paid: prevPaid,
+    expected: expectedDays(prevShifts, isOpen, today),
+    ajuste: prevAjuste,
+  });
+  const prevTotals = payTotals(prevPay.rows);
+
+  const ventaDays = countable.filter((d) => daySale(sales[d] ?? empty(d)) > 0).length;
+  const asistDays = countable.filter((d) => attended.has(d)).length;
+  const tones = { venta: stepTone(ventaDays, countable.length), asistencia: stepTone(asistDays, countable.length), pagado: stepTone(totals.paid, totals.payable) };
+  const diffs = scheduleDiffs(points, shifts, people.map((p) => p.id), countable).size;
+
+  const [open, setOpen] = useState<Section | null>(() => initialSection ?? sectionToOpen(tones));
+
+  function choose(s: Section | null, scroll = false) {
+    setOpen(s);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("tab");
+    if (s) url.searchParams.set("seccion", s);
+    else url.searchParams.delete("seccion");
+    window.history.replaceState(null, "", url);
+    if (scroll && s) setTimeout(() => document.getElementById(`s-${s}`)?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" }), 50);
+  }
+
+  const light: { key: Section; title: string; tone: Tone; text: string }[] = [
+    { key: "venta", title: "Venta", tone: tones.venta, text: dias(ventaDays, countable.length) },
+    { key: "asistencia", title: "Asistencia", tone: tones.asistencia, text: dias(asistDays, countable.length) },
+    { key: "pagar", title: "Pagado", tone: tones.pagado, text: `${totals.paid} de ${totals.payable}` },
+  ];
+
+  // Tarjetas iguales a las de Inicio: barras por dia (azul fuerte / rojo flojo contra el promedio) y anillo de nomina sobre venta.
+  const daily = days.map((d) => daySale(sales[d] ?? empty(d)));
+  const avg = saleAverage(daily);
+  const icon = { strokeWidth: 1.75, "aria-hidden": true } as const;
+
+  const headers: Record<Section, string> = {
+    venta: `Venta · ${money(weekSale)} · ${dias(ventaDays, countable.length)}`,
+    asistencia: `Asistencia · ${dias(asistDays, countable.length)}${diffs > 0 ? ` · ${diffs} ${diffs === 1 ? "distinto" : "distintos"} al horario` : ""}`,
+    pagar: `Pagar · ${totals.paid} de ${totals.payable} ${totals.payable === 1 ? "pagado" : "pagados"}${totals.signed > 0 ? ` · ${totals.signed} ${totals.signed === 1 ? "firmado" : "firmados"}` : ""}`,
+  };
+  const alerts = saleAlerts(saleRows, countable);
+
+  const body: Record<Section, React.ReactNode> = {
+    venta: (
+      <div className="grid gap-3 p-3">
+        {alerts.length > 0 && (
+          <ul className="grid gap-2">
+            {alerts.map((a) => (
+              <li key={`${a.day}${a.kind}`} className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${GOLD}`}>
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+                {saleAlertText(a)}
+              </li>
+            ))}
+          </ul>
+        )}
+        <VentasTab
+          restaurantId={restaurantId}
+          days={days}
+          sales={sales}
+          closedWeekdays={closedWeekdays}
+          onSaved={(day, field, v) => setSales((s) => ({ ...s, [day]: { ...(s[day] ?? empty(day)), [field]: v } }))}
+        />
+      </div>
+    ),
+    asistencia: (
+      <div className="p-3">
+        <Asistencia
+          slug={slug}
+          restaurantId={restaurantId}
+          people={people}
+          days={days}
+          today={today}
+          closedWeekdays={closedWeekdays}
+          points={points}
+          sources={sources}
+          marcas={marcas}
+          cfg={asistenciaCfg}
+          tz={timezone}
+          shifts={shifts}
+          week={week}
+          asistencias={pay.asistencias}
+          ajuste={ajuste}
+          onAjuste={(id, delta) => setAjuste((a) => ({ ...a, [id]: delta }))}
+          onSaved={(rows) => {
+            setSources((s) => ({ ...s, ...Object.fromEntries(rows.map((r) => [pointKey(r.staff_id, r.day), "manual"])) }));
+            setPoints((p) => ({ ...p, ...Object.fromEntries(rows.map((r) => [pointKey(r.staff_id, r.day), r.points])) }));
+          }}
+        />
+      </div>
+    ),
+    pagar: (
+      <Pagar
+        restaurantId={restaurantId}
+        restaurantName={restaurantName}
+        brand={brand}
+        week={week}
+        days={days}
+        rows={pay.rows}
+        points={points}
+        expected={expected}
+        ajuste={ajuste}
+        pointValue={pay.pointValue}
+        totalPoints={pay.totalPoints}
+        pool={pool}
+        weekSale={weekSale}
+        tipPct={tipPct}
+        salesComplete={countable.length === ventaDays}
+        missingSaleDays={countable.length - ventaDays}
+        onPaid={(p, id) => setPaid((a) => [...a.filter((x) => x.staff_id !== id), ...(p ? [p] : [])])}
+        equipo={<EquipoDialog restaurantId={restaurantId} staff={staff} />}
+      />
+    ),
+  };
+
+  return (
+    <div className="grid gap-4">
+      <WeekPicker slug={slug} week={week} />
+
+      <div className="glass grid grid-cols-3 gap-2 p-2">
+        {light.map(({ key, title, tone, text }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => choose(key, true)}
+            className="min-h-11 rounded-xl px-2 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <span className="flex items-center gap-1.5 text-sm font-medium">
+              <span className={`size-2.5 shrink-0 rounded-full ${DOT[tone]}`} aria-hidden />
+              {title}
+            </span>
+            <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">{tone === "none" ? "—" : text}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <KpiCard
+          label="Venta"
+          value={weekSale}
+          format="money"
+          deltaPct={pctChange(weekSale, current ? prevSaleSame : prevSale)}
+          spark={<MiniBars values={daily} tones={daily.map((v) => dayTone(v, avg))} />}
+          icon={<Banknote {...icon} />}
+        />
+        <KpiCard
+          label="Propinas"
+          value={pool}
+          format="money"
+          deltaPct={pctChange(pool, current ? prevPoolSame : prevPool)}
+          spark={<MiniBars values={daily.map((v) => tipPool(v, tipPct))} />}
+          hint={`Punto ${money(pay.pointValue)}`}
+          icon={<HandCoins {...icon} />}
+        />
+        <div className="col-span-2 lg:col-span-1 [&>*]:h-full">
+          <KpiCard
+            label="Nómina"
+            value={totals.nomina}
+            format="money"
+            deltaPct={current ? undefined : pctChange(totals.nomina, prevTotals.nomina)}
+            invert
+            hint={current ? "Semana en curso" : undefined}
+            ring={weekSale > 0 ? <Ring pct={(totals.nomina / weekSale) * 100} tone="ref" caption="de la venta" /> : undefined}
+            icon={<Users {...icon} />}
+          />
+        </div>
+      </div>
+
+      {(["venta", "asistencia", "pagar"] as const).map((s) => {
+        const isOpen = open === s;
+        return (
+          <section key={s} id={`s-${s}`} className="surface scroll-mt-2">
+            <h2>
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-controls={`sec-${s}`}
+                onClick={() => choose(isOpen ? null : s, !isOpen)}
+                className={`flex min-h-[60px] w-full items-center gap-3 bg-card px-4 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${isOpen ? "rounded-t-2xl border-b border-border" : "rounded-2xl"}`}
+              >
+                <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{headers[s]}</span>
+                <ChevronDown strokeWidth={1.75} className={`size-5 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden />
+              </button>
+            </h2>
+            {isOpen && <div id={`sec-${s}`}>{body[s]}</div>}
+          </section>
+        );
+      })}
+    </div>
+  );
+}

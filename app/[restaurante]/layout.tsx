@@ -1,0 +1,102 @@
+import type { Metadata } from "next";
+import { AppSidebar, RestaurantMark, UserMenu } from "@/components/shell/app-sidebar";
+import { Campana } from "@/components/shell/campana";
+import { BottomNav } from "@/components/shell/bottom-nav";
+import { DemoBadge } from "@/components/shell/demo-badge";
+import { PacksStrip } from "@/components/shell/packs-strip";
+import { PageTransition } from "@/components/shell/page-transition";
+import { RegistrarSw } from "@/components/shell/registrar-sw";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { todayIso } from "@/lib/reglas/semana";
+import { createClient } from "@/lib/supabase/server";
+import { getTenant } from "@/lib/tenant";
+
+// El color viene de la base: solo se acepta hex para no inyectar CSS.
+const hex = (v: unknown, fallback: string) =>
+  typeof v === "string" && /^#[0-9a-f]{3,8}$/i.test(v) ? v : fallback;
+
+// Ícono del restaurante en pestaña e iPhone; sin icon_url quedan los del root.
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ restaurante: string }>;
+}): Promise<Metadata> {
+  const { restaurante } = await params;
+  const { restaurant } = await getTenant(restaurante);
+  const icon = restaurant.brand.icon_url;
+  return icon ? { icons: { icon, apple: icon } } : {};
+}
+
+export default async function RestauranteLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ restaurante: string }>;
+}) {
+  const { restaurante } = await params;
+  const { restaurant, membership, userId } = await getTenant(restaurante);
+  const { brand, settings } = restaurant;
+  const day = todayIso(new Date(), settings.timezone);
+
+  const supabase = await createClient();
+  const { data: packs } = await supabase
+    .from("packs")
+    .select("service, people, reservations, updated_at")
+    .eq("restaurant_id", restaurant.id)
+    .eq("day", day);
+
+  // Solo jefe y personal tienen "Mi nomina"; al dueno no se le consulta nada.
+  let porFirmar = 0;
+  if (membership.role !== "dueno" && restaurant.modules.includes("buzon")) {
+    const { data } = await supabase.rpc("mis_recibos");
+    porFirmar = (data ?? []).filter((r) => !r.signed_at).length;
+  }
+  const badges = { buzon: porFirmar };
+
+  // RLS deja ver solo los avisos del propio usuario.
+  const [{ data: avisos }, { count: sinLeer }] = await Promise.all([
+    supabase.from("notificaciones").select("id, titulo, cuerpo, url, created_at, read_at").eq("restaurant_id", restaurant.id).order("created_at", { ascending: false }).limit(20),
+    supabase.from("notificaciones").select("id", { count: "exact", head: true }).eq("restaurant_id", restaurant.id).is("read_at", null),
+  ]);
+  const campana = <Campana restaurantId={restaurant.id} initial={avisos ?? []} unread={sinLeer ?? 0} slug={restaurante} />;
+
+  const demo = settings.demo === true;
+
+  return (
+    <SidebarProvider>
+      <RegistrarSw />
+      {/* En :root para que los tokens derivados (color-mix) y los portales (dialogos, menus) usen la marca. */}
+      <style>{`:root{--brand:${hex(brand.primary, "#504A2C")};--cream:${hex(brand.cream, "#E5E1D8")}}`}</style>
+      <AppSidebar restaurant={restaurant} membership={membership} badges={badges} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex flex-col gap-3 px-4 pt-[max(env(safe-area-inset-top),0.75rem)] lg:flex-row lg:items-center lg:justify-between md:px-6 md:pt-6">
+          <div className="flex items-center justify-between gap-3 md:hidden">
+            <RestaurantMark restaurant={restaurant} />
+            <div className="flex items-center gap-1.5">
+              {demo && <DemoBadge />}
+              {campana}
+              <UserMenu membership={membership} compact />
+            </div>
+          </div>
+          <PacksStrip
+            restaurantId={restaurant.id}
+            userId={userId}
+            day={day}
+            timezone={settings.timezone}
+            canEdit={membership.role !== "personal"}
+            initial={packs ?? []}
+          />
+          <div className="hidden items-center gap-2 self-start md:flex lg:self-auto">
+            {demo && <DemoBadge />}
+            {campana}
+          </div>
+        </header>
+        <main className="flex-1 px-4 pt-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:px-6 md:pt-8 md:pb-10">
+          <PageTransition>{children}</PageTransition>
+        </main>
+      </div>
+      <BottomNav restaurant={restaurant} role={membership.role} areas={membership.areas} badges={badges} />
+    </SidebarProvider>
+  );
+}

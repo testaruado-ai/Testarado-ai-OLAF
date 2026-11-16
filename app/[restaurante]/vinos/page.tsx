@@ -1,0 +1,64 @@
+import { PageHeader } from "@/components/shell/page-header";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WineOrder } from "@/components/vinos/wine-order";
+import { WineTable } from "@/components/vinos/wine-table";
+import type { SavedOrder } from "@/components/vinos/order-doc";
+import { WINE_SELECT, type Wine } from "@/components/vinos/types";
+import { createClient } from "@/lib/supabase/server";
+import { requireModule } from "@/lib/tenant";
+
+export default async function Page({ params }: { params: Promise<{ restaurante: string }> }) {
+  const { restaurant, membership } = await requireModule((await params).restaurante, "vinos");
+  const supabase = await createClient();
+  const [{ data: rows }, { data: sup }, { data: hist }] = await Promise.all([
+    supabase.from("wines").select(WINE_SELECT).eq("restaurant_id", restaurant.id).order("name"),
+    supabase.from("suppliers").select("id, name, email, phone").eq("restaurant_id", restaurant.id).order("name"),
+    // Ultimos pedidos: el primero fija el proveedor por defecto y todos alimentan el historial.
+    supabase
+      .from("wine_orders")
+      .select("id, supplier_id, ordered_on, wine_order_lines(id, wine_id, qty, unit_cost, received_at)")
+      .eq("restaurant_id", restaurant.id)
+      .order("ordered_on", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(10),
+  ]);
+  const orders: SavedOrder[] = (hist ?? []).map(({ wine_order_lines, ...o }) => ({ ...o, lines: wine_order_lines }));
+  const wines = (rows ?? []) as Wine[];
+  const withCost = new Set(wines.filter((w) => w.cost != null).map((w) => w.supplier_id));
+  const suppliers = (sup ?? []).filter((s) => withCost.has(s.id));
+
+  const canEdit = membership.role === "dueno" || (membership.role === "jefe" && membership.areas.includes("barra"));
+
+  return (
+    <>
+      <PageHeader title="Vinos" subtitle={`${wines.length} etiquetas · ${wines.filter((w) => w.on_list).length} en carta`} />
+      <Tabs defaultValue="catalogo" className="gap-4">
+        <TabsList className="h-auto">
+          <TabsTrigger value="catalogo" className="min-h-11 px-4">
+            Catálogo
+          </TabsTrigger>
+          <TabsTrigger value="pedido" className="min-h-11 px-4">
+            Pedido a proveedor
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="catalogo" keepMounted>
+          <WineTable wines={wines} step={restaurant.settings.wine_rounding_step} canEdit={canEdit} isOwner={membership.role === "dueno"} />
+        </TabsContent>
+        <TabsContent value="pedido">
+          <WineOrder
+            restaurantId={restaurant.id}
+            timezone={restaurant.settings.timezone}
+            suppliers={suppliers}
+            allSuppliers={sup ?? []}
+            defaultSupplierId={orders[0]?.supplier_id ?? null}
+            wines={wines}
+            canEdit={canEdit}
+            brand={restaurant.brand}
+            restaurantName={restaurant.name}
+            orders={orders}
+          />
+        </TabsContent>
+      </Tabs>
+    </>
+  );
+}

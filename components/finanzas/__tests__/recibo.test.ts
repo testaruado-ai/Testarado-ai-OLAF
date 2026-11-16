@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import { weekDays } from "@/lib/reglas/semana";
+import { payRows } from "../cierre";
+import { desglose, firmadoTexto, fromMisRecibos, fromPayRow } from "../recibo";
+import type { Person } from "../types";
+
+const person: Person = { id: "a", name: "Ana", area: "sala", monthly_salary: 15000, fixed_weekly: null, gets_tips: true, active: true, user_id: null };
+const days = weekDays("2026-11-09");
+const points = Object.fromEntries(days.slice(1).map((d) => [`a|${d}`, 1]));
+const ctx = (totalPoints: number) => ({ week: "2026-11-09", days, points, pool: 7000, totalPoints, expected: () => true });
+const paid = { staff_id: "a", dias: 6, puntos: 6, nomina: 3214.28, propina: 7000 };
+
+describe("fromPayRow", () => {
+  it("con pago congelado usa lo congelado y la firma", () => {
+    const { rows, totalPoints } = payRows({ expected: () => true, people: [person], points, days, pool: 7000, paid: [{ ...paid, sueldo_mensual: 9000, pago_fijo: false, bolsa: 13000, puntos_total: 40, signed_at: "2026-11-16T16:42:00Z", signed_name: "Ana P" }] });
+    const r = fromPayRow(rows[0], ctx(totalPoints));
+    expect(r).toMatchObject({ sueldoMensual: 9000, bolsa: 13000, puntosTotal: 40, pagoFijo: false, firma: { nombre: "Ana P", fecha: "2026-11-16T16:42:00Z" } });
+    expect(r.asistencia).toHaveLength(6);
+  });
+  it("sin pago usa lo actual", () => {
+    const { rows, totalPoints } = payRows({ expected: () => true, people: [person], points, days, pool: 7000, paid: [] });
+    const r = fromPayRow(rows[0], ctx(totalPoints));
+    expect(r).toMatchObject({ sueldoMensual: 15000, bolsa: 7000, puntosTotal: 6, pagoFijo: false, firma: null, nombre: "Ana", total: rows[0].total });
+  });
+  it("con now la asistencia es null", () => {
+    const { rows, totalPoints } = payRows({ expected: () => true, people: [person], points, days, pool: 7000, paid: [{ ...paid, dias: 5, puntos: 5, nomina: 100, propina: 100 }] });
+    expect(rows[0].now).not.toBeNull();
+    expect(fromPayRow(rows[0], ctx(totalPoints)).asistencia).toBeNull();
+  });
+});
+
+// Lunes cerrado: el empleado no ve su horario, asi que sus turnos son los dias abiertos.
+const abierto = (d: string) => d !== "2026-11-09";
+const fila = { id: "x", week: "2026-11-09", nomina: 1, propina: 1, sueldo_mensual: 10000, pago_fijo: false, bolsa: 100, puntos_total: 10, signed_at: null, signed_name: null, staff_name: "Ana", staff_area: null };
+// Falta el martes, medio turno el domingo: 7 - 1 - 1/2 = 5.5.
+const lista = ["2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14"].map((day) => ({ day, points: 1 })).concat({ day: "2026-11-15", points: 0.5 });
+
+describe("fromMisRecibos", () => {
+  it("pasa los textos numericos a numeros", () => {
+    const r = fromMisRecibos({ ...fila, dias: "6", puntos: "5.5", nomina: "3214.28", propina: "100.5", sueldo_mensual: "9000", bolsa: "13000", puntos_total: "40", asistencia: [] }, abierto);
+    expect(r).toMatchObject({ dias: 6, puntos: 5.5, nomina: 3214.28, propina: 100.5, total: 3314.78, sueldoMensual: 9000, bolsa: 13000, puntosTotal: 40, firma: null, nombre: "Ana" });
+  });
+  it("cuadra con la regla de 7: trae su semana y sus turnos", () => {
+    const r = fromMisRecibos({ ...fila, dias: "5.5", puntos: "5.5", asistencia: lista }, abierto);
+    expect(r.asistencia).toHaveLength(5);
+    expect(r.turnos).toHaveLength(6);
+  });
+  it("sin turnos en la fila y otro descanso a media semana: no cuadra con los dias abiertos, sin semana", () => {
+    const edras = ["2026-11-10", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15"].map((day) => ({ day, points: 1 }));
+    const r = fromMisRecibos({ ...fila, dias: 7, puntos: 7, asistencia: edras }, abierto);
+    expect(r).toMatchObject({ asistencia: null, turnos: null, dias: 7 });
+  });
+  it("con sus turnos reales (0014) el otro descanso si cuadra", () => {
+    const edras = ["2026-11-10", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15"];
+    const r = fromMisRecibos({ ...fila, dias: 7, puntos: 7, asistencia: edras.map((day) => ({ day, points: 1 })), turnos: edras, ajuste: 0 }, abierto);
+    expect(r.turnos).toEqual(edras);
+    expect(r.asistencia).toHaveLength(5);
+  });
+  it("con el ajuste del dueño cuadra: 5.5 - 2 = 3.5", () => {
+    const r = fromMisRecibos({ ...fila, dias: 3.5, puntos: 3.5, asistencia: lista, ajuste: "-2" }, abierto);
+    expect(r).toMatchObject({ ajuste: -2 });
+    expect(r.asistencia).toHaveLength(5);
+  });
+  it("pago de antes de la regla de 7 (conteo de dias): sin semana", () =>
+    expect(fromMisRecibos({ ...fila, dias: 5, puntos: 4.5, asistencia: lista }, abierto).asistencia).toBeNull());
+  it("puntos distintos de las asistencias: sin semana", () =>
+    expect(fromMisRecibos({ ...fila, dias: 5.5, puntos: 4, asistencia: lista }, abierto).asistencia).toBeNull());
+  it("pago fijo: cuenta solo lo que vino", () => {
+    const finde = ["2026-11-14", "2026-11-15"].map((day) => ({ day, points: 1 }));
+    expect(fromMisRecibos({ ...fila, pago_fijo: true, dias: 2, puntos: 0, asistencia: finde }, abierto).asistencia).toHaveLength(2);
+  });
+});
+
+describe("firmadoTexto", () => {
+  it("usa la hora de Ciudad de Mexico", () => {
+    expect(firmadoTexto("2026-11-16T16:42:00Z")).toBe("Firmado electrónicamente el 16 nov 2026, 10:42");
+  });
+  it("medianoche local es 00, no 24", () => {
+    expect(firmadoTexto("2026-11-16T06:05:00Z")).toBe("Firmado electrónicamente el 16 nov 2026, 00:05");
+  });
+});
+
+describe("desglose", () => {
+  const semana = ["2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15"];
+  const base = {
+    id: "x", nombre: "Alma", area: "cocina", week: "2026-11-09", dias: 5.5, puntos: 5.5, nomina: 1964.29, propina: 1119.34, total: 3083.63,
+    sueldoMensual: 10000, pagoFijo: false, bolsa: 13929.6, puntosTotal: 56, firma: null, asistencia: lista, turnos: semana, ajuste: 0,
+  };
+
+  it("explica asistencias, sueldo y propina en frases", () => {
+    const d = desglose(base);
+    expect(d.semana?.map((x) => x.estado)).toEqual(["descanso", "falta", "completo", "completo", "completo", "completo", "medio"]);
+    expect(d.asistencias).toBe("Asistencias de la semana: 5.5");
+    expect(d.detalle).toBe("De 7: faltaste el mar 10 (−1), medio turno el dom 15 (−½).");
+    expect(d.sueldo).toEqual(["Tu sueldo semanal es de $2,500.00 (7 asistencias).", "Cada asistencia vale $357.14; el medio turno, la mitad."]);
+    expect(d.propina).toEqual([
+      "Juntaste 5.5 puntos, uno por asistencia.",
+      "Cada punto valió $248.74.",
+      "La bolsa de la semana fue de $13,929.60, repartida entre los 56 puntos de todo el equipo.",
+    ]);
+    expect(d.suma).toBe("Sueldo $1,964.29 + Propina $1,119.34");
+  });
+
+  it("semana completa: el descanso se paga", () => {
+    const d = desglose({ ...base, dias: 7, asistencia: semana.map((day) => ({ day, points: 1 })) });
+    expect(d.detalle).toBe("Semana completa: 7. Tu descanso se paga.");
+  });
+
+  it("dia de mas sin turno suma", () => {
+    const d = desglose({ ...base, turnos: semana.slice(1), asistencia: [{ day: semana[0], points: 0.5 }, ...semana.slice(1).map((day) => ({ day, points: 1 }))] });
+    expect(d.detalle).toBe("De 7: día de más el mar 10 (+½).");
+  });
+
+  it("pago fijo sin propina; sin turnos no hay semana", () => {
+    const d = desglose({ ...base, pagoFijo: true, propina: 0, puntos: 0, dias: 1, asistencia: null, turnos: null });
+    expect(d.sueldo).toEqual(["Pago fijo de la semana."]);
+    expect(d.propina).toBeNull();
+    expect(d.suma).toBeNull();
+    expect(d.semana).toBeNull();
+    expect(d.detalle).toBeNull();
+    expect(d.asistencias).toBe("Trabajaste 1 día");
+  });
+
+  it("el ajuste del dueño se explica", () => {
+    const d = desglose({ ...base, dias: 3.5, ajuste: -2 });
+    expect(d.detalle).toBe("De 7: faltaste el mar 10 (−1), medio turno el dom 15 (−½), ajuste (−2).");
+  });
+
+  it("un punto en singular", () => {
+    expect(desglose({ ...base, puntos: 1 }).propina?.[0]).toBe("Juntaste 1 punto, uno por asistencia.");
+  });
+});

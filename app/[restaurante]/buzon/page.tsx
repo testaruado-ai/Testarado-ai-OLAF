@@ -1,0 +1,25 @@
+import { Buzon } from "@/components/buzon/buzon";
+import { fromMisRecibos } from "@/components/finanzas/recibo";
+import { isoWeekday } from "@/components/finanzas/types";
+import { PageHeader } from "@/components/shell/page-header";
+import { createClient } from "@/lib/supabase/server";
+import { requireModule } from "@/lib/tenant";
+
+export default async function Page({ params }: { params: Promise<{ restaurante: string }> }) {
+  const { restaurant } = await requireModule((await params).restaurante, "buzon");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("mis_recibos");
+  const open = (d: string) => !restaurant.settings.closed_weekdays.includes(isoWeekday(d));
+  const recibos = (data ?? []).map((r) => fromMisRecibos(r, open)).sort((a, b) => b.week.localeCompare(a.week));
+
+  return (
+    <>
+      <PageHeader title="Mi nómina" subtitle="Tus recibos de pago" />
+      {error ? (
+        <p className="surface p-6 text-center text-muted-foreground">No se pudieron cargar tus recibos. Intenta de nuevo.</p>
+      ) : (
+        <Buzon recibos={recibos} restaurantName={restaurant.name} brand={restaurant.brand} timezone={restaurant.settings.timezone} />
+      )}
+    </>
+  );
+}

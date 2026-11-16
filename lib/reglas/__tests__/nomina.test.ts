@@ -1,0 +1,54 @@
+import { describe, expect, test } from "vitest";
+import { expectedDays, weekAttendance, weeklyPay } from "../nomina";
+
+// Semana lun..dom; el lunes cierra. `d` arma los dias: puntos y si le tocaba venir.
+const d = (points: number[], expected: boolean[]) => points.map((p, i) => ({ points: p, expected: expected[i] }));
+const marADom = [false, true, true, true, true, true, true];
+
+describe("weekAttendance (como Olaf Herramientas: empieza en 7)", () => {
+  test("semana completa: 6 turnos y el descanso pagado = 7", () =>
+    expect(weekAttendance(d([0, 1, 1, 1, 1, 1, 1], marADom))).toBe(7));
+  test("dos descansos (5 turnos, vino a todos) = 7", () =>
+    expect(weekAttendance(d([0, 1, 0, 1, 1, 1, 1], [false, true, false, true, true, true, true]))).toBe(7));
+  test("falta el jueves y medio turno el domingo = 5.5", () =>
+    expect(weekAttendance(d([0, 1, 1, 0, 1, 1, 0.5], marADom))).toBe(5.5));
+  test("dia de mas sin turno suma; faltas restan", () =>
+    expect(weekAttendance(d([0, 0.5, 1, 1, 0, 0, 1], [false, false, true, true, true, true, true]))).toBe(5.5));
+  test("puede pasar de 7, como su herramienta (7.5)", () =>
+    expect(weekAttendance(d([0.5, 1, 1, 1, 1, 1, 1], marADom))).toBe(7.5));
+  test("no vino ningun dia = 0", () => expect(weekAttendance(d([0, 0, 0, 0, 0, 0, 0], marADom))).toBe(0));
+  test("ajuste del dueño: alta a media semana (-3)", () =>
+    expect(weekAttendance(d([0, 1, 1, 1, 1, 1, 1], marADom), false, -3)).toBe(4));
+  test("ajuste nunca deja menos de 0", () =>
+    expect(weekAttendance(d([0, 0, 0, 0, 0, 0, 1], marADom), false, -7)).toBe(0));
+  test("ajuste positivo aunque no haya venido (lo decide el dueño)", () =>
+    expect(weekAttendance(d([0, 0, 0, 0, 0, 0, 0], marADom), false, 2)).toBe(2));
+  test("pago fijo cuenta solo lo que vino", () =>
+    expect(weekAttendance(d([0, 0, 0, 0, 0, 1, 1], marADom), true)).toBe(2));
+});
+
+describe("expectedDays", () => {
+  const days = ["2026-11-09", "2026-11-10", "2026-11-11"];
+  const open = (day: string) => day !== days[0];
+  test("con turnos: solo sus dias de turno", () => {
+    const e = expectedDays([{ staff_id: "a", day: days[2] }], open, "9999-12-31");
+    expect(days.map((x) => e("a", x))).toEqual([false, false, true]);
+  });
+  test("sin turnos esa semana: los dias abiertos", () => {
+    const e = expectedDays([{ staff_id: "a", day: days[2] }], open, "9999-12-31");
+    expect(days.map((x) => e("b", x))).toEqual([false, true, true]);
+  });
+  test("despues de hoy no cuenta", () => {
+    const e = expectedDays([], open, days[1]);
+    expect(days.map((x) => e("b", x))).toEqual([false, true, false]);
+  });
+});
+
+describe("weeklyPay", () => {
+  test("mensual: 7 asistencias = sueldo semanal", () => expect(weeklyPay({ monthly_salary: 10000, fixed_weekly: null }, 7)).toBe(2500));
+  test("con medio turno: igual que Olaf Herramientas ($10,000, 6.5 asistencias)", () =>
+    expect(weeklyPay({ monthly_salary: 10000, fixed_weekly: null }, 6.5)).toBe(2321.43));
+  test("fijo semanal", () => expect(weeklyPay({ monthly_salary: 0, fixed_weekly: 2500 }, 2)).toBe(2500));
+  test("fijo sin dias no paga", () => expect(weeklyPay({ monthly_salary: 0, fixed_weekly: 2500 }, 0)).toBe(0));
+  test("fijo con medio dia paga", () => expect(weeklyPay({ monthly_salary: 0, fixed_weekly: 2500 }, 0.5)).toBe(2500));
+});
