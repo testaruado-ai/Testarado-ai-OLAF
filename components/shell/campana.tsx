@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { getInstalar, setInstalar, subscribeInstalar, esInstalada } from "@/lib/instalar";
-import { activarAvisos, estadoAvisos, urlInterna, type EstadoAvisos } from "@/lib/push";
+import { activarAvisos, desactivarAvisos, estadoAvisos, urlInterna, type EstadoAvisos } from "@/lib/push";
 import { useRealtime } from "@/lib/realtime";
 import { createClient } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/supabase/types";
@@ -33,8 +32,7 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
   const [items, setItems] = useState(initial);
   const [unread, setUnread] = useState(unread0);
   const [estado, setEstado] = useState<EstadoAvisos | null>(null);
-  const [instalada, setInstalada] = useState(true);
-  const evento = useSyncExternalStore(subscribeInstalar, getInstalar, () => null);
+  const [cambiando, setCambiando] = useState(false);
 
   const refetch = useCallback(async () => {
     const supabase = createClient();
@@ -84,8 +82,6 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
   function alAbrir(v: boolean) {
     setOpen(v);
     if (!v) return;
-    const standalone = esInstalada();
-    setInstalada(standalone);
     void estadoAvisos().then(setEstado);
   }
 
@@ -114,10 +110,21 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
   }
 
   async function activar() {
+    setCambiando(true);
     const r = await activarAvisos(VAPID!);
+    setCambiando(false);
     if (r !== "error") return setEstado(r); // activarAvisos ya guardó: no se vuelve a llamar al rpc
     toast.error("No se pudieron activar los avisos. Intenta de nuevo.");
     setEstado(await estadoAvisos());
+  }
+
+  async function desactivar() {
+    setCambiando(true);
+    const ok = await desactivarAvisos();
+    setCambiando(false);
+    if (!ok) return void toast.error("No se pudieron desactivar los avisos. Intenta de nuevo.");
+    setEstado("inactivo");
+    toast.success("Avisos desactivados en este aparato");
   }
 
   return (
@@ -163,20 +170,22 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
             ))}
           </ul>
           <div className="grid gap-3 border-t border-primary/10 pt-3 text-sm">
-            {estado === "activo" && <p className="text-muted-foreground">Avisos activos en este celular</p>}
+            {estado === "activo" && (
+              <>
+                <p className="text-muted-foreground">Avisos activos en este celular</p>
+                <Button variant="outline" className="min-h-11" disabled={cambiando} onClick={() => void desactivar()}>
+                  Desactivar avisos
+                </Button>
+              </>
+            )}
             {estado === "inactivo" && VAPID && (
-              <Button className="min-h-11" onClick={() => void activar()}>
+              <Button className="min-h-11" disabled={cambiando} onClick={() => void activar()}>
                 Activar avisos en este celular
               </Button>
             )}
             {estado === "bloqueado" && <p className="text-muted-foreground">Los avisos están bloqueados. Actívalos en los ajustes del navegador.</p>}
             {estado === "iphone_sin_instalar" && (
               <p className="text-muted-foreground">Para recibir avisos en tu iPhone: Compartir → Agregar a inicio, y abre la app desde ahí.</p>
-            )}
-            {!instalada && evento && (
-              <Button variant="outline" className="min-h-11" onClick={() => void evento.prompt().catch(() => {}).finally(() => setInstalar(null))}>
-                Instalar app
-              </Button>
             )}
             {estado === "no_soportado" && (
               <p className="text-muted-foreground">Este navegador no recibe avisos. En Android ábrela en Chrome; en iPhone, instálala desde Safari.</p>

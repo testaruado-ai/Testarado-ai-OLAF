@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { esInstalada } from "../instalar";
-import { base64UrlABytes, estadoAvisos, iphoneSinInstalar, soltarAvisos, urlInterna } from "../push";
+import { base64UrlABytes, desactivarAvisos, estadoAvisos, iphoneSinInstalar, soltarAvisos, urlInterna } from "../push";
 
 const rpc = vi.fn();
 const eq = vi.fn();
@@ -72,6 +72,38 @@ describe("estadoAvisos con permiso", () => {
     simular(null);
     expect(await estadoAvisos()).toBe("inactivo");
     expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("desactivarAvisos (boton Desactivar avisos)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    eq.mockReset();
+    from.mockClear();
+  });
+  test("borra la suscripcion de la cuenta y la da de baja en el navegador", async () => {
+    const unsubscribe = vi.fn(async () => true);
+    simular({ ...SUB, endpoint: "https://push.example.com/x", unsubscribe });
+    eq.mockResolvedValue({ error: null });
+    expect(await desactivarAvisos()).toBe(true);
+    expect(eq).toHaveBeenCalledWith("endpoint", "https://push.example.com/x");
+    expect(unsubscribe).toHaveBeenCalled();
+  });
+  test("si el borrado falla igual la da de baja (la funcion avisos borra la fila al recibir 410)", async () => {
+    const unsubscribe = vi.fn(async () => true);
+    simular({ ...SUB, endpoint: "https://push.example.com/x", unsubscribe });
+    eq.mockResolvedValue({ error: { message: "x" } });
+    expect(await desactivarAvisos()).toBe(true);
+    expect(unsubscribe).toHaveBeenCalled();
+  });
+  test("sin suscripcion ya estan apagados", async () => {
+    simular(null);
+    expect(await desactivarAvisos()).toBe(true);
+    expect(eq).not.toHaveBeenCalled();
+  });
+  test("si truena regresa false", async () => {
+    vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => { throw new Error("x"); } } });
+    expect(await desactivarAvisos()).toBe(false);
   });
 });
 

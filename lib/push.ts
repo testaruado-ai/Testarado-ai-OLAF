@@ -51,6 +51,19 @@ export async function resincronizarSuscripcion(): Promise<boolean> {
   }
 }
 
+/** Botón "Desactivar avisos": borra la suscripción de la cuenta y la da de baja en este navegador. */
+export async function desactivarAvisos(): Promise<boolean> {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    if (!sub) return true;
+    await createClient().from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
+    return await sub.unsubscribe(); // aunque el borrado falle: el servicio responde 410 y la función avisos la borra
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Al cerrar sesión: este aparato deja de recibir los avisos de la cuenta. Nunca truena ni tarda más de 3 s.
  * Si se borra la fila, la suscripción del navegador se queda y la siguiente cuenta que entra la toma sola.
