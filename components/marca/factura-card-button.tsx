@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download } from "lucide-react";
+import { Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PdfReady } from "@/components/vinos/pdf-ready";
@@ -26,11 +26,18 @@ export function FacturaCardButton({ restaurant, brand }: { restaurant: string; b
 
   return (
     <>
-      <Button variant="outline" className="min-h-11 self-start" onClick={build} disabled={busy}>
-        <Download strokeWidth={1.75} aria-hidden />
-        {busy ? "Creando tarjeta…" : "Descargar tarjeta de factura"}
+      <Button className="min-h-11" onClick={build} disabled={busy}>
+        <Share2 strokeWidth={1.75} aria-hidden />
+        {busy ? "Creando tarjeta…" : "Compartir o descargar"}
       </Button>
-      {file && <PdfReady file={file} title="Tarjeta lista" onClose={() => setFile(null)} />}
+      {file && (
+        <PdfReady
+          file={file}
+          title="Tarjeta de factura lista"
+          whatsapp={`Tarjeta de factura de ${restaurant}, para imprimir y poner en las mesas. El QR abre un correo a ${brand.billing_email}.`}
+          onClose={() => setFile(null)}
+        />
+      )}
     </>
   );
 }

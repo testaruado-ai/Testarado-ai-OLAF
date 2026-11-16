@@ -1,9 +1,8 @@
 import { Usuarios } from "@/components/ajustes/usuarios";
 import { FacturaCardButton } from "@/components/marca/factura-card-button";
-import { SettingsForm } from "@/components/finanzas/settings-form";
+import { AsistenciaForm, PropinaForm } from "@/components/finanzas/settings-form";
 import { PageHeader } from "@/components/shell/page-header";
 import { asistenciaCfg } from "@/lib/reglas/asistencia";
-import { MODULES } from "@/lib/modulos";
 import { createClient } from "@/lib/supabase/server";
 import { requireModule, type Role } from "@/lib/tenant";
 
@@ -15,64 +14,34 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
     supabase.from("memberships").select("user_id, username, display_name, role, areas").eq("restaurant_id", restaurant.id),
     supabase.from("staff").select("id, name, area, user_id").eq("restaurant_id", restaurant.id).eq("active", true).order("name"),
   ]);
-  const active = MODULES.filter((m) => restaurant.modules.includes(m.key));
 
+  // Escritorio: Usuarios a la izquierda; Propina y Tarjeta de factura a la derecha; Asistencia abajo a lo ancho.
   return (
     <>
-      <PageHeader title="Ajustes" subtitle="Usuarios, propina y marca" />
-      <div className="grid gap-6">
-        <Usuarios
-          restaurantId={restaurant.id}
-          restaurantName={restaurant.name}
-          meId={userId}
-          members={(members ?? []).map((m) => ({ ...m, role: m.role as Role }))}
-          staff={staff ?? []}
-        />
-        <SettingsForm restaurantId={restaurant.id} tipPct={settings.tip_pct} wineStep={settings.wine_rounding_step} asistencia={asistenciaCfg(settings)} />
-        <section className="surface grid max-w-md gap-3 p-4">
-          <h2 className="font-display text-xl">Marca</h2>
-          <p className="text-sm">{restaurant.name}</p>
-          <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-            {[
-              ["Color principal", brand.primary],
-              ["Color crema", brand.cream],
-            ].map(([k, v]) => (
-              <span key={k} className="flex items-center gap-2">
-                <span className="size-6 rounded-md border border-border" style={{ background: v }} aria-hidden />
-                {k} {v}
-              </span>
-            ))}
-          </div>
-          {(brand.logo_url || brand.isotype_url) && (
-            <div className="flex items-center gap-6">
-              {brand.logo_url && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={brand.logo_url} alt={`Logo de ${restaurant.name}`} className="h-10 w-auto max-w-40 object-contain" />
-              )}
-              {brand.isotype_url && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={brand.isotype_url} alt={`Isotipo de ${restaurant.name}`} className="h-10 w-auto max-w-16 object-contain" />
-              )}
-            </div>
-          )}
+      <PageHeader title="Ajustes" subtitle="Usuarios, propina, asistencia y tarjeta de factura" />
+      <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
+        <div className="lg:col-span-2">
+          <Usuarios
+            restaurantId={restaurant.id}
+            restaurantName={restaurant.name}
+            meId={userId}
+            members={(members ?? []).map((m) => ({ ...m, role: m.role as Role }))}
+            staff={staff ?? []}
+          />
+        </div>
+        <div className="grid gap-6">
+          <PropinaForm restaurantId={restaurant.id} tipPct={settings.tip_pct} wineStep={settings.wine_rounding_step} />
           {brand.billing_email && (
-            <div className="grid gap-2 border-t border-border pt-3">
-              <h3 className="text-sm font-medium">Tarjeta de factura</h3>
-              <p className="text-xs text-muted-foreground">
+            <section className="surface grid gap-3 p-4">
+              <h2 className="font-display text-xl">Tarjeta de factura</h2>
+              <p className="text-sm text-muted-foreground">
                 Para imprimir y poner en las mesas: el QR abre un correo a {brand.billing_email}.
               </p>
               <FacturaCardButton restaurant={restaurant.name} brand={brand} />
-            </div>
+            </section>
           )}
-        </section>
-        <section className="surface grid max-w-md gap-2 p-4">
-          <h2 className="font-display text-xl">Módulos activos</h2>
-          <ul className="flex flex-wrap gap-2">
-            {active.map((m) => (
-              <li key={m.key} className="rounded-full border border-border px-3 py-1 text-sm">{m.label}</li>
-            ))}
-          </ul>
-        </section>
+        </div>
+        <AsistenciaForm className="lg:col-span-3" restaurantId={restaurant.id} asistencia={asistenciaCfg(settings)} />
       </div>
     </>
   );
