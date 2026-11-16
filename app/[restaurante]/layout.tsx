@@ -5,6 +5,7 @@ import { BottomNav } from "@/components/shell/bottom-nav";
 import { DemoBadge } from "@/components/shell/demo-badge";
 import { PacksStrip } from "@/components/shell/packs-strip";
 import { PageTransition } from "@/components/shell/page-transition";
+import { GuardiaQr } from "@/components/shell/guardia-qr";
 import { RegistrarSw } from "@/components/shell/registrar-sw";
 import { VersionNueva } from "@/components/shell/version-nueva";
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -67,6 +68,7 @@ export default async function RestauranteLayout({
 
   return (
     <SidebarProvider>
+      <GuardiaQr />
       <RegistrarSw />
       <VersionNueva actual={versionServidor()} />
       {/* En :root para que los tokens derivados (color-mix) y los portales (dialogos, menus) usen la marca. */}

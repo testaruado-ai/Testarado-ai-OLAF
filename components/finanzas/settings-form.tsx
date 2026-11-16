@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -142,14 +141,7 @@ export function AsistenciaForm({ restaurantId, slug, asistencia, className }: { 
 
   return (
     <form noValidate onSubmit={save} className={cn("surface grid gap-4 p-4", className)}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-xl">Asistencia</h2>
-        {/* Para dejarlo abierto en una tablet en la entrada: el equipo lo escanea con la cámara. */}
-        <Link href={`/pantalla-qr/${slug}`} className={buttonVariants({ variant: "outline", className: "min-h-11" })}>
-          <QrCode strokeWidth={1.75} aria-hidden />
-          Mostrar QR de asistencia
-        </Link>
-      </div>
+      <h2 className="font-display text-xl">Asistencia</h2>
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid content-start gap-1.5 text-sm">
@@ -193,6 +185,15 @@ export function AsistenciaForm({ restaurantId, slug, asistencia, className }: { 
           Hora de cierre (para turnos de cierre)
           <Input className="h-11" type="time" value={cierre} onChange={(e) => setCierre(e.target.value)} />
         </label>
+        <div className="grid content-start gap-1.5 text-sm">
+          <span className="font-medium">Pantalla para la entrada</span>
+          {/* <a> y no <Link>: Link carga la ruta por adelantado y bloquearía este aparato sin tocar el botón. */}
+          <a href={`/pantalla-qr/${slug}/abrir`} className={buttonVariants({ className: "min-h-11" })}>
+            <QrCode strokeWidth={1.75} aria-hidden />
+            Mostrar QR de asistencia
+          </a>
+          <span className="text-xs text-muted-foreground">Este aparato se queda en el QR; para salir pide tu contraseña.</span>
+        </div>
       </div>
       <MapaRango lat={lat} lng={lng} radio={Number(radio)} />
       </div>

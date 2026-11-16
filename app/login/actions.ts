@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { KIOSCO } from "@/lib/kiosco";
 import { createClient } from "@/lib/supabase/server";
 import { firstSlug } from "@/lib/tenant";
 import { loginEmail } from "@/lib/usuarios";
@@ -21,8 +22,11 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     await supabase.auth.signOut({ scope: "local" });
     return { error: "Tu cuenta no tiene un restaurante asignado", email };
   }
+  const jar = await cookies();
+  // Para llegar aquí la sesión ya se había cerrado: el bloqueo de pantalla QR ya no protege nada.
+  jar.delete(KIOSCO);
   // Con un pase de QR vigente, directo a marcar asistencia.
-  const conPase = (await cookies()).has("pase_qr");
+  const conPase = jar.has("pase_qr");
   redirect(conPase ? `/${slug}/asistencia` : `/${slug}/inicio`);
 }
 

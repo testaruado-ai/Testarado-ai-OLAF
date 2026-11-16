@@ -10,7 +10,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const slug = (await params).restaurante;
   // El dueño no marca: el QR y el pase lo traen aquí, y su lugar es Finanzas.
   if ((await getTenant(slug)).membership.role === "dueno") redirect(`/${slug}/finanzas?seccion=asistencia`);
-  const { restaurant, membership } = await requireModule(slug, "asistencia");
+  const { restaurant } = await requireModule(slug, "asistencia");
   const vencido = (await searchParams).qr === "vencido";
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("mi_asistencia", { p_restaurant: restaurant.id });
@@ -28,8 +28,6 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         </p>
       ) : (
         <Marcar
-          slug={restaurant.slug}
-          mostrarQr={membership.role === "jefe"}
           restaurantId={restaurant.id}
           data={data as unknown as MiAsistencia}
           pase={pase}

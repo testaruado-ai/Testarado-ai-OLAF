@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { destinoEnKiosco, KIOSCO } from "@/lib/kiosco";
 
 // Refresca la sesion de Supabase en cada request y manda a /login si no hay sesion.
 export async function proxy(request: NextRequest) {
@@ -27,6 +28,13 @@ export async function proxy(request: NextRequest) {
   const libre = ["/login", "/api/version"].includes(request.nextUrl.pathname) || request.nextUrl.pathname.startsWith("/qr/");
   if (!data?.claims && !libre) {
     const redirect = NextResponse.redirect(new URL("/login", request.url));
+    response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+    return redirect;
+  }
+  // Aparato en modo QR: cualquier otra pantalla (atrás, otra dirección, otra pestaña) regresa al QR.
+  const qr = data?.claims ? destinoEnKiosco(request.nextUrl.pathname, request.cookies.get(KIOSCO)?.value) : null;
+  if (qr) {
+    const redirect = NextResponse.redirect(new URL(qr, request.url));
     response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
     return redirect;
   }

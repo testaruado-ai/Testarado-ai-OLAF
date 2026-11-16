@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, LockKeyhole, QrCode } from "lucide-react";
+import { Loader2, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
 import type { Estado } from "@/components/finanzas/recibo";
 import { Dot, LEYENDA } from "@/components/finanzas/recibo-vista";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { avisoTexto, diaLaboral, horasSalidaTemprana } from "@/lib/reglas/asistencia";
 import { paseVigente } from "@/lib/qr";
@@ -38,13 +37,11 @@ function estadoDia(d: MiAsistencia["semana"][number], hoy: string): Estado | nul
   return d.day < hoy ? "falta" : null;
 }
 
-export function Marcar({ slug, restaurantId, data, pase, mostrarQr, brandColor, timezone, medioH }: {
-  slug: string;
+export function Marcar({ restaurantId, data, pase, brandColor, timezone, medioH }: {
   restaurantId: string;
   data: MiAsistencia;
   pase: string | null;
   /** Jefe: atajo a la pantalla del QR. */
-  mostrarQr: boolean;
   brandColor: string;
   timezone: string;
   /** Horas de medio turno: una salida antes de eso cuenta 0. */
@@ -174,12 +171,6 @@ export function Marcar({ slug, restaurantId, data, pase, mostrarQr, brandColor, 
         </Dialog>
       )}
 
-      {mostrarQr && (
-        <Link href={`/pantalla-qr/${slug}`} className={buttonVariants({ variant: "outline", className: "min-h-11" })}>
-          <QrCode strokeWidth={1.75} aria-hidden />
-          Mostrar QR de asistencia
-        </Link>
-      )}
 
       <section className="surface grid gap-3 p-4" aria-label="Esta semana">
         <h2 className="font-semibold">Esta semana</h2>
