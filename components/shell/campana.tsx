@@ -6,6 +6,7 @@ import { Bell } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { esInstalada } from "@/lib/instalar";
 import { activarAvisos, desactivarAvisos, estadoAvisos, urlInterna, type EstadoAvisos } from "@/lib/push";
 import { useRealtime } from "@/lib/realtime";
 import { createClient } from "@/lib/supabase/client";
@@ -33,6 +34,8 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
   const [unread, setUnread] = useState(unread0);
   const [estado, setEstado] = useState<EstadoAvisos | null>(null);
   const [cambiando, setCambiando] = useState(false);
+  // En la app instalada se dice "en este celular"; abierta en el navegador, "en este navegador".
+  const [donde, setDonde] = useState("en este celular");
 
   const refetch = useCallback(async () => {
     const supabase = createClient();
@@ -82,6 +85,7 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
   function alAbrir(v: boolean) {
     setOpen(v);
     if (!v) return;
+    setDonde(esInstalada() ? "en este celular" : "en este navegador");
     void estadoAvisos().then(setEstado);
   }
 
@@ -124,7 +128,7 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
     setCambiando(false);
     if (!ok) return void toast.error("No se pudieron desactivar los avisos. Intenta de nuevo.");
     setEstado("inactivo");
-    toast.success("Avisos desactivados en este aparato");
+    toast.success(`Avisos desactivados ${donde}`);
   }
 
   return (
@@ -172,7 +176,7 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
           <div className="grid gap-3 border-t border-primary/10 pt-3 text-sm">
             {estado === "activo" && (
               <>
-                <p className="text-muted-foreground">Avisos activos en este celular</p>
+                <p className="text-muted-foreground">Avisos activos {donde}</p>
                 <Button variant="outline" className="min-h-11" disabled={cambiando} onClick={() => void desactivar()}>
                   Desactivar avisos
                 </Button>
@@ -180,7 +184,7 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
             )}
             {estado === "inactivo" && VAPID && (
               <Button className="min-h-11" disabled={cambiando} onClick={() => void activar()}>
-                Activar avisos en este celular
+                Activar avisos {donde}
               </Button>
             )}
             {estado === "bloqueado" && <p className="text-muted-foreground">Los avisos están bloqueados. Actívalos en los ajustes del navegador.</p>}
