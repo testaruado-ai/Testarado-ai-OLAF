@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { Download, LogOut } from "lucide-react";
 import { logout } from "@/app/login/actions";
+import { BotonInstalar, useInstalar } from "@/components/shell/instalar-app";
 import { soltarAvisos } from "@/lib/push";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -72,7 +73,8 @@ export function AppSidebar({ restaurant, membership, badges = {} }: { restaurant
           </nav>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="p-3">
+      <SidebarFooter className="gap-2 p-3">
+        <BotonInstalar />
         <UserMenu membership={membership} />
       </SidebarFooter>
     </Sidebar>
@@ -109,6 +111,8 @@ const initials = (name: string) =>
 /** Menu de usuario: nombre, rol y "Cerrar sesión". `compact` muestra solo el avatar (celular). */
 export function UserMenu({ membership, compact = false }: { membership: Membership; compact?: boolean }) {
   const name = membership.display_name ?? "Usuario";
+  // En el celular no hay barra lateral: "Instalar app" va dentro de este menú.
+  const { modo, instalar, dialogo } = useInstalar();
   const avatar = (
     <Avatar className="size-9">
       <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">{initials(name)}</AvatarFallback>
@@ -140,11 +144,18 @@ export function UserMenu({ membership, compact = false }: { membership: Membersh
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        {compact && modo && (
+          <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={instalar}>
+            <Download className="size-5" strokeWidth={1.75} aria-hidden />
+            Instalar app
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={() => void soltarAvisos().then(() => logout())}>
           <LogOut className="size-5" strokeWidth={1.75} aria-hidden />
           Cerrar sesión
         </DropdownMenuItem>
       </DropdownMenuContent>
+      {compact && dialogo}
     </DropdownMenu>
   );
 }

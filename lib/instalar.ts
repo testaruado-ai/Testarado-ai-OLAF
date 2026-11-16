@@ -22,6 +22,13 @@ export function setInstalar(e: BeforeInstallPromptEvent | null) {
   avisar();
 }
 
+/** Qué ofrecer: el aviso del navegador (Android, escritorio), los pasos de iPhone, o nada si ya está instalada. */
+export function modoInstalar(instalada: boolean, hayEvento: boolean, ios: boolean): "boton" | "ios" | null {
+  if (instalada) return null;
+  if (hayEvento) return "boton";
+  return ios ? "ios" : null;
+}
+
 /** Abierta como app instalada (Android/escritorio: media query; iOS: navigator.standalone). */
 export function esInstalada(
   matchMedia: (q: string) => { matches: boolean } = (q) => window.matchMedia(q),

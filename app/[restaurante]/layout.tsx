@@ -6,10 +6,12 @@ import { DemoBadge } from "@/components/shell/demo-badge";
 import { PacksStrip } from "@/components/shell/packs-strip";
 import { PageTransition } from "@/components/shell/page-transition";
 import { RegistrarSw } from "@/components/shell/registrar-sw";
+import { VersionNueva } from "@/components/shell/version-nueva";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { todayIso } from "@/lib/reglas/semana";
 import { createClient } from "@/lib/supabase/server";
 import { getTenant } from "@/lib/tenant";
+import { versionServidor } from "@/lib/version";
 
 // El color viene de la base: solo se acepta hex para no inyectar CSS.
 const hex = (v: unknown, fallback: string) =>
@@ -66,6 +68,7 @@ export default async function RestauranteLayout({
   return (
     <SidebarProvider>
       <RegistrarSw />
+      <VersionNueva actual={versionServidor()} />
       {/* En :root para que los tokens derivados (color-mix) y los portales (dialogos, menus) usen la marca. */}
       <style>{`:root{--brand:${hex(brand.primary, "#504A2C")};--cream:${hex(brand.cream, "#E5E1D8")}}`}</style>
       <AppSidebar restaurant={restaurant} membership={membership} badges={badges} />
