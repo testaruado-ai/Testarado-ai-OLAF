@@ -8,9 +8,9 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Plataforma",
+  title: "OLAF",
   description: "Operación del restaurante",
-  appleWebApp: { capable: true, title: "Testarudo", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "OLAF", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

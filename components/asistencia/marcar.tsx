@@ -150,7 +150,6 @@ export function Marcar({ restaurantId, data, pase, brandColor, timezone, medioH 
             <p><span className="font-medium">Android:</span> toca el candado de la barra de direcciones › Permisos › Ubicación.</p>
           </div>
         )}
-        <p className="text-xs text-muted-foreground">La plataforma revisa tu ubicación solo al marcar. No guarda dónde estás, solo qué tan lejos del restaurante.</p>
       </section>
 
       {confirmar !== null && (

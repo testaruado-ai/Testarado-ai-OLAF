@@ -8,7 +8,7 @@ self.addEventListener("push", (event) => {
     d = event.data ? event.data.json() : {};
   } catch {}
   event.waitUntil(
-    self.registration.showNotification(d.title || "Testarudo", {
+    self.registration.showNotification(d.title || "OLAF", {
       body: d.body || "",
       icon: "/icon-192.png",
       badge: "/badge-96.png", // Android usa solo la silueta (blanco sobre transparente)
