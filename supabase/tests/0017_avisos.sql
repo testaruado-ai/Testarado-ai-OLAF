@@ -1,5 +1,5 @@
 -- Prueba de 0017 avisos. Todo corre en un do que termina en raise exception 'OK: ...': se deshace solo.
--- Correr con execute_sql en una sola llamada, despues de aplicar 0017. No llama a enviar_avisos (nada de HTTP).
+-- Correr con execute_sql en una sola llamada, despues de aplicar 0017. No sale nada por HTTP: desde 0021 los avisos con push encolan la llamada, pero el raise final la deshace.
 -- Usa a Alma (personal, con staff ligado) y a Andres (dueno) del restaurante 'olaf'. Turno de prueba el 2026-11-20.
 -- Sin assert: "if (...) is not true" tambien falla con null.
 do $$
