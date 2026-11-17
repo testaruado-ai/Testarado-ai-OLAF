@@ -8,14 +8,15 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
-import { ITEM_SELECT, toItem, type Area, type Item, type Product } from "./types";
+import { addToOrder } from "./orden";
+import type { Area, Item, Product } from "./types";
 
 const field = "h-11 text-base";
 
 /** Agrega al pedido un producto del catalogo del area, o crea uno nuevo en una seccion. Solo dueño y jefes. */
 export function AddItem({
   restaurantId,
-  orderId,
+  getOrderId,
   area,
   catalog,
   items,
@@ -24,7 +25,7 @@ export function AddItem({
   onProductCreated,
 }: {
   restaurantId: string;
-  orderId: string;
+  getOrderId: () => Promise<string | null>;
   area: Area;
   catalog: Product[];
   items: Item[];
@@ -83,7 +84,7 @@ export function AddItem({
           unit: unit.trim(),
           sort: Math.max(0, ...catalog.map((p) => p.sort)) + 1,
         })
-        .select("id, area, section, name, unit, sort")
+        .select("id, area, section, name, unit, sort, supplier_id")
         .single();
       if (error || !data) {
         setBusy(false);
@@ -93,17 +94,31 @@ export function AddItem({
       product = data as Product;
       onProductCreated(product);
     }
-    const { data, error } = await supabase
-      .from("order_items")
-      .insert({ order_id: orderId, restaurant_id: restaurantId, product_id: product!.id, qty: amount, unit: unit.trim() || product!.unit })
-      .select(ITEM_SELECT)
-      .single();
-    setBusy(false);
-    if (error || !data) {
+    const orderId = await getOrderId();
+    if (!orderId) {
+      setBusy(false);
       toast.error("No se pudo agregar. Intenta de nuevo.");
       return;
     }
-    onAdded(toItem(data));
+    // Relee el pedido en la base: evita duplicar lo que otra persona ya agrego.
+    const added = await addToOrder(supabase, restaurantId, orderId, [
+      { product_id: product!.id, qty: amount, unit: unit.trim() || product!.unit, status: "pendiente", from_week: null },
+    ]);
+    if (added && !added.length) {
+      const { data: row } = await supabase.from("order_items").select("id").eq("order_id", orderId).eq("product_id", product!.id).limit(1).maybeSingle();
+      setBusy(false);
+      setOpen(false);
+      reset();
+      if (row) onExisting(row.id);
+      else toast("Ya estaba en el pedido");
+      return;
+    }
+    setBusy(false);
+    if (!added) {
+      toast.error("No se pudo agregar. Intenta de nuevo.");
+      return;
+    }
+    onAdded(added[0]);
     toast("Agregado al pedido");
     setOpen(false);
     reset();

@@ -7,43 +7,60 @@ import { toast } from "sonner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useRealtime } from "@/lib/realtime";
-import { nextStatus, progress, type OrderStatus } from "@/lib/reglas/pedido";
+import { learn, nextStatus, notArrived, progress, type HistRow, type OrderStatus } from "@/lib/reglas/pedido";
+import { shiftWeek } from "@/lib/reglas/semana";
 import { createClient } from "@/lib/supabase/client";
 import type { Role } from "@/lib/tenant";
 import { AddItem } from "./add-item";
 import { CopyPending } from "./copy-pending";
 import { ItemRow } from "./item-row";
+import { NoLlego } from "./no-llego";
+import { addToOrder, ensureOrder, type NewRow } from "./orden";
 import { mergeItem } from "./merge";
 import { groupSections } from "./sections";
+import { Proveedores } from "./proveedores";
 import { SubirPdf } from "./subir-pdf";
-import { AREAS, ITEM_SELECT, toItem, type Area, type Item, type Product } from "./types";
+import { SugerirPedido } from "./sugerir-pedido";
+import { TONES } from "./tones";
+import { WeekSelect } from "./week-select";
+import { AREAS, ITEM_SELECT, toItem, type Area, type Item, type Product, type Supplier } from "./types";
 
 type Filter = "todo" | "pendientes";
 
 export function PedidoBoard({
   restaurant,
-  orderId,
-  orderWeek,
-  timezone,
+  week,
+  weeks,
+  orderId: initialOrderId,
+  prevItems: initialPrevItems,
+  history,
   role,
   areas,
   initialItems,
   initialProducts,
+  suppliers: initialSuppliers,
 }: {
   restaurant: { id: string; name: string };
-  orderId: string;
-  orderWeek: string;
-  timezone: string;
+  week: string;
+  weeks: string[];
+  orderId: string | null;
+  // Semana anterior (pendiente o pedido): la usa "No llegó". El historial lo usa el aprendizaje (Subir PDF y Sugerir).
+  prevItems: Item[];
+  history: HistRow[];
   role: Role;
   areas: string[];
   initialItems: Item[];
   initialProducts: Product[];
+  suppliers: Supplier[];
 }) {
   const canEdit = (a: Area) => role === "dueno" || (role === "jefe" && areas.includes(a));
   // Fuera del dueño, cada quien ve solo el pedido de sus areas.
   const tabs = role === "dueno" ? AREAS : AREAS.filter((a) => areas.includes(a.key));
+  const editable = tabs.map((t) => t.key).filter(canEdit);
   const [items, setItems] = useState(initialItems);
+  const [prevItems, setPrevItems] = useState(initialPrevItems);
   const [products, setProducts] = useState(initialProducts);
+  const [suppliers, setSuppliers] = useState(initialSuppliers);
   // Abre en la primera area propia; el dueño, en cocina.
   const [area, setArea] = useState<Area>(() => (role === "dueno" ? undefined : AREAS.find((a) => areas.includes(a.key))?.key) ?? "cocina");
   const [filter, setFilter] = useState<Filter>("todo");
@@ -52,9 +69,27 @@ export function PedidoBoard({
   const [open, setOpen] = useState<Partial<Record<Area, string | null>>>({});
   const reduce = useReducedMotion();
   const itemsRef = useRef(items);
+  const [orderId, setOrderId] = useState(initialOrderId);
+  const orderIdRef = useRef(orderId);
+  const looking = useRef<Promise<void> | null>(null);
   useEffect(() => {
     itemsRef.current = items;
+    orderIdRef.current = orderId;
   });
+
+  // El pedido de la semana se crea la primera vez que alguien agrega algo.
+  const getOrderId = async () => {
+    if (orderIdRef.current) return orderIdRef.current;
+    const id = await ensureOrder(createClient(), restaurant.id, week);
+    if (id) {
+      orderIdRef.current = id;
+      setOrderId(id);
+      // Si otra persona ya creo el pedido, se trae lo que guardo antes de seguir.
+      await resync();
+    }
+    return id;
+  };
+  const supplierName = (id: string | null) => suppliers.find((s) => s.id === id)?.name ?? null;
 
   // Los titulos de seccion se pegan justo debajo de la cabecera, que mide lo que mida.
   const head = useRef<HTMLDivElement>(null);
@@ -90,9 +125,42 @@ export function PedidoBoard({
     setItems((all) => all.map((i) => (i.id === id && i.status === data.status ? { ...i, updated_at: data.updated_at } : i)));
   }, []);
 
+  const markOrdered = async (ids: string[]) => {
+    const { data, error } = await createClient()
+      .from("order_items")
+      .update({ status: "pedido" })
+      .in("id", ids)
+      .eq("status", "pendiente")
+      .select("id, status, updated_at");
+    if (error || !data) {
+      toast.error("No se pudo guardar. Intenta de nuevo.");
+      return false;
+    }
+    const rows = new Map(data.map((r) => [r.id, r]));
+    setItems((all) => all.map((i) => (rows.has(i.id) ? { ...i, status: rows.get(i.id)!.status as OrderStatus, updated_at: rows.get(i.id)!.updated_at } : i)));
+    return true;
+  };
+
   // Al volver o reconectar: se relee el pedido y se concilia por updated_at (lo borrado mientras tanto desaparece).
   const resync = async () => {
-    const { data } = await createClient().from("order_items").select(ITEM_SELECT).eq("order_id", orderId);
+    const db = createClient();
+    // "No llegó" sale de la semana anterior: lo que se recibió mientras tanto deja de ofrecerse.
+    void db
+      .from("order_items")
+      .select(`${ITEM_SELECT}, orders!inner(week_start)`)
+      .eq("restaurant_id", restaurant.id)
+      .eq("orders.week_start", shiftWeek(week, -1))
+      .in("status", ["pendiente", "pedido"])
+      .then(({ data }) => data && setPrevItems(data.map(toItem)));
+    let current = orderIdRef.current;
+    if (!current) {
+      // Semana sin pedido: otra persona pudo crearlo mientras tanto (p. ej. Paco sube el PDF desde su celular).
+      const { data: o } = await db.from("orders").select("id").eq("restaurant_id", restaurant.id).eq("week_start", week).maybeSingle();
+      if (!o) return;
+      current = orderIdRef.current = o.id;
+      setOrderId(o.id);
+    }
+    const { data } = await db.from("order_items").select(ITEM_SELECT).eq("order_id", current);
     if (!data) return;
     setItems((prev) => {
       const local = new Map(prev.map((i) => [i.id, i]));
@@ -109,7 +177,14 @@ export function PedidoBoard({
       return;
     }
     const row = payload.new;
-    if (row.order_id !== orderId) return;
+    // Sin pedido aún: resync busca el de esta semana y trae sus renglones (una búsqueda a la vez, un PDF trae muchos eventos).
+    if (!orderIdRef.current) {
+      looking.current ??= resync().finally(() => {
+        looking.current = null;
+      });
+      return;
+    }
+    if (row.order_id !== orderIdRef.current) return;
     if (payload.eventType === "UPDATE") {
       patch(row.id, (i) =>
         mergeItem(i, { ...i, status: row.status as OrderStatus, qty: Number(row.qty), unit: row.unit ?? i.unit, updated_at: row.updated_at }),
@@ -120,6 +195,42 @@ export function PedidoBoard({
     const { data } = await createClient().from("order_items").select(ITEM_SELECT).eq("id", row.id).single();
     if (data) setItems((prev) => (prev.some((i) => i.id === row.id) ? prev : [...prev, toItem(data)]));
   }, resync);
+
+  const learned = useMemo(() => learn(history), [history]);
+  const addRows = async (rows: NewRow[]) => {
+    const id = await getOrderId();
+    const added = id ? await addToOrder(createClient(), restaurant.id, id, rows) : null;
+    if (!added) {
+      toast.error("No se pudo guardar. Intenta de nuevo.");
+      return false;
+    }
+    setItems((prev) => [...prev, ...added.filter((a) => !prev.some((i) => i.id === a.id))]);
+    toast(!added.length ? "Ya estaba todo en el pedido" : added.length === 1 ? "Se agregó 1 producto" : `Se agregaron ${added.length} productos`);
+    return true;
+  };
+  const missed = useMemo(() => notArrived(prevItems, items, area), [prevItems, items, area]);
+  const passMissed = async (rows: Item[]) => {
+    // Se relee el estado de los originales: lo ya recibido no se vuelve a pedir y se copia el estado de ahora.
+    const { data: fresh } = await createClient().from("order_items").select("id, status").in("id", rows.map((r) => r.id));
+    if (!fresh) return void toast.error("No se pudo guardar. Intenta de nuevo.");
+    const now = new Map(fresh.map((f) => [f.id, f.status as OrderStatus]));
+    const gone = (p: Item) => rows.some((r) => r.id === p.id) && !now.has(p.id);
+    setPrevItems((prev) => prev.filter((p) => !gone(p)).map((p) => ({ ...p, status: now.get(p.id) ?? p.status })));
+    const todo = rows.filter((r) => now.has(r.id) && now.get(r.id) !== "recibido");
+    if (!todo.length) return void toast(rows.every((r) => now.get(r.id) === "recibido") ? "Eso ya llegó" : "Ya estaba en el pedido");
+    const id = await getOrderId();
+    const added = id
+      ? await addToOrder(
+          createClient(),
+          restaurant.id,
+          id,
+          todo.map((r) => ({ product_id: r.product_id, qty: r.qty, unit: r.unit, status: now.get(r.id)!, from_week: shiftWeek(week, -1) })),
+        )
+      : null;
+    if (!added) return void toast.error("No se pudo guardar. Intenta de nuevo.");
+    if (!added.length) toast("Ya estaba en el pedido");
+    setItems((prev) => [...prev, ...added.filter((a) => !prev.some((i) => i.id === a.id))]);
+  };
 
   const label = AREAS.find((a) => a.key === area)!.label;
   const inArea = useMemo(() => items.filter((i) => i.area === area), [items, area]);
@@ -155,6 +266,7 @@ export function PedidoBoard({
   return (
     <div style={{ "--head": "9rem" } as React.CSSProperties}>
       <div ref={head} className="glass sticky top-2 z-20 grid gap-3 p-3">
+        <WeekSelect week={week} weeks={weeks} />
         <Tabs value={area} onValueChange={(v) => setArea(v as Area)}>
           {/* h-auto: la variante trae h-8 y la pestaña activa se salia de la lista */}
           <TabsList className="w-full group-data-horizontal/tabs:h-auto">
@@ -211,22 +323,40 @@ export function PedidoBoard({
             <ToggleGroupItem value="pendientes" className="min-h-11 px-4">Pendientes</ToggleGroupItem>
           </ToggleGroup>
           <div className="flex flex-wrap items-center gap-2">
-            <CopyPending title={`Pedido ${restaurant.name} – ${label}`} items={pending} />
+            <CopyPending title={`Pedido ${restaurant.name} – ${label}`} items={pending} suppliers={suppliers} canEdit={canEdit(area)} onMarkOrdered={markOrdered} />
+            {editable.length > 0 && (
+              <Proveedores
+                restaurantId={restaurant.id}
+                suppliers={suppliers}
+                products={products}
+                areas={editable}
+                onSuppliers={setSuppliers}
+                onAssigned={(ids, supplierId) => {
+                  setProducts((prev) => prev.map((x) => (ids.includes(x.id) ? { ...x, supplier_id: supplierId } : x)));
+                  setItems((prev) => prev.map((i) => (ids.includes(i.product_id) ? { ...i, supplier_id: supplierId } : i)));
+                }}
+              />
+            )}
             {canEdit(area) && area !== "barra" && (
               <SubirPdf
                 restaurantId={restaurant.id}
-                orderId={orderId}
-                orderWeek={orderWeek}
-                timezone={timezone}
+                getOrderId={getOrderId}
+                week={week}
+                area={area}
+                learned={learned}
                 catalog={products.filter((x) => x.area === area)}
+                allProducts={products}
                 items={items}
                 onAdded={(added) => setItems((prev) => [...prev, ...added.filter((a) => !prev.some((i) => i.id === a.id))])}
               />
             )}
+            {canEdit(area) && area !== "barra" && (
+              <SugerirPedido area={area} learned={learned} catalog={products.filter((x) => x.area === area)} items={items} onAdd={addRows} />
+            )}
             {canEdit(area) && (
               <AddItem
                 restaurantId={restaurant.id}
-                orderId={orderId}
+                getOrderId={getOrderId}
                 area={area}
                 catalog={products.filter((x) => x.area === area)}
                 items={items}
@@ -235,8 +365,9 @@ export function PedidoBoard({
                   show(item);
                 }}
                 onExisting={(id) => {
-                  const item = items.find((i) => i.id === id);
+                  const item = itemsRef.current.find((i) => i.id === id);
                   if (item) show(item);
+                  else toast("Ya estaba en el pedido");
                 }}
                 onProductCreated={(np) => setProducts((prev) => [...prev, np])}
               />
@@ -246,6 +377,7 @@ export function PedidoBoard({
       </div>
 
       <div className="mt-4 grid gap-4">
+        {canEdit(area) && missed.length > 0 && <NoLlego rows={missed} onPass={passMissed} />}
         {visible.length === 0 && (
           <p className="surface p-6 text-center text-sm text-muted-foreground">
             {filter === "pendientes" ? "No hay pendientes en esta área." : "No hay artículos en esta área."}
@@ -291,7 +423,7 @@ export function PedidoBoard({
                   >
                     <ul>
                       {rows.map((i) => (
-                        <ItemRow key={i.id} item={i} flash={flash === i.id} onToggle={canEdit(i.area) ? toggle : undefined} />
+                        <ItemRow key={i.id} item={i} supplier={supplierName(i.supplier_id)} flash={flash === i.id} onToggle={canEdit(i.area) ? toggle : undefined} />
                       ))}
                     </ul>
                   </motion.div>
@@ -325,12 +457,6 @@ const SEMAFORO = [
   { key: "pedido", fill: "bg-ref" },
   { key: "pendiente", fill: "bg-down" },
 ] as const;
-
-const TONES = {
-  down: "bg-down/12 text-[color-mix(in_oklab,var(--down)_75%,black)]",
-  ref: "bg-ref/15 text-[color-mix(in_oklab,var(--ref)_60%,black)]",
-  ok: "bg-ok/12 text-[color-mix(in_oklab,var(--ok)_65%,black)]",
-};
 
 function Pill({ tone, children }: { tone: keyof typeof TONES; children: React.ReactNode }) {
   // Ancho fijo: todas las pastillas miden igual y las barritas quedan alineadas en todas las areas.

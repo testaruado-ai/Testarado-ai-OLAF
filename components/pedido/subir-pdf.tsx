@@ -1,42 +1,57 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useRef, useState } from "react";
 import { FileUp, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { dateEs, num } from "@/lib/format";
-import { weekStart } from "@/lib/reglas/semana";
+import { forgotten, learn, MIN_WEEKS, outliers } from "@/lib/reglas/pedido";
 import { createClient } from "@/lib/supabase/client";
 import { matchRows, parseLista, toPdfItems, type Match, type PdfItem } from "./lista-pdf";
-import { ITEM_SELECT, toItem, type Item, type Product } from "./types";
+import { TONES } from "./tones";
+import { addToOrder } from "./orden";
+import { AREAS, type Item, type Product } from "./types";
 
-type Review = { week: string; isCurrent: boolean; add: Match[]; had: number; missing: Match[] };
+// orig: cantidad leida del PDF por producto (para deshacer «Usar»).
+type Review = { add: Match[]; had: number; missing: Match[]; orig: Record<string, number>; other?: string };
 
 /** Lee una requisicion en PDF y agrega al pedido de esta semana los productos que aun no estan. Solo dueño y jefes. */
 export function SubirPdf({
   restaurantId,
-  orderId,
-  orderWeek,
-  timezone,
+  getOrderId,
+  week,
+  area,
+  learned,
   catalog,
+  allProducts,
   items,
   onAdded,
 }: {
   restaurantId: string;
-  orderId: string;
-  orderWeek: string;
-  timezone: string;
+  getOrderId: () => Promise<string | null>;
+  week: string;
+  area: "cocina" | "limpieza";
+  learned: ReturnType<typeof learn>;
   catalog: Product[];
+  allProducts: Product[];
   items: Item[];
   onAdded: (items: Item[]) => void;
 }) {
-  const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const weeks = learned.weeksByArea[area];
+
+  const checks = useMemo(() => {
+    if (!review || weeks < MIN_WEEKS) return { odd: [], lost: [] };
+    const odd = outliers(review.add.map((m) => ({ product_id: m.product!.id, qty: review.orig[m.product!.id], unit: m.unit })), learned.stats);
+    const present = new Set([...review.add.map((m) => m.product!.id), ...items.map((i) => i.product_id)]);
+    return { odd, lost: forgotten(area, learned.weeksByArea, learned.stats, present).filter((f) => catalog.some((p) => p.id === f.product_id)) };
+  }, [review, weeks, learned, area, items, catalog]);
+  const extra = checks.lost.filter((f) => picked.has(f.product_id));
 
   async function read(file: File) {
     setReading(true);
@@ -67,15 +82,22 @@ export function SubirPdf({
       toast.error("Este PDF no parece una requisición (no tiene PRODUCTO y CANTIDAD).");
       return;
     }
-    // Domingo = pedido de la semana que empieza: sumar un dia lo pasa al lunes siguiente; de lunes a sabado no cambia nada.
-    const week = weekStart(new Date(Date.now() + 86_400_000), timezone);
-    const isCurrent = week === orderWeek;
-    const have = new Set(isCurrent ? items.map((i) => i.product_id) : []);
+    const have = new Set(items.map((i) => i.product_id));
     const all = matchRows(rows, catalog);
+    const add = all.filter((m) => m.product && !have.has(m.product.id));
+    // Si casi nada cuadra con esta área, quizá el PDF es de la otra.
+    let other: string | undefined;
+    if (all.filter((m) => m.product).length * 2 < rows.length) {
+      for (const a of ["cocina", "limpieza"] as const) {
+        if (a !== area && matchRows(rows, allProducts.filter((p) => p.area === a)).filter((m) => m.product).length * 2 > rows.length)
+          other = AREAS.find((x) => x.key === a)!.label;
+      }
+    }
+    setPicked(new Set());
     setReview({
-      week,
-      isCurrent,
-      add: all.filter((m) => m.product && !have.has(m.product.id)),
+      other,
+      add,
+      orig: Object.fromEntries(add.map((m) => [m.product!.id, m.qty])),
       had: all.filter((m) => m.product && have.has(m.product.id)).length,
       missing: all.filter((m) => !m.product),
     });
@@ -91,50 +113,19 @@ export function SubirPdf({
   }
 
   async function doSave() {
-    if (!review || !review.add.length) return;
-    const supabase = createClient();
-    let order = review.isCurrent ? orderId : null;
-    if (!order) {
-      const made = await supabase.from("orders").insert({ restaurant_id: restaurantId, week_start: review.week }).select("id").single();
-      if (made.data) order = made.data.id;
-      else if (made.error?.code === "23505") {
-        // Otra persona la creo al mismo tiempo: se usa la existente.
-        const found = await supabase.from("orders").select("id").eq("restaurant_id", restaurantId).eq("week_start", review.week).single();
-        order = found.data?.id ?? null;
-      }
-    }
-    // Garantia contra duplicados: order_items no tiene unique(order_id, product_id), asi que se relee la orden destino ahora.
-    let rows = review.add;
-    let res: { data: unknown[] | null; error: unknown } = { data: null, error: true };
-    if (order) {
-      const there = await supabase.from("order_items").select("product_id").eq("order_id", order);
-      if (there.data) {
-        const have = new Set(there.data.map((r) => r.product_id));
-        rows = rows.filter((m) => !have.has(m.product!.id));
-        res = rows.length
-          ? await supabase
-              .from("order_items")
-              .insert(
-                rows.map((m) => ({
-                  restaurant_id: restaurantId,
-                  order_id: order,
-                  product_id: m.product!.id,
-                  qty: m.qty,
-                  unit: m.unit,
-                  status: "pendiente",
-                })),
-              )
-              .select(ITEM_SELECT)
-          : { data: [], error: null };
-      }
-    }
-    const { data, error } = res;
-    if (error || !data) {
+    if (!review || !(review.add.length + extra.length)) return;
+    const orderId = await getOrderId();
+    const data = orderId
+      ? await addToOrder(createClient(), restaurantId, orderId, [
+          ...review.add.map((m) => ({ product_id: m.product!.id, qty: m.qty, unit: m.unit, status: "pendiente" as const, from_week: null })),
+          ...extra.map((f) => ({ ...f, status: "pendiente" as const, from_week: null })),
+        ])
+      : null;
+    if (!data) {
       toast.error("No se pudo guardar. Intenta de nuevo.");
       return;
     }
-    if (review.isCurrent) onAdded(data.map(toItem));
-    else router.refresh();
+    onAdded(data);
     toast(!data.length ? "Ya estaba todo en el pedido" : data.length === 1 ? "Se agregó 1 producto" : `Se agregaron ${data.length} productos`);
     setReview(null);
   }
@@ -162,8 +153,13 @@ export function SubirPdf({
             <>
               <DialogHeader>
                 <DialogTitle>Leímos el PDF</DialogTitle>
-                <DialogDescription>Pedido de la semana del {dateEs(review.week)}.</DialogDescription>
+                <DialogDescription>Pedido de la semana del {dateEs(week)}.</DialogDescription>
               </DialogHeader>
+              {review.other && (
+                <p className={`rounded-xl p-3 text-sm ${TONES.down}`}>
+                  Este PDF parece de {review.other}. Cámbiate a la pestaña {review.other} y vuelve a subirlo.
+                </p>
+              )}
               <section className="grid gap-1.5">
                 <h3 className="text-sm font-medium">Se agregan ({review.add.length})</h3>
                 <ul className="surface divide-y divide-border">
@@ -178,6 +174,69 @@ export function SubirPdf({
                   ))}
                 </ul>
               </section>
+              {weeks < MIN_WEEKS ? (
+                <p className="text-sm text-muted-foreground">El sistema aprende con cada semana: lleva {weeks} de {MIN_WEEKS}</p>
+              ) : (
+                <>
+                  {checks.odd.length > 0 && (
+                    <section className="grid gap-1.5">
+                      <h3 className="text-sm font-medium">Revisa estos</h3>
+                      <ul className="surface divide-y divide-border">
+                        {checks.odd.map((o) => {
+                          const m = review.add.find((x) => x.product!.id === o.product_id)!;
+                          const orig = review.orig[o.product_id];
+                          const used = m.qty !== orig;
+                          return (
+                            <li key={o.product_id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                              <span className="min-w-0 [overflow-wrap:anywhere]">
+                                {m.product!.name}: {num(orig)} {m.unit} (sueles pedir {num(o.normal)})
+                              </span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="min-h-11 shrink-0"
+                                onClick={() => setReview({ ...review, add: review.add.map((x) => (x === m ? { ...x, qty: used ? orig : o.normal } : x)) })}
+                              >
+                                {used ? "Deshacer" : `Usar ${num(o.normal)}`}
+                              </Button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  )}
+                  {checks.lost.length > 0 && (
+                    <section className="grid gap-1.5">
+                      <h3 className="text-sm font-medium">¿Se te pasó?</h3>
+                      <ul className="surface divide-y divide-border">
+                        {checks.lost.map((f) => (
+                          <li key={f.product_id}>
+                            <label className="flex min-h-11 items-center gap-3 px-3 py-2 text-sm">
+                              <input
+                                type="checkbox"
+                                className="size-4 shrink-0"
+                                checked={picked.has(f.product_id)}
+                                onChange={(e) =>
+                                  setPicked((prev) => {
+                                    const next = new Set(prev);
+                                    if (e.target.checked) next.add(f.product_id);
+                                    else next.delete(f.product_id);
+                                    return next;
+                                  })
+                                }
+                              />
+                              <span className="min-w-0 [overflow-wrap:anywhere]">
+                                {catalog.find((p) => p.id === f.product_id)!.name} — {num(f.qty)} {f.unit}
+                              </span>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                </>
+              )}
               <p className="text-sm text-muted-foreground">Ya estaban en el pedido: {review.had}</p>
               {review.missing.length > 0 && (
                 <section className="grid gap-1.5">
@@ -188,9 +247,9 @@ export function SubirPdf({
                   <p className="text-xs text-muted-foreground">Agrégalos con «Agregar».</p>
                 </section>
               )}
-              <Button className="min-h-11" disabled={!review.add.length || busy} onClick={save}>
+              <Button className="min-h-11" disabled={!(review.add.length + extra.length) || busy} onClick={save}>
                 {busy && <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />}
-                Agregar {review.add.length} al pedido
+                Agregar {review.add.length + extra.length} al pedido
               </Button>
             </>
           )}

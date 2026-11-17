@@ -60,7 +60,7 @@ describe("parseLista", () => {
   });
 });
 
-const prod = (id: string, section: string | null, name: string): Product => ({ id, area: "cocina", section, name, unit: "pz", sort: 0 });
+const prod = (id: string, section: string | null, name: string): Product => ({ id, area: "cocina", section, name, unit: "pz", sort: 0, supplier_id: null });
 
 test("matchRows: gana la misma seccion, un producto una vez, sin parecido -> null", () => {
   const catalog = [prod("s", "Secos", "Romero"), prod("v", "Verduras", "Romero")];
@@ -120,7 +120,7 @@ describe.each([
   it.skipIf(!existsSync(pdf))("coincide con el pedido sembrado", async () => {
     const catalog: Product[] = blocks(seed("03-catalogo.sql"))
       .filter((b) => b[1] === area)
-      .flatMap((b) => lines(b[3]).map((l, i) => ({ id: `${b[2]}-${i}`, area, section: b[2], name: l.split("|")[0], unit: l.split("|")[1], sort: 0 })));
+      .flatMap((b) => lines(b[3]).map((l, i) => ({ id: `${b[2]}-${i}`, area, section: b[2], name: l.split("|")[0], unit: l.split("|")[1], sort: 0, supplier_id: null })));
     const expected = new Map(
       blocks(seed("04-pedido-2026-11-09.sql"))
         .filter((b) => b[1] === area)

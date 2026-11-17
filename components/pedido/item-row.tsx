@@ -18,10 +18,12 @@ const STATUS = {
 /** Renglon del pedido: toda la fila es el area tactil. Sin `onToggle` es de solo lectura. */
 export const ItemRow = memo(function ItemRow({
   item,
+  supplier,
   flash,
   onToggle,
 }: {
   item: Item;
+  supplier?: string | null;
   flash: boolean;
   onToggle?: (id: string) => void;
 }) {
@@ -32,10 +34,11 @@ export const ItemRow = memo(function ItemRow({
     <>
       <span className={cn("min-w-0 flex-1 text-left text-[15px]", done && "text-muted-foreground line-through")}>
         {item.name}
-        {item.supplier && <span className="block text-xs text-muted-foreground">{item.supplier}</span>}
+        {supplier && <span className="block text-xs text-muted-foreground">{supplier}</span>}
       </span>
       <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
         {num(item.qty)} {item.unit}
+        {item.from_week && <span className="ml-1.5 text-xs">de la semana pasada</span>}
       </span>
       <span className={cn("flex w-[6.5rem] shrink-0 items-center justify-start gap-1.5 text-xs font-medium", tone)}>
         <span className={cn("flex size-5 shrink-0 items-center justify-center rounded-full text-white", fill)}>

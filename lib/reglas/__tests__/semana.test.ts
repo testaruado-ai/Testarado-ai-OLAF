@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseWeek, pctChange, shiftWeek, todayIso, weekDays, weekStart } from "../semana";
+import { parseWeek, pctChange, pickWeek, shiftWeek, todayIso, weekDays, weekStart } from "../semana";
 
 const TZ = "America/Mexico_City";
 
@@ -34,5 +34,18 @@ describe("semana", () => {
     expect(parseWeek("2026-02-30", "X")).toBe("X"); // fecha inexistente
     expect(parseWeek("basura", "X")).toBe("X");
     expect(parseWeek(undefined, "X")).toBe("X");
+  });
+});
+
+describe("pickWeek", () => {
+  test("usa la semana pedida si es lunes valido y no futura", () => {
+    expect(pickWeek(undefined, "2026-11-16")).toBe("2026-11-16");
+    expect(pickWeek("2026-11-09", "2026-11-16")).toBe("2026-11-09");
+    expect(pickWeek("2026-11-23", "2026-11-16")).toBe("2026-11-16");
+    expect(pickWeek("2026-11-10", "2026-11-16")).toBe("2026-11-16");
+    expect(pickWeek("hola", "2026-11-16")).toBe("2026-11-16");
+  });
+  test("domingo 20:00 CDMX mas un dia abre la semana que empieza", () => {
+    expect(weekStart(new Date(new Date("2026-11-16T02:00:00Z").getTime() + 86_400_000), TZ)).toBe("2026-11-16");
   });
 });

@@ -297,6 +297,7 @@ export type Database = {
       order_items: {
         Row: {
           created_at: string
+          from_week: string | null
           id: string
           order_id: string
           product_id: string
@@ -309,6 +310,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          from_week?: string | null
           id?: string
           order_id: string
           product_id: string
@@ -321,6 +323,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          from_week?: string | null
           id?: string
           order_id?: string
           product_id?: string

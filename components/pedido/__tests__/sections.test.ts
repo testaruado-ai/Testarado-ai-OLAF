@@ -4,7 +4,7 @@ import { groupSections } from "../sections";
 import type { Item } from "../types";
 
 const it_ = (id: string, section: string, sort: number, status: OrderStatus): Item =>
-  ({ id, product_id: id, qty: 1, unit: "pz", status, updated_at: "", name: id, area: "cocina", section, sort, supplier: null });
+  ({ id, product_id: id, qty: 1, unit: "pz", status, updated_at: "", name: id, area: "cocina", section, sort, supplier_id: null, from_week: null });
 
 test("groupSections: agrupa por sección en orden de sort y cuenta estados", () => {
   const g = groupSections([

@@ -34,3 +34,9 @@ export function parseWeek(param: string | undefined, fallback: string): string {
   const d = new Date(`${param}T00:00:00Z`);
   return Number.isNaN(d.getTime()) || msToIso(d.getTime()) !== param || d.getUTCDay() !== 1 ? fallback : param;
 }
+
+/** `?semana=` valido y no posterior a la semana abierta `openWeek`. */
+export function pickWeek(param: string | undefined, openWeek: string): string {
+  const w = parseWeek(param, openWeek);
+  return w > openWeek ? openWeek : w;
+}

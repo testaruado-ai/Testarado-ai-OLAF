@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ensureOrder } from "@/components/pedido/orden";
 import { useRealtime } from "@/lib/realtime";
 import { createClient } from "@/lib/supabase/client";
 import { todayIso, weekStart } from "@/lib/reglas/semana";
@@ -206,13 +207,9 @@ export function BarBoard({ restaurantId, userId, timezone, canEdit, products, in
     try {
       const supabase = createClient();
       const todo = sum.addable;
-      let { data: order } = await supabase.from("orders").select("id").eq("restaurant_id", restaurantId).order("week_start", { ascending: false }).limit(1).maybeSingle();
-      if (!order) {
-        const r = await supabase.from("orders").insert({ restaurant_id: restaurantId, week_start: weekStart(new Date(), timezone) }).select("id").single();
-        if (r.error) throw r.error;
-        order = r.data;
-      }
-      const orderId = order.id;
+      const { data: order } = await supabase.from("orders").select("id").eq("restaurant_id", restaurantId).order("week_start", { ascending: false }).limit(1).maybeSingle();
+      const orderId = order?.id ?? (await ensureOrder(supabase, restaurantId, weekStart(new Date(), timezone)));
+      if (!orderId) throw new Error("sin pedido");
       const { data: existing, error: e1 } = await supabase.from("order_items").select("product_id, status").eq("order_id", orderId);
       if (e1) throw e1;
       const has = new Map((existing ?? []).map((i) => [i.product_id, i.status as OrderStatus]));
