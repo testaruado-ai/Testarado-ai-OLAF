@@ -1,13 +1,15 @@
 import { slugValido } from "@/lib/qr";
 
 /**
- * Modo QR: el aparato donde el dueño abre "Mostrar QR de asistencia" queda bloqueado en esa pantalla
- * (lo revisa proxy.ts en cada página) hasta que alguien escribe la contraseña del dueño en "Salir".
- * La galleta guarda el restaurante. No es httpOnly: no protege la sesión, solo la navegación, y con
- * herramientas de desarrollador se podría borrar igual.
+ * Pantalla del QR en la entrada: el dueño toca "Mostrar QR de asistencia" y ese aparato recibe un permiso
+ * que SOLO sirve para pedir el código del minuto; la sesión del dueño se cierra ahí (migración 0019).
+ * - PANTALLA (httpOnly): el permiso. La página no lo puede leer; solo el servidor.
+ * - KIOSCO (legible): el restaurante. Lo usan proxy.ts y GuardiaQr para que el aparato no salga del QR.
  */
 export const KIOSCO = "kiosco_qr";
+export const PANTALLA = "pantalla_qr";
 export const KIOSCO_EDAD = 400 * 24 * 60 * 60; // lo más largo que aceptan los navegadores: no se suelta al reiniciar
+export const permisoValido = (t: string | undefined): t is string => !!t && /^[0-9a-f]{48}$/.test(t);
 
 /** El restaurante bloqueado según document.cookie (guardia del navegador: pestañas ya abiertas y "atrás"). */
 export function kioscoDeGalletas(galletas: string): string | null {

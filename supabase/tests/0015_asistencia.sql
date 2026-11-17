@@ -84,7 +84,7 @@ begin
     perform public.qr_asistencia(rid);
     raise exception 'personal vio el QR';
   exception when others then
-    if sqlerrm <> 'Solo el dueño o el jefe muestran el código' then raise exception 'qr personal: %', sqlerrm; end if;
+    if sqlerrm <> 'Solo el dueño muestra el código' then raise exception 'qr personal: %', sqlerrm; end if;
   end;
   resumen := resumen || 'rls Alma; ';
 

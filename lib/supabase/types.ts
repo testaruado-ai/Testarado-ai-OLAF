@@ -1089,6 +1089,16 @@ export type Database = {
           vence: string
         }[]
       }
+      crear_pantalla_qr: { Args: { p_restaurant: string }; Returns: string }
+      qr_de_pantalla: {
+        Args: { p_token: string }
+        Returns: {
+          codigo: string
+          vence: string
+          zona: string
+        }[]
+      }
+      cerrar_pantalla_qr: { Args: { p_token: string }; Returns: undefined }
       staff_roster: {
         Args: { rid: string }
         Returns: {

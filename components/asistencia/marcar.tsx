@@ -41,7 +41,6 @@ export function Marcar({ restaurantId, data, pase, brandColor, timezone, medioH 
   restaurantId: string;
   data: MiAsistencia;
   pase: string | null;
-  /** Jefe: atajo a la pantalla del QR. */
   brandColor: string;
   timezone: string;
   /** Horas de medio turno: una salida antes de eso cuenta 0. */

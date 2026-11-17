@@ -24,17 +24,14 @@ export async function proxy(request: NextRequest) {
 
   const { data } = await supabase.auth.getClaims();
 
-  // Sin sesion solo pasan /login, el pase de QR y /api/version (solo dice que version esta publicada).
-  const libre = ["/login", "/api/version"].includes(request.nextUrl.pathname) || request.nextUrl.pathname.startsWith("/qr/");
-  if (!data?.claims && !libre) {
-    const redirect = NextResponse.redirect(new URL("/login", request.url));
-    response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
-    return redirect;
-  }
-  // Aparato en modo QR: cualquier otra pantalla (atrás, otra dirección, otra pestaña) regresa al QR.
-  const qr = data?.claims ? destinoEnKiosco(request.nextUrl.pathname, request.cookies.get(KIOSCO)?.value) : null;
-  if (qr) {
-    const redirect = NextResponse.redirect(new URL(qr, request.url));
+  const ruta = request.nextUrl.pathname;
+  // Aparato en modo QR (sin sesión del dueño): cualquier otra pantalla, incluso /login, regresa al QR.
+  const qr = destinoEnKiosco(ruta, request.cookies.get(KIOSCO)?.value);
+  // Sin sesión solo pasan /login, el pase de QR, la pantalla del QR (usa su permiso) y /api/version.
+  const libre = ["/login", "/api/version", "/sw.js"].includes(ruta) || ruta.startsWith("/qr/") || ruta.startsWith("/pantalla-qr/");
+  const destino = qr ?? (!data?.claims && !libre ? "/login" : null);
+  if (destino) {
+    const redirect = NextResponse.redirect(new URL(destino, request.url));
     response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
     return redirect;
   }

@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { MapPin, QrCode } from "lucide-react";
 import { leerUbicacion } from "@/components/asistencia/ubicacion";
 import { type AsistenciaCfg, coordsDeEnlace, mapaDelRango, validarAsistencia } from "@/lib/reglas/asistencia";
+import { soltarAvisos } from "@/lib/push";
 import { createClient } from "@/lib/supabase/client";
 import type { Json } from "@/lib/supabase/types";
 import { cn } from "@/lib/utils";
@@ -188,11 +189,22 @@ export function AsistenciaForm({ restaurantId, slug, asistencia, className }: { 
         <div className="grid content-start gap-1.5 text-sm">
           <span className="font-medium">Pantalla para la entrada</span>
           {/* <a> y no <Link>: Link carga la ruta por adelantado y bloquearía este aparato sin tocar el botón. */}
-          <a href={`/pantalla-qr/${slug}/abrir`} className={buttonVariants({ className: "min-h-11" })}>
+          <a
+            href={`/pantalla-qr/${slug}/abrir`}
+            className={buttonVariants({ className: "min-h-11" })}
+            onClick={(e) => {
+              // Antes de cerrar aquí la sesión: que los avisos del dueño no salgan en la pantalla de la entrada.
+              e.preventDefault();
+              const destino = e.currentTarget.href;
+              void soltarAvisos().then(() => location.assign(destino));
+            }}
+          >
             <QrCode strokeWidth={1.75} aria-hidden />
             Mostrar QR de asistencia
           </a>
-          <span className="text-xs text-muted-foreground">Este aparato se queda en el QR; para salir pide tu contraseña.</span>
+          <span className="text-xs text-muted-foreground">
+            Este aparato se queda en el QR y aquí se cierra tu sesión. Para salir: tu usuario y contraseña.
+          </span>
         </div>
       </div>
       <MapaRango lat={lat} lng={lng} radio={Number(radio)} />
