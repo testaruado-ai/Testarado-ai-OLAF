@@ -40,7 +40,7 @@ export function PedidoBoard({
   initialProducts,
   suppliers: initialSuppliers,
 }: {
-  restaurant: { id: string; name: string };
+  restaurant: { id: string; name: string; slug: string };
   week: string;
   weeks: string[];
   orderId: string | null;
@@ -337,9 +337,11 @@ export function PedidoBoard({
                 }}
               />
             )}
-            {canEdit(area) && area !== "barra" && (
+            {canEdit(area) && (
               <SubirPdf
+                key={area}
                 restaurantId={restaurant.id}
+                slug={restaurant.slug}
                 getOrderId={getOrderId}
                 week={week}
                 area={area}

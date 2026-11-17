@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it, test } from "vitest";
-import { matchRows, parseLista, parseQty, toPdfItems, type PdfItem } from "../lista-pdf";
+import { filasDesdeIA, matchRows, parseLista, parseQty, toPdfItems, type PdfItem } from "../lista-pdf";
 import type { Area, Product } from "../types";
 
 const it_ = (str: string, x: number, y: number, w = 40): PdfItem => ({ str, x, y, w });
@@ -134,5 +134,72 @@ describe.each([
     expect(m.filter((x) => !x.product).map((x) => x.row.name)).toEqual([]);
     expect(new Set(m.map((x) => x.product!.name))).toEqual(new Set(expected.keys()));
     for (const x of m) expect([x.product!.name, x.qty]).toEqual([x.product!.name, expected.get(x.product!.name)]);
+  });
+});
+
+describe("filasDesdeIA", () => {
+  const cat = [prod("1", "Licores", "Lichi"), prod("2", "Frutas", "Jengibre")];
+  const f = (o: Partial<{ producto: string; producto_catalogo: string; cantidad: number; unidad: string }>) => ({
+    seccion: "Bar", producto: "x", producto_catalogo: "", cantidad: 2, unidad: "pz", ...o,
+  });
+  it("producto_catalogo exacto: no dudoso", () => {
+    const [m] = filasDesdeIA([f({ producto: "lichi en lata", producto_catalogo: "Lichi" })], cat);
+    expect(m.product?.id).toBe("1");
+    expect(m.unsure).toBe(false);
+    expect(m.qty).toBe(2);
+  });
+  it("sin producto_catalogo: lo busca el emparejador y es dudoso", () => {
+    const [m] = filasDesdeIA([f({ producto: "Gengibre" })], cat);
+    expect(m.product?.id).toBe("2");
+    expect(m.unsure).toBe(true);
+  });
+  it("sin parecido: product null", () => {
+    expect(filasDesdeIA([f({ producto: "Cosa rara" })], cat)[0].product).toBeNull();
+  });
+  it("cantidad 0 no sale", () => {
+    expect(filasDesdeIA([f({ producto_catalogo: "Lichi", cantidad: 0 })], cat)).toEqual([]);
+  });
+  it("unidad igual a la del catalogo (mayúsculas incluidas): la del catalogo, sin Revisar", () => {
+    expect(filasDesdeIA([f({ producto_catalogo: "Lichi", unidad: "" })], cat)[0].unit).toBe("pz");
+    const bt = [{ ...prod("3", "Licores", "Tequila"), unit: "bt" }];
+    expect(filasDesdeIA([f({ producto_catalogo: "Tequila", unidad: "BT" })], bt)[0].unit).toBe("bt");
+    expect(filasDesdeIA([f({ producto_catalogo: "Lichi", unidad: "Pz" })], cat)[0]).toMatchObject({ unit: "pz", unsure: false });
+  });
+  it("unidad igual a la del catalogo con otras mayusculas: la del catalogo, sin Revisar", () => {
+    const pz = [{ ...prod("1", "Licores", "Lichi"), unit: "Pz" }];
+    expect(filasDesdeIA([f({ producto_catalogo: "Lichi", unidad: "pz" })], pz)[0]).toMatchObject({ unit: "Pz", unsure: false });
+  });
+  it("unidad null no revienta: la del catalogo, sin Revisar", () => {
+    expect(filasDesdeIA([f({ producto_catalogo: "Lichi", unidad: null as unknown as string })], cat)[0]).toMatchObject({ unit: "pz", unsure: false });
+  });
+  it("cajas se lee como caja: distinta a pz, sale Revisar", () => {
+    expect(filasDesdeIA([f({ producto_catalogo: "Lichi", unidad: "cajas" })], cat)[0]).toMatchObject({ unit: "caja", unsure: true });
+  });
+  it("unidad distinta a la del catalogo: se guarda la de Cristian y sale Revisar", () => {
+    const [m] = filasDesdeIA([f({ producto_catalogo: "Lichi", unidad: " Caja " })], cat);
+    expect(m).toMatchObject({ unit: "caja", unsure: true });
+    expect(m.product?.id).toBe("1");
+  });
+  it("k y gr se leen como kg y g", () => {
+    const kg = { ...prod("4", "Fruta", "Limón"), unit: "kg" };
+    expect(filasDesdeIA([f({ producto_catalogo: "Limón", unidad: "k" })], [kg])[0]).toMatchObject({ unit: "kg", unsure: false });
+    const g = [{ ...prod("5", "Fruta", "Menta"), unit: "g" }];
+    expect(filasDesdeIA([f({ producto_catalogo: "Menta", unidad: "gr" })], g)[0]).toMatchObject({ unit: "g", unsure: false });
+  });
+  it("producto sin unidad en el catalogo: la de Cristian, sin Revisar", () => {
+    const sin = [{ ...prod("6", "Abarrote", "Sal"), unit: "" }];
+    expect(filasDesdeIA([f({ producto_catalogo: "Sal", unidad: "caja" })], sin)[0]).toMatchObject({ unit: "caja", unsure: false });
+  });
+  it("sin producto usa la unidad de la IA", () => {
+    expect(filasDesdeIA([f({ producto: "Cosa rara", unidad: "caja" })], cat)[0].unit).toBe("caja");
+  });
+  it("dos filas con el mismo producto_catalogo: una sola toma el producto", () => {
+    const r = filasDesdeIA([f({ producto_catalogo: "Lichi" }), f({ producto_catalogo: "Lichi" })], cat);
+    expect(r.map((m) => m.product?.id ?? null)).toEqual(["1", null]);
+  });
+  it("una fila del emparejador no toma un producto ya tomado por una exacta", () => {
+    const r = filasDesdeIA([f({ producto: "Lichi" }), f({ producto: "x", producto_catalogo: "Lichi" })], cat);
+    expect(r.map((m) => m.product?.id ?? null)).toEqual([null, "1"]);
+    expect(r.map((m) => m.unsure)).toEqual([true, false]);
   });
 });

@@ -1,3 +1,4 @@
+import type { FilaBarra } from "@/lib/ia/gemini"; // solo tipo: el modulo es de servidor
 import type { Product } from "./types";
 
 export type PdfItem = { str: string; x: number; y: number; w: number };
@@ -140,5 +141,34 @@ export function matchRows(rows: Row[], catalog: Product[]): Match[] {
     const product = found.get(r) ?? null;
     const q = parseQty(row.qtyText);
     return { row, product, qty: q.qty, unit: q.unit ?? product?.unit ?? "", unsure: q.unsure };
+  });
+}
+
+const UNIDAD_ALIAS: Record<string, string> = { k: "kg", kgs: "kg", gr: "g", grs: "g", pza: "pz", pzas: "pz", bts: "bt", cajas: "caja" };
+
+/** Unidad escrita en el PDF, normalizada. */
+function normUnidad(u: string | null | undefined): string {
+  const x = (u ?? "").trim().toLowerCase();
+  return UNIDAD_ALIAS[x] ?? UNITS[x] ?? x;
+}
+
+/** Convierte lo que leyo la IA en el mismo formato que matchRows: un producto por fila y una fila por producto. Sin producto_catalogo exacto, cae al emparejador y queda dudoso. La unidad es la del catalogo; si la escrita en el PDF es otra, gana la del PDF y sale dudosa. */
+export function filasDesdeIA(filas: FilaBarra[], catalog: Product[]): Match[] {
+  const used = new Set<string>();
+  const hechas = filas
+    .filter((f) => f.cantidad > 0)
+    .map((f) => {
+      const row: Row = { section: f.seccion || null, name: f.producto, qtyText: `${f.cantidad} ${f.unidad}`.trim() };
+      const exact = catalog.find((p) => p.name === f.producto_catalogo && !used.has(p.id));
+      if (exact) used.add(exact.id);
+      return { f, row, exact };
+    });
+  const resto = hechas.filter((h) => !h.exact);
+  const matched = matchRows(resto.map((h) => h.row), catalog.filter((p) => !used.has(p.id)));
+  return hechas.map((h) => {
+    const product = h.exact ?? matched[resto.indexOf(h)].product;
+    const u = normUnidad(h.f.unidad);
+    const distinta = !!u && !!product?.unit && u !== normUnidad(product.unit);
+    return { row: h.row, product, qty: h.f.cantidad, unit: distinta ? u : product?.unit || u, unsure: !h.exact || distinta };
   });
 }

@@ -68,7 +68,7 @@ export default async function Page({
       <PageHeader title="Pedido" subtitle={`Semana del ${dateEs(week)}`} />
       <PedidoBoard
         key={week}
-        restaurant={{ id: restaurant.id, name: restaurant.name }}
+        restaurant={{ id: restaurant.id, name: restaurant.name, slug: restaurant.slug }}
         week={week}
         weeks={weeks}
         orderId={order?.id ?? null}

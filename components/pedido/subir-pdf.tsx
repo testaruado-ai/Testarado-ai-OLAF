@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { dateEs, num } from "@/lib/format";
 import { forgotten, learn, MIN_WEEKS, outliers } from "@/lib/reglas/pedido";
+import { MAX_PDF } from "@/app/api/pedido/leer-barra/reglas";
 import { createClient } from "@/lib/supabase/client";
-import { matchRows, parseLista, toPdfItems, type Match, type PdfItem } from "./lista-pdf";
+import { filasDesdeIA, matchRows, parseLista, toPdfItems, type Match, type PdfItem } from "./lista-pdf";
 import { TONES } from "./tones";
 import { addToOrder } from "./orden";
-import { AREAS, type Item, type Product } from "./types";
+import { AREAS, type Area, type Item, type Product } from "./types";
 
 // orig: cantidad leida del PDF por producto (para deshacer «Usar»).
 type Review = { add: Match[]; had: number; missing: Match[]; orig: Record<string, number>; other?: string };
@@ -19,6 +20,7 @@ type Review = { add: Match[]; had: number; missing: Match[]; orig: Record<string
 /** Lee una requisicion en PDF y agrega al pedido de esta semana los productos que aun no estan. Solo dueño y jefes. */
 export function SubirPdf({
   restaurantId,
+  slug,
   getOrderId,
   week,
   area,
@@ -29,9 +31,10 @@ export function SubirPdf({
   onAdded,
 }: {
   restaurantId: string;
+  slug: string;
   getOrderId: () => Promise<string | null>;
   week: string;
-  area: "cocina" | "limpieza";
+  area: Area;
   learned: ReturnType<typeof learn>;
   catalog: Product[];
   allProducts: Product[];
@@ -55,39 +58,66 @@ export function SubirPdf({
 
   async function read(file: File) {
     setReading(true);
-    let rows;
+    let all: Match[];
+    let rows: ReturnType<typeof parseLista> = null;
     try {
-      // Build legacy: la moderna usa Promise.try y Uint8Array.toHex, que faltan en iOS < 18.2 y Chrome < 140.
-      const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-      pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url).toString();
-      const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
-      try {
-        const doc = await task.promise;
-        const pages: PdfItem[][] = [];
-        for (let n = 1; n <= doc.numPages; n++) {
-          const tc = await (await doc.getPage(n)).getTextContent();
-          pages.push(toPdfItems(tc.items.filter((i) => "str" in i)));
+      if (area === "barra") {
+        if (file.type !== "application/pdf" || file.size > MAX_PDF) {
+          toast.error("Sube un PDF de 4 MB o menos.");
+          return;
         }
-        rows = parseLista(pages);
-      } finally {
-        await task.destroy();
+        const body = new FormData();
+        body.set("slug", slug);
+        body.set("archivo", file);
+        const res = await fetch("/api/pedido/leer-barra", { method: "POST", body });
+        if (res.redirected) {
+          toast.error("Tu sesión se cerró. Vuelve a entrar.");
+          return;
+        }
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !Array.isArray(json?.productos)) {
+          toast.error(json?.error ?? "No se pudo leer el PDF. Intenta de nuevo.");
+          return;
+        }
+        all = filasDesdeIA(json.productos, catalog);
+      } else {
+        try {
+          // Build legacy: la moderna usa Promise.try y Uint8Array.toHex, que faltan en iOS < 18.2 y Chrome < 140.
+          const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+          pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url).toString();
+          const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+          try {
+            const doc = await task.promise;
+            const pages: PdfItem[][] = [];
+            for (let n = 1; n <= doc.numPages; n++) {
+              const tc = await (await doc.getPage(n)).getTextContent();
+              pages.push(toPdfItems(tc.items.filter((i) => "str" in i)));
+            }
+            rows = parseLista(pages);
+          } finally {
+            await task.destroy();
+          }
+        } catch {
+          toast.error("No se pudo leer el PDF.");
+          return;
+        }
+        if (!rows) {
+          toast.error("Este PDF no parece una requisición (no tiene PRODUCTO y CANTIDAD).");
+          return;
+        }
+        all = matchRows(rows, catalog);
       }
     } catch {
-      toast.error("No se pudo leer el PDF.");
+      toast.error("No se pudo leer el PDF. Intenta de nuevo.");
       return;
     } finally {
       setReading(false);
     }
-    if (!rows) {
-      toast.error("Este PDF no parece una requisición (no tiene PRODUCTO y CANTIDAD).");
-      return;
-    }
     const have = new Set(items.map((i) => i.product_id));
-    const all = matchRows(rows, catalog);
     const add = all.filter((m) => m.product && !have.has(m.product.id));
-    // Si casi nada cuadra con esta área, quizá el PDF es de la otra.
+    // Si casi nada cuadra con esta área, quizá el PDF es de la otra (solo con el lector de texto).
     let other: string | undefined;
-    if (all.filter((m) => m.product).length * 2 < rows.length) {
+    if (rows && all.filter((m) => m.product).length * 2 < rows.length) {
       for (const a of ["cocina", "limpieza"] as const) {
         if (a !== area && matchRows(rows, allProducts.filter((p) => p.area === a)).filter((m) => m.product).length * 2 > rows.length)
           other = AREAS.find((x) => x.key === a)!.label;
@@ -145,7 +175,7 @@ export function SubirPdf({
       />
       <Button type="button" variant="outline" className="min-h-11" disabled={reading} onClick={() => input.current?.click()}>
         {reading ? <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden /> : <FileUp strokeWidth={1.75} aria-hidden />}
-        Subir PDF
+        {reading ? "Leyendo…" : "Subir PDF"}
       </Button>
       <Dialog open={!!review} onOpenChange={(o) => !o && !busy && setReview(null)}>
         <DialogContent className="glass max-h-[85dvh] overflow-y-auto sm:max-w-md">
@@ -155,6 +185,7 @@ export function SubirPdf({
                 <DialogTitle>Leímos el PDF</DialogTitle>
                 <DialogDescription>Pedido de la semana del {dateEs(week)}.</DialogDescription>
               </DialogHeader>
+              {area === "barra" && <p className="text-sm text-muted-foreground">Lo leyó la IA: revisa antes de agregar.</p>}
               {review.other && (
                 <p className={`rounded-xl p-3 text-sm ${TONES.down}`}>
                   Este PDF parece de {review.other}. Cámbiate a la pestaña {review.other} y vuelve a subirlo.
@@ -165,7 +196,15 @@ export function SubirPdf({
                 <ul className="surface divide-y divide-border">
                   {review.add.map((m) => (
                     <li key={m.product!.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                      <span className="min-w-0 [overflow-wrap:anywhere]">{m.product!.name}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">
+                        {m.product!.name}
+                        {area === "barra" && m.row.name.trim().toLowerCase() !== m.product!.name.trim().toLowerCase() && (
+                          <span className="block text-xs text-muted-foreground">PDF: {m.row.name}</span>
+                        )}
+                        {area === "barra" && m.product!.unit && m.unit !== m.product!.unit && (
+                          <span className="block text-xs text-muted-foreground">En el catálogo va en {m.product!.unit}</span>
+                        )}
+                      </span>
                       <span className="flex shrink-0 items-center gap-2 tabular-nums">
                         {m.unsure && <span className="rounded-full bg-down/12 px-1.5 text-[11px]">Revisar</span>}
                         {num(m.qty)} {m.unit}
