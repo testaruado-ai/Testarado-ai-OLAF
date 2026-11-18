@@ -1,0 +1,67 @@
+import { TareasBoard } from "@/components/tareas/tareas-board";
+import { avancesDe } from "@/components/tareas/tareas";
+import { AREAS_TAREAS, type AreaTarea, type DiaTareas } from "@/components/tareas/types";
+import { PageHeader } from "@/components/shell/page-header";
+import { createClient } from "@/lib/supabase/server";
+import { requireModule } from "@/lib/tenant";
+
+const esArea = (a: string | null | undefined): a is AreaTarea => AREAS_TAREAS.some((x) => x.key === a);
+const NO_CARGA = "No se pudieron cargar las tareas. Intenta de nuevo.";
+
+export default async function Page({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ restaurante: string }>;
+  searchParams: Promise<{ area?: string }>;
+}) {
+  const slug = (await params).restaurante;
+  const { restaurant, membership } = await requireModule(slug, "tareas");
+  const dueno = membership.role === "dueno";
+  const supabase = await createClient();
+  // Por RPC: staff solo lo lee el dueño (RLS). El dueño no tiene persona en Tareas.
+  const yo = dueno ? null : await supabase.rpc("mi_persona_tareas", { p_restaurant: restaurant.id });
+  const persona = (yo?.data ?? null) as { staff_id: string; area: string | null } | null;
+
+  const pedida = (await searchParams).area;
+  const area = dueno ? (esArea(pedida) ? pedida : "sala") : esArea(persona?.area) ? persona.area : null;
+
+  if (!area) {
+    return (
+      <>
+        <PageHeader title="Tareas" />
+        <p className="surface p-6 text-center text-muted-foreground">
+          {yo?.error
+            ? NO_CARGA
+            : persona
+              ? "Tu persona no tiene un área de Tareas (sala, cocina, barra o loza). Pídele al dueño que la asigne."
+              : "Pide al dueño que ligue tu cuenta a tu persona del equipo."}
+        </p>
+      </>
+    );
+  }
+
+  // El dueño carga las 4 areas a la vez, para el avance de cada pestaña.
+  const areas = dueno ? AREAS_TAREAS.map((a) => a.key) : [area];
+  const dias = (await Promise.all(areas.map((a) => supabase.rpc("tareas_del_dia", { p_restaurant: restaurant.id, p_area: a }))))
+    .map((r) => (r.error ? null : (r.data as unknown as DiaTareas | null)));
+  const data = dias[areas.indexOf(area)];
+  return (
+    <>
+      <PageHeader title="Tareas" subtitle="La lista del día, compartida por área" />
+      {!data ? (
+        <p className="surface p-6 text-center text-muted-foreground">{NO_CARGA}</p>
+      ) : (
+        <TareasBoard
+          slug={slug}
+          restaurantId={restaurant.id}
+          inicial={data}
+          avancesIniciales={avancesDe(dias)}
+          areas={areas}
+          miStaffId={persona?.staff_id ?? null}
+          timezone={restaurant.settings.timezone}
+        />
+      )}
+    </>
+  );
+}

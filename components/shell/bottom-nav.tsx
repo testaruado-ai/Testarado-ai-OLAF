@@ -22,6 +22,7 @@ export function BottomNav({ restaurant, role, areas, badges = {} }: { restaurant
   const main = mods.filter((m) => m.mobile);
   const more = mods.filter((m) => !m.mobile);
   const moreActive = more.some((m) => isActive(pathname, m.href(restaurant.slug)));
+  const morePending = more.reduce((n, m) => n + (badges[m.key] ?? 0), 0); // p. ej. Mi nómina vive en "Más"
 
   return (
     <nav
@@ -46,7 +47,7 @@ export function BottomNav({ restaurant, role, areas, badges = {} }: { restaurant
         {more.length > 0 && (
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger className={cn(item, moreActive && "text-primary")}>
-              <NavItemBody icon={Ellipsis} label="Más" active={moreActive} />
+              <NavItemBody icon={Ellipsis} label="Más" active={moreActive} pending={morePending} />
             </SheetTrigger>
             <SheetContent
               side="bottom"
@@ -72,6 +73,7 @@ export function BottomNav({ restaurant, role, areas, badges = {} }: { restaurant
                       >
                         <m.icon className="size-5" strokeWidth={1.75} aria-hidden />
                         {m.label}
+                        <Pendiente n={badges[m.key]} />
                       </Link>
                     </li>
                   );

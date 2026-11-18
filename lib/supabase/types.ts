@@ -785,6 +785,181 @@ export type Database = {
           },
         ]
       }
+      task_checks: {
+        Row: {
+          day: string
+          done_at: string
+          done_by_user: string | null
+          foto: string | null
+          id: string
+          restaurant_id: string
+          staff_id: string | null
+          template_id: string
+          texto: string
+        }
+        Insert: {
+          day: string
+          done_at?: string
+          done_by_user?: string | null
+          foto?: string | null
+          id?: string
+          restaurant_id: string
+          staff_id?: string | null
+          template_id: string
+          texto: string
+        }
+        Update: {
+          day?: string
+          done_at?: string
+          done_by_user?: string | null
+          foto?: string | null
+          id?: string
+          restaurant_id?: string
+          staff_id?: string | null
+          template_id?: string
+          texto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_checks_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_checks_staff_id_fkey"
+            columns: ["staff_id"]
+            isOneToOne: false
+            referencedRelation: "staff"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_checks_template_id_restaurant_id_fkey"
+            columns: ["template_id", "restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "task_templates"
+            referencedColumns: ["id", "restaurant_id"]
+          },
+        ]
+      }
+      task_extras: {
+        Row: {
+          area: string
+          aviso_area_at: string | null
+          created_at: string
+          created_by: string | null
+          day: string
+          done_at: string | null
+          done_by: string | null
+          done_by_user: string | null
+          id: string
+          restaurant_id: string
+          staff_id: string
+          texto: string
+        }
+        Insert: {
+          area: string
+          aviso_area_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          day: string
+          done_at?: string | null
+          done_by?: string | null
+          done_by_user?: string | null
+          id?: string
+          restaurant_id: string
+          staff_id: string
+          texto: string
+        }
+        Update: {
+          area?: string
+          aviso_area_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          day?: string
+          done_at?: string | null
+          done_by?: string | null
+          done_by_user?: string | null
+          id?: string
+          restaurant_id?: string
+          staff_id?: string
+          texto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_extras_done_by_fkey"
+            columns: ["done_by"]
+            isOneToOne: false
+            referencedRelation: "staff"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_extras_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_extras_staff_id_restaurant_id_fkey"
+            columns: ["staff_id", "restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "staff"
+            referencedColumns: ["id", "restaurant_id"]
+          },
+        ]
+      }
+      task_templates: {
+        Row: {
+          activa: boolean
+          area: string
+          created_at: string
+          desactivada_at: string | null
+          id: string
+          momento: string
+          orden: number
+          pide_foto: boolean
+          restaurant_id: string
+          texto: string
+          updated_at: string
+        }
+        Insert: {
+          activa?: boolean
+          area: string
+          created_at?: string
+          desactivada_at?: string | null
+          id?: string
+          momento: string
+          orden?: number
+          pide_foto?: boolean
+          restaurant_id: string
+          texto: string
+          updated_at?: string
+        }
+        Update: {
+          activa?: boolean
+          area?: string
+          created_at?: string
+          desactivada_at?: string | null
+          id?: string
+          momento?: string
+          orden?: number
+          pide_foto?: boolean
+          restaurant_id?: string
+          texto?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_templates_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       week_payments: {
         Row: {
           dias: number
@@ -1031,6 +1206,19 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      asignar_extra: {
+        Args: {
+          p_day: string
+          p_restaurant: string
+          p_staff: string
+          p_texto: string
+        }
+        Returns: string
+      }
+      avisar_area: {
+        Args: { p_area: string; p_restaurant: string; p_texto: string }
+        Returns: number
+      }
       demo_refresh: { Args: { rid: string }; Returns: undefined }
       firmar_recibo: {
         Args: { p_id: string; p_nombre: string }
@@ -1061,7 +1249,21 @@ export type Database = {
           result: string
         }[]
       }
+      marcar_extra: {
+        Args: { p_day: string; p_extra: string; p_hecha: boolean }
+        Returns: undefined
+      }
+      marcar_tarea: {
+        Args: {
+          p_day: string
+          p_foto?: string
+          p_hecha: boolean
+          p_template: string
+        }
+        Returns: Json
+      }
       mi_asistencia: { Args: { p_restaurant: string }; Returns: Json }
+      mi_persona_tareas: { Args: { p_restaurant: string }; Returns: Json }
       mis_recibos: {
         Args: never
         Returns: {
@@ -1109,6 +1311,10 @@ export type Database = {
           id: string
           name: string
         }[]
+      }
+      tareas_del_dia: {
+        Args: { p_area: string; p_day?: string; p_restaurant: string }
+        Returns: Json
       }
     }
     Enums: {

@@ -4,6 +4,7 @@ import {
   GlassWater,
   Inbox,
   LayoutDashboard,
+  ListChecks,
   PackageX,
   Settings,
   UserCheck,
@@ -39,13 +40,14 @@ const mod = (key: string, label: string, icon: LucideIcon, roles: Role[], mobile
 export const MODULES: Module[] = [
   mod("inicio", "Inicio", LayoutDashboard, ALL, true),
   mod("asistencia", "Asistencia", UserCheck, ["jefe", "personal"], true),
+  mod("tareas", "Tareas", ListChecks, ALL, true),
   mod("pedido", "Pedido", ClipboardList, ALL, true),
   mod("faltantes", "Faltantes", PackageX, ALL, false),
   mod("horarios", "Horarios", CalendarClock, ALL, false),
   // Los vinos son del area de barra.
   mod("barra", "Barra", GlassWater, ALL, true, "barra"),
   mod("vinos", "Vinos", Wine, ALL, false, "barra"),
-  mod("buzon", "Mi nómina", Inbox, ["jefe", "personal"], true),
+  mod("buzon", "Mi nómina", Inbox, ["jefe", "personal"], false),
   mod("finanzas", "Finanzas", Wallet, ["dueno"], false),
   mod("ajustes", "Ajustes", Settings, ["dueno"], false),
 ];

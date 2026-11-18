@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { dateEs } from "@/lib/format";
+import { avance, avancesDe, estadoPersona, etiquetaArea, etiquetaDia, moverEn, trabajanHoy } from "../tareas";
+import type { DiaTareas, Persona } from "../types";
+
+const hecha = { por: "Ana", a_las: "2026-11-17T15:05:00Z", foto: null };
+const base: DiaTareas = { area: "sala", day: "2026-11-17", hoy: "2026-11-17", dueno: false, cabeza: false, gente: [], momentos: [], extras: [] };
+const persona = (nombre: string, turno: Persona["turno"]): Persona => ({ staff_id: nombre, nombre, con_cuenta: true, turno, vino: null });
+
+describe("avance", () => {
+  it("cuenta tareas y extras", () => {
+    const d: DiaTareas = {
+      ...base,
+      momentos: [{ momento: "apertura", tareas: [
+        { id: "1", texto: "a", pide_foto: false, hecha },
+        { id: "2", texto: "b", pide_foto: false, hecha: null },
+      ] }],
+      extras: [{ id: "e", texto: "x", para: "s", para_nombre: "Ana", de_nombre: "Luis", al_area: false, hecha: null }],
+    };
+    expect(avance(d)).toEqual({ hechas: 1, total: 3 });
+  });
+  it("sin tareas", () => expect(avance(base)).toEqual({ hechas: 0, total: 0 }));
+});
+
+describe("avancesDe", () => {
+  it("una entrada por area cargada; las nulas no salen", () =>
+    expect(avancesDe([{ ...base, area: "sala" }, null, { ...base, area: "loza" }])).toEqual({
+      sala: { hechas: 0, total: 0 },
+      loza: { hechas: 0, total: 0 },
+    }));
+});
+
+describe("etiquetaArea", () => {
+  it("con avance", () => expect(etiquetaArea("Sala", { hechas: 8, total: 18 })).toBe("Sala 8 de 18"));
+  it("sin avance", () => expect(etiquetaArea("Sala")).toBe("Sala"));
+});
+
+describe("etiquetaDia", () => {
+  it("hoy", () => expect(etiquetaDia({ day: "2026-11-17", hoy: "2026-11-17" })).toBe("Hoy"));
+  it("otro dia lleva la fecha", () => expect(etiquetaDia({ day: "2026-11-16", hoy: "2026-11-17" })).toBe(dateEs("2026-11-16")));
+});
+
+describe("trabajanHoy", () => {
+  const gente = [
+    persona("Ana", { entra: "09:00", sale: "17:00", cierra: false }),
+    persona("Beto", { entra: "17:00", sale: null, cierra: true }),
+    persona("Caro", null),
+  ];
+  it("une con coma y marca quien cierra", () => expect(trabajanHoy({ ...base, gente })).toBe("Ana, Beto (cierra)"));
+  it("soloCierre", () => expect(trabajanHoy({ ...base, gente }, true)).toBe("Beto (cierra)"));
+  it("nadie", () => expect(trabajanHoy(base)).toBe(""));
+});
+
+describe("moverEn", () => {
+  it("no se sale por arriba", () => expect(moverEn(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]));
+  it("no se sale por abajo", () => expect(moverEn(["a", "b", "c"], 2, 1)).toEqual(["a", "b", "c"]));
+  it("baja uno", () => expect(moverEn(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]));
+  it("sube uno y no muta", () => {
+    const l = ["a", "b", "c"];
+    expect(moverEn(l, 2, -1)).toEqual(["a", "c", "b"]);
+    expect(l).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("estadoPersona", () => {
+  it("descansa", () => expect(estadoPersona(persona("Ana", null))).toBe("Descansa ese día"));
+  it("entra y sale", () => expect(estadoPersona(persona("Ana", { entra: "09:00", sale: "17:00", cierra: false }))).toBe("Trabaja 9:00 a 17:00"));
+  it("cierra", () => expect(estadoPersona(persona("Ana", { entra: "09:00", sale: null, cierra: true }))).toBe("Trabaja 9:00, cierra"));
+  it("sin cuenta gana", () => expect(estadoPersona({ ...persona("Ana", null), con_cuenta: false })).toBe("Sin cuenta"));
+});
