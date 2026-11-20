@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dateEs } from "@/lib/format";
-import { avance, avancesDe, estadoPersona, etiquetaArea, etiquetaDia, moverEn, trabajanHoy } from "../tareas";
-import type { DiaTareas, Persona } from "../types";
+import { avance, avancesDe, estadoPersona, etiquetaArea, etiquetaDia, moverEn, renglonHistorial, trabajanHoy } from "../tareas";
+import type { DiaTareas, Movimiento, Persona } from "../types";
 
 const hecha = { por: "Ana", a_las: "2026-11-17T15:05:00Z", foto: null };
 const base: DiaTareas = { area: "sala", day: "2026-11-17", hoy: "2026-11-17", dueno: false, cabeza: false, gente: [], momentos: [], extras: [] };
@@ -67,4 +67,15 @@ describe("estadoPersona", () => {
   it("entra y sale", () => expect(estadoPersona(persona("Ana", { entra: "09:00", sale: "17:00", cierra: false }))).toBe("Trabaja 9:00 a 17:00"));
   it("cierra", () => expect(estadoPersona(persona("Ana", { entra: "09:00", sale: null, cierra: true }))).toBe("Trabaja 9:00, cierra"));
   it("sin cuenta gana", () => expect(estadoPersona({ ...persona("Ana", null), con_cuenta: false })).toBe("Sin cuenta"));
+});
+
+describe("renglonHistorial", () => {
+  const tz = "America/Mexico_City";
+  const m = (o: Partial<Movimiento>): Movimiento => ({ at: "2026-11-19T16:42:00Z", accion: "marco", texto: "Revisar tinacos", con_foto: false, quien: "Alma", de: null, a: null, ...o });
+  it("marcó con foto", () => expect(renglonHistorial(m({ con_foto: true }), tz)).toBe("10:42 · Alma marcó «Revisar tinacos» con foto"));
+  it("marcó sin foto", () => expect(renglonHistorial(m({}), tz)).toBe("10:42 · Alma marcó «Revisar tinacos»"));
+  it("desmarcó con foto", () => expect(renglonHistorial(m({ accion: "desmarco", quien: "Diana", con_foto: true }), tz)).toBe("10:42 · Diana desmarcó «Revisar tinacos» (se borró la foto)"));
+  it("desmarcó sin foto", () => expect(renglonHistorial(m({ accion: "desmarco", quien: "Diana" }), tz)).toBe("10:42 · Diana desmarcó «Revisar tinacos»"));
+  it("pasó", () => expect(renglonHistorial(m({ accion: "paso", quien: "Cristian", texto: "Bajar sillas", de: "Kelly", a: "Jenny" }), tz)).toBe("10:42 · Cristian pasó «Bajar sillas» de Kelly a Jenny"));
+  it("pasó con persona borrada", () => expect(renglonHistorial(m({ accion: "paso", quien: "Cristian", texto: "Bajar sillas", de: null, a: null }), tz)).toBe("10:42 · Cristian pasó «Bajar sillas» de alguien a alguien"));
 });

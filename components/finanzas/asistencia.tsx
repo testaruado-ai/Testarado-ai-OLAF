@@ -1,15 +1,18 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CalendarCheck, Minus, Plus, TriangleAlert } from "lucide-react";
+import { CalendarCheck, Minus, Plus, RotateCcw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { areaGroups } from "@/components/horarios/horario";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { num } from "@/lib/format";
+import { round2 } from "@/lib/reglas/dinero";
 import { createClient } from "@/lib/supabase/client";
 import { avisosDelDia, avisoTexto, type AsistenciaCfg, type Marca } from "@/lib/reglas/asistencia";
+import { ajusteParaTotal } from "./ajuste-total";
 import { countableDays, detalleCelda, fillFromShifts, scheduleDiffs, type Shift } from "./cierre";
 import { isoWeekday, pointKey, type Person, type Points } from "./types";
 
@@ -25,7 +28,7 @@ const short = (d: string) => {
 };
 const dayNum = (d: string) => Number(d.slice(8));
 
-export function Asistencia({ restaurantId, people, days, today, closedWeekdays, points, sources, marcas, cfg, tz, shifts, week, asistencias, ajuste, onAjuste, onSaved }: {
+export function Asistencia({ restaurantId, people, days, today, closedWeekdays, points, sources, marcas, cfg, tz, shifts, week, asistencias, ajuste, puntos, tipAjuste, onAjuste, onSaved }: {
   restaurantId: string;
   people: Person[];
   days: string[];
@@ -43,7 +46,11 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
   asistencias: Record<string, number>;
   /** El ± del dueño por persona: altas y bajas a media semana. */
   ajuste: Record<string, number>;
-  onAjuste: (staffId: string, delta: number) => void;
+  /** Puntos de propina de la semana por persona (ya con el ajuste). */
+  puntos: Record<string, number>;
+  /** El ajuste de puntos de propina del dueño por persona. */
+  tipAjuste: Record<string, number>;
+  onAjuste: (staffId: string, delta: number, tipDelta: number) => void;
   onSaved: (rows: Row[]) => void;
 }) {
   const isClosed = (d: string) => closedWeekdays.includes(isoWeekday(d));
@@ -110,22 +117,44 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
     }
   }
 
-  // ± de 0.5 en 0.5, como el contador de Olaf Herramientas. Un toque a la vez por persona.
+  // Un solo guardado por persona escribe nómina y propina juntas (ninguna borra a la otra); con ambas en 0 se borra la fila.
+  // Un toque a la vez por persona. Los − y + de nómina son de 0.5 en 0.5.
   const ajLock = useRef(new Set<string>());
   const [ajBusy, setAjBusy] = useState<Set<string>>(new Set());
-  async function ajustar(p: Person, step: number) {
-    if (ajLock.current.has(p.id)) return;
+  async function guardarAjuste(p: Person, delta: number, tipDelta: number): Promise<boolean> {
+    if (ajLock.current.has(p.id)) return false;
     ajLock.current.add(p.id);
     setAjBusy(new Set(ajLock.current));
-    const delta = (ajuste[p.id] ?? 0) + step;
-    const { error } = await createClient()
-      .from("attendance_adjust")
-      .upsert({ restaurant_id: restaurantId, week, staff_id: p.id, delta, updated_at: new Date().toISOString() }, { onConflict: "restaurant_id,week,staff_id" });
+    const db = createClient().from("attendance_adjust");
+    const { error } = delta === 0 && tipDelta === 0
+      ? await db.delete().eq("restaurant_id", restaurantId).eq("week", week).eq("staff_id", p.id)
+      : await db.upsert({ restaurant_id: restaurantId, week, staff_id: p.id, delta, tip_delta: tipDelta, updated_at: new Date().toISOString() }, { onConflict: "restaurant_id,week,staff_id" });
     ajLock.current.delete(p.id);
     setAjBusy(new Set(ajLock.current));
-    if (error) return void toast.error("No se pudo guardar el ajuste. Intenta de nuevo.");
-    onAjuste(p.id, delta);
+    if (error) {
+      toast.error("No se pudo guardar el ajuste. Intenta de nuevo.");
+      return false;
+    }
+    onAjuste(p.id, delta, tipDelta);
+    return true;
   }
+
+  // Al salir del campo (o con Enter): si no vale, avisa y el campo vuelve a su valor.
+  function escribir(p: Person, kind: "nomina" | "propina", input: HTMLInputElement) {
+    const aj = ajuste[p.id] ?? 0;
+    const tip = tipAjuste[p.id] ?? 0;
+    const nomina = kind === "nomina";
+    const total = nomina ? asistencias[p.id] ?? 0 : puntos[p.id] ?? 0;
+    const actual = nomina ? aj : tip;
+    // La propina se calcula con tope en 0: la base sin tope sale de asistencias + tip_offset (solo si vino), no de los puntos mostrados.
+    const asis = asistencias[p.id] ?? 0;
+    const base = nomina ? total - aj : asis + (asis > 0 ? p.tip_offset : 0);
+    const nuevo = ajusteParaTotal(input.value, { total: base + actual, actual }, nomina ? 7 : 14);
+    input.value = num(total);
+    if (nuevo === null) return void toast.error(nomina ? "Escribe unas asistencias de 0 o más, a no más de 7 del cálculo." : "Escribe unos puntos de 0 o más, a no más de 14 del cálculo.");
+    if (nuevo !== actual) void guardarAjuste(p, nomina ? nuevo : aj, nomina ? tip : nuevo);
+  }
+  const alEnter = (e: React.KeyboardEvent<HTMLInputElement>) => e.key === "Enter" && e.currentTarget.blur();
 
   async function fill() {
     if (fillLock.current || inflight.current.size > 0) return;
@@ -315,28 +344,44 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
         <section className="surface" aria-labelledby="asis-semana">
           <div className="border-b border-border px-3 py-2">
             <h3 id="asis-semana" className="text-sm font-medium">Asistencias de la semana</h3>
-            <p className="text-xs text-muted-foreground">Salen solas: 7 menos faltas. Usa − y + solo si alguien entró o se fue a media semana.</p>
+            <p className="text-xs text-muted-foreground">Salen solas: 7 menos faltas. Toca un número para escribir otro, por ejemplo 7.2.</p>
           </div>
           <ul>
             {people.filter((p) => p.fixed_weekly === null).map((p) => {
               const aj = ajuste[p.id] ?? 0;
+              const tip = tipAjuste[p.id] ?? 0;
               const total = asistencias[p.id] ?? 0;
+              const pts = puntos[p.id] ?? 0;
               const busy = ajBusy.has(p.id);
               return (
-                <li key={p.id} className="flex items-center justify-between gap-3 border-b border-border px-3 py-1.5 last:border-b-0">
-                  <span className="min-w-0 [overflow-wrap:anywhere]">
-                    <span className="font-medium">{name(p)}</span>
-                    {aj !== 0 && <span className="ml-2 text-xs text-muted-foreground">{`ajuste ${aj > 0 ? "+" : "−"}${num(Math.abs(aj))}`}</span>}
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1" aria-busy={busy}>
-                    <Button variant="outline" size="icon" className="size-11" aria-label={`Quitar media asistencia a ${p.name}`} disabled={busy || aj <= -7 || total <= 0} onClick={() => ajustar(p, -0.5)}>
-                      <Minus strokeWidth={1.75} aria-hidden />
-                    </Button>
-                    <span className="w-10 text-center font-semibold tabular-nums" aria-live="polite">{num(total)}</span>
-                    <Button variant="outline" size="icon" className="size-11" aria-label={`Sumar media asistencia a ${p.name}`} disabled={busy || aj >= 7} onClick={() => ajustar(p, 0.5)}>
-                      <Plus strokeWidth={1.75} aria-hidden />
-                    </Button>
-                  </span>
+                <li key={p.id} className="grid gap-2 border-b border-border px-3 py-2 last:border-b-0">
+                  <span className="font-medium [overflow-wrap:anywhere]">{name(p)}</span>
+                  <div className="flex flex-wrap items-end gap-x-4 gap-y-2" aria-busy={busy}>
+                    <div className="grid gap-1">
+                      <span className="text-xs text-muted-foreground">Nómina</span>
+                      <span className="flex items-center gap-1">
+                        <Button variant="outline" size="icon" className="size-11" aria-label={`Quitar media asistencia a ${p.name}`} disabled={busy || aj - 0.5 < -7 || total <= 0} onClick={() => guardarAjuste(p, round2(aj - 0.5), tip)}>
+                          <Minus strokeWidth={1.75} aria-hidden />
+                        </Button>
+                        <Input key={`n-${total}`} inputMode="decimal" defaultValue={num(total)} disabled={busy} aria-label={`Asistencias de nómina de ${p.name}`} className="h-11 w-16 text-center font-semibold tabular-nums" onBlur={(e) => escribir(p, "nomina", e.currentTarget)} onKeyDown={alEnter} />
+                        <Button variant="outline" size="icon" className="size-11" aria-label={`Sumar media asistencia a ${p.name}`} disabled={busy || aj + 0.5 > 7} onClick={() => guardarAjuste(p, round2(aj + 0.5), tip)}>
+                          <Plus strokeWidth={1.75} aria-hidden />
+                        </Button>
+                      </span>
+                    </div>
+                    {p.gets_tips && (
+                      <div className="grid gap-1">
+                        <span className="text-xs text-muted-foreground">Propina</span>
+                        <Input key={`t-${pts}`} inputMode="decimal" defaultValue={num(pts)} disabled={busy} aria-label={`Puntos de propina de ${p.name}`} className="h-11 w-20 text-center font-semibold tabular-nums" onBlur={(e) => escribir(p, "propina", e.currentTarget)} onKeyDown={alEnter} />
+                      </div>
+                    )}
+                    {(aj !== 0 || tip !== 0) && (
+                      <Button variant="outline" className="min-h-11" disabled={busy} aria-label={`Volver al cálculo de nómina y propina de ${p.name}`} onClick={() => guardarAjuste(p, 0, 0)}>
+                        <RotateCcw strokeWidth={1.75} aria-hidden />
+                        Volver al cálculo
+                      </Button>
+                    )}
+                  </div>
                 </li>
               );
             })}

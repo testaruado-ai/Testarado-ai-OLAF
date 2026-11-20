@@ -44,3 +44,5 @@ export type DiaTareas = {
   momentos: { momento: Momento; tareas: Tarea[] }[];
   extras: Extra[];
 };
+
+export type Movimiento = { at: string; accion: "marco" | "desmarco" | "paso"; texto: string; con_foto: boolean; quien: string; de: string | null; a: string | null };

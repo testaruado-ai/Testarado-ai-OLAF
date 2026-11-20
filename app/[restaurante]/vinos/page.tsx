@@ -1,7 +1,9 @@
 import { PageHeader } from "@/components/shell/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WineOrder } from "@/components/vinos/wine-order";
+import { SubirFactura } from "@/components/vinos/subir-factura";
 import { WineTable } from "@/components/vinos/wine-table";
+import { puedeSubir } from "@/app/api/vinos/leer-factura/reglas";
 import type { SavedOrder } from "@/components/vinos/order-doc";
 import { WINE_SELECT, type Wine } from "@/components/vinos/types";
 import { createClient } from "@/lib/supabase/server";
@@ -31,7 +33,9 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
 
   return (
     <>
-      <PageHeader title="Vinos" subtitle={`${wines.length} etiquetas · ${wines.filter((w) => w.on_list).length} en carta`} />
+      <PageHeader title="Vinos" subtitle={`${wines.length} etiquetas · ${wines.filter((w) => w.on_list).length} en carta`}
+        actions={puedeSubir(membership.role) && <SubirFactura restaurantId={restaurant.id} slug={restaurant.slug} vinos={wines} proveedores={sup ?? []} />}
+      />
       <Tabs defaultValue="catalogo" className="gap-4">
         <TabsList className="h-auto">
           <TabsTrigger value="catalogo" className="min-h-11 px-4">

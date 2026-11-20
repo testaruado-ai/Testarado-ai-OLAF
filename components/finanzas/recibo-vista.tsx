@@ -64,6 +64,7 @@ export function ReciboVista({ recibo: r, restaurant, brand }: { recibo: ReciboDa
         {d.detalle && <p className="-mt-1 text-sm text-muted-foreground">{d.detalle}</p>}
       </section>
 
+      {!r.propinaPagada && <p className="rounded-lg border border-border p-3 text-sm text-muted-foreground">Tu propina se muestra el martes, cuando se paga.</p>}
       <div className={`grid gap-3 ${bloques.length > 1 ? "sm:grid-cols-2" : ""}`}>
         {bloques.map(([titulo, monto, lineas]) => (
           <section key={titulo} className="grid content-start gap-1 rounded-lg border border-border p-3">
@@ -73,6 +74,7 @@ export function ReciboVista({ recibo: r, restaurant, brand }: { recibo: ReciboDa
         ))}
       </div>
 
+      {r.propinaPagada && (
       <div className="grid gap-1 rounded-lg px-4 py-3" style={{ backgroundColor: brand.cream }}>
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
           <div>
@@ -83,8 +85,9 @@ export function ReciboVista({ recibo: r, restaurant, brand }: { recibo: ReciboDa
         </div>
         <p className="text-right text-xs text-muted-foreground">{`(${conLetra(r.total)})`}</p>
       </div>
+      )}
 
-      <p className="text-sm">{`Recibí de ${restaurant} la cantidad de ${money(r.total)} por ${r.propina > 0 ? "sueldo y propinas" : "sueldo"} de la ${when}.`}</p>
+      {r.propinaPagada ? <p className="text-sm">{`Recibí de ${restaurant} la cantidad de ${money(r.total)} por ${r.propina > 0 ? "sueldo y propinas" : "sueldo"} de la ${when}.`}</p> : <p className="text-sm">Podrás firmar cuando se pague tu propina.</p>}
       {r.firma ? (
         <div className="border-t border-foreground pt-2 text-center">
           <p className="font-firma text-[28px] leading-tight">{r.firma.nombre}</p>

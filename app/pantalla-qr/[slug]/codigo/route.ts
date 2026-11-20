@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { PANTALLA, permisoValido } from "@/lib/kiosco";
 import type { Database } from "@/lib/supabase/types";
 
-// La pantalla del QR (sin sesión) pide aquí el código del minuto. El permiso viaja en una galleta httpOnly:
+// La pantalla del QR (sin sesión) pide aquí el código de 2 minutos. El permiso viaja en una galleta httpOnly:
 // la página nunca lo ve.
 export const dynamic = "force-dynamic";
 

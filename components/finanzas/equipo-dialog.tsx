@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
+import { parseDecimal } from "@/lib/format";
 import { defaultSalary } from "./cierre";
 import type { Person } from "./types";
 
@@ -58,7 +59,7 @@ function PersonRow({ person, restaurantId }: { person: Person; restaurantId: str
   const [busy, setBusy] = useState(false);
   const id = `eq-${person.id}`;
 
-  async function patch(values: Partial<Pick<Person, "area" | "monthly_salary" | "fixed_weekly" | "gets_tips" | "active">>) {
+  async function patch(values: Partial<Pick<Person, "area" | "monthly_salary" | "fixed_weekly" | "gets_tips" | "tip_offset" | "active">>) {
     setBusy(true);
     try {
       const { error } = await createClient().from("staff").update(values).eq("id", person.id).eq("restaurant_id", restaurantId);
@@ -110,6 +111,30 @@ function PersonRow({ person, restaurantId }: { person: Person; restaurantId: str
           {amount(person.fixed_weekly, `Pago fijo semanal de ${person.name}`, (n) => patch({ fixed_weekly: n }), "No tiene")}
         </label>
       </div>
+      {person.gets_tips && (
+        <label className="grid gap-1 text-sm">
+          Puntos fijos de propina
+          <Input
+            key={person.tip_offset}
+            className={field}
+            placeholder="0"
+            aria-label={`Puntos fijos de propina de ${person.name}`}
+            defaultValue={person.tip_offset === 0 ? "" : String(person.tip_offset)}
+            onFocus={(e) => e.currentTarget.select()}
+            onBlur={(e) => {
+              const raw = e.currentTarget.value;
+              const n = raw.trim() === "" ? 0 : parseDecimal(raw);
+              if (n === null || n < -7 || n > 7) {
+                toast.error("Escribe un número entre −7 y 7, por ejemplo −1 o 2.");
+                e.currentTarget.value = person.tip_offset === 0 ? "" : String(person.tip_offset);
+                return;
+              }
+              if (n !== person.tip_offset) patch({ tip_offset: n });
+            }}
+          />
+          <span className="text-xs text-muted-foreground">Se suman a sus asistencias cada semana. Ejemplo: −1 o 2.</span>
+        </label>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Check checked={person.gets_tips} onChange={(v) => patch({ gets_tips: v })}>Recibe propina</Check>
         {!confirm && (

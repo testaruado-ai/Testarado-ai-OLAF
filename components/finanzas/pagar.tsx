@@ -4,25 +4,30 @@ import { useRef, useState } from "react";
 import { FileSignature, FileText, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { weekWhen } from "@/components/horarios/horario";
 import { PdfReady } from "@/components/vinos/pdf-ready";
-import { money } from "@/lib/format";
+import { money, parseDecimal } from "@/lib/format";
+import { round2 } from "@/lib/reglas/dinero";
 import { createClient } from "@/lib/supabase/client";
 import type { Brand } from "@/lib/tenant";
-import { payTotals, type Paid, type PayRow } from "./cierre";
+import { bolsaLine, hasTip, payTotals, type Paid, type PayRow } from "./cierre";
 import type { Points } from "./types";
+
+export type Deduction = { id: string; amount: number; note: string };
 
 const GOLD = "bg-ref/15 text-[color-mix(in_oklab,var(--ref)_60%,black)]";
 const AMOUNTS = "grid grid-cols-3 gap-2 sm:w-72 sm:text-right"; // misma rejilla en filas y encabezado
 const CAPTION = "block text-[11px] text-muted-foreground sm:hidden";
-const COLS = "staff_id, dias, puntos, nomina, propina, sueldo_mensual, pago_fijo, bolsa, puntos_total, signed_at, signed_name";
+const COLS = "staff_id, dias, puntos, nomina, propina, sueldo_mensual, pago_fijo, bolsa, puntos_total, signed_at, signed_name, propina_paid_at";
 const FAIL = "No se pudo guardar el pago. Intenta de nuevo.";
 const SIGNED = "Firmado: ya no se puede quitar";
+const SIGNED_MSG = "Ya está firmado, no se puede quitar.";
 const num = (x: number | null | undefined) => (x == null ? null : Number(x));
 const toPaid = (r: Paid): Paid => ({
   staff_id: r.staff_id, dias: Number(r.dias), puntos: Number(r.puntos), nomina: Number(r.nomina), propina: Number(r.propina),
   sueldo_mensual: num(r.sueldo_mensual), pago_fijo: r.pago_fijo ?? null, bolsa: num(r.bolsa), puntos_total: num(r.puntos_total),
-  signed_at: r.signed_at ?? null, signed_name: r.signed_name ?? null,
+  signed_at: r.signed_at ?? null, signed_name: r.signed_name ?? null, propina_paid_at: r.propina_paid_at ?? null,
 });
 const stamp = new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Mexico_City" });
 /** "Firmado 16 nov, 10:42" */
@@ -31,7 +36,7 @@ const firmadoCorto = (iso: string) => {
   return `Firmado ${p.day} ${p.month.replace(".", "")}, ${p.hour}:${p.minute}`;
 };
 
-export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, points, expected, ajuste, pointValue, totalPoints, pool, weekSale, tipPct, salesComplete, missingSaleDays, onPaid, equipo }: {
+export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, points, expected, ajuste, rest, pointValue, totalPoints, pool, grossPool, deductions, onDeductionAdded, onDeductionRemoved, weekSale, tipPct, salesComplete, missingSaleDays, onPaid, equipo }: {
   restaurantId: string;
   restaurantName: string;
   brand: Brand;
@@ -43,9 +48,15 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
   /** Dias que a cada quien le tocaba venir: el recibo marca faltas y descansos. */
   expected: (id: string, day: string) => boolean;
   ajuste: Record<string, number>;
+  rest: number;
   pointValue: number;
   totalPoints: number;
+  /** Bolsa neta (ya sin descuentos): la que se reparte y se guarda al pagar. */
   pool: number;
+  grossPool: number;
+  deductions: Deduction[];
+  onDeductionAdded: (d: Deduction) => void;
+  onDeductionRemoved: (id: string) => void;
   weekSale: number;
   tipPct: number;
   salesComplete: boolean;
@@ -55,8 +66,14 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
 }) {
   const totals = payTotals(rows);
   const busy = useRef(new Set<string>()); // un toque a la vez por persona
-  const [pending, setPending] = useState<Set<string>>(new Set()); // solo para mostrar "Guardando…"
+  const kinds = useRef(new Map<string, "nomina" | "propina">());
+  const [pending, setPending] = useState<Map<string, "nomina" | "propina">>(new Map()); // qué casilla guarda, para mostrar su estado
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [amount, setAmount] = useState("");
+  const [savingDeduction, setSavingDeduction] = useState(false);
+  const deductionLock = useRef(false); // el estado no frena dos toques en el mismo render
+  const deductionsTotal = round2(deductions.reduce((a, d) => a + d.amount, 0));
   const [ready, setReady] = useState<{ kind: "recibos" | "resumen"; file: File } | null>(null);
 
   /** Guarda lo pagado; si ya existia (otro dispositivo), devuelve lo que quedo guardado. */
@@ -76,12 +93,14 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
     const id = r.person.id;
     if (busy.current.has(id)) return;
     busy.current.add(id);
-    setPending(new Set(busy.current));
+    kinds.current.set(id, "nomina");
+    setPending(new Map(kinds.current));
     try {
       if (!r.paid) {
         const saved = await insert({
           staff_id: id, dias: r.days, puntos: r.points, nomina: r.nomina, propina: r.propina,
           sueldo_mensual: r.person.monthly_salary, pago_fijo: r.person.fixed_weekly !== null, bolsa: pool, puntos_total: totalPoints,
+          propina_paid_at: r.propina > 0 ? null : new Date().toISOString(),
         });
         if (saved) onPaid(saved, id);
         else toast.error(FAIL);
@@ -90,7 +109,7 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
       const before = r.paid;
       const { data, error } = await createClient().from("week_payments").delete().eq("restaurant_id", restaurantId).eq("week", week).eq("staff_id", id).select("id");
       // La politica oculta los firmados: 0 filas borradas (o el trigger) = ya firmado.
-      if (error?.message.includes("firmado") || (!error && data.length === 0)) return void toast.error("Ya está firmado, no se puede quitar.");
+      if (error?.message.includes("firmado") || (!error && data.length === 0)) return void toast.error(SIGNED_MSG);
       if (error) return void toast.error(FAIL);
       onPaid(null, id);
       toast(`Se quitó el pago de ${r.person.name}`, {
@@ -105,8 +124,77 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
       });
     } finally {
       busy.current.delete(id);
-      setPending(new Set(busy.current));
+      kinds.current.delete(id);
+      setPending(new Map(kinds.current));
     }
+  }
+
+  /** Marca o quita "propina pagada" (un update, no un insert); al marcar congela la propina de hoy. */
+  async function toggleTip(r: PayRow) {
+    const id = r.person.id;
+    if (!r.paid || busy.current.has(id)) return;
+    busy.current.add(id);
+    kinds.current.set(id, "propina");
+    setPending(new Map(kinds.current));
+    try {
+      const mark = !r.paid.propina_paid_at;
+      const patch = mark
+        ? { propina: r.propinaHoy, bolsa: pool, puntos: r.points, puntos_total: totalPoints, propina_paid_at: new Date().toISOString() }
+        : { propina_paid_at: null };
+      const { data, error } = await createClient().from("week_payments").update(patch).eq("restaurant_id", restaurantId).eq("week", week).eq("staff_id", id).is("signed_at", null).select(COLS);
+      if (error?.message.includes("firmado") || (!error && data.length === 0)) return void toast.error(SIGNED_MSG);
+      if (error) return void toast.error(FAIL);
+      onPaid(toPaid(data[0]), id);
+      if (!mark) {
+        toast(`Se quitó la propina pagada de ${r.person.name}`, {
+          action: { label: "Deshacer", onClick: () => void toggleTipBack(r) },
+        });
+      }
+    } finally {
+      busy.current.delete(id);
+      kinds.current.delete(id);
+      setPending(new Map(kinds.current));
+    }
+  }
+  /** Deshacer de "quitar propina": la marca otra vez, con la propina de hoy. */
+  async function toggleTipBack(r: PayRow) {
+    const { data, error } = await createClient().from("week_payments").update({ propina: r.propinaHoy, bolsa: pool, puntos: r.points, puntos_total: totalPoints, propina_paid_at: new Date().toISOString() }).eq("restaurant_id", restaurantId).eq("week", week).eq("staff_id", r.person.id).is("signed_at", null).select(COLS);
+    if (error?.message.includes("firmado") || (!error && data.length === 0)) return void toast.error(SIGNED_MSG);
+    if (error) return void toast.error(FAIL);
+    onPaid(toPaid(data[0]), r.person.id);
+  }
+
+  async function addDeduction(e: React.FormEvent) {
+    e.preventDefault();
+    if (deductionLock.current) return;
+    const motivo = note.trim();
+    if (motivo.length < 1 || motivo.length > 80) return void toast.error("Escribe el motivo (máximo 80 letras).");
+    // "1,500" no se acepta: parseDecimal lo leería como 1.5.
+    if (!/^\d+(\.\d{1,2})?$/.test(amount.trim())) return void toast.error("Escribe el monto sin comas, por ejemplo 1500 o 1500.50.");
+    const monto = parseDecimal(amount);
+    if (monto === null || monto <= 0) return void toast.error("El monto debe ser mayor que 0.");
+    deductionLock.current = true;
+    setSavingDeduction(true);
+    const { data, error } = await createClient().from("tip_deductions").insert({ restaurant_id: restaurantId, week, amount: monto, note: motivo }).select("id, amount, note").single();
+    deductionLock.current = false;
+    setSavingDeduction(false);
+    if (error || !data) return void toast.error("No se pudo guardar el descuento. Intenta de nuevo.");
+    onDeductionAdded({ id: data.id, amount: Number(data.amount), note: data.note });
+    setNote("");
+    setAmount("");
+    toast.success("Descuento agregado");
+  }
+
+  async function removeDeduction(d: Deduction) {
+    if (deductionLock.current) return;
+    deductionLock.current = true;
+    setSavingDeduction(true);
+    const { error } = await createClient().from("tip_deductions").delete().eq("id", d.id).eq("restaurant_id", restaurantId);
+    deductionLock.current = false;
+    setSavingDeduction(false);
+    if (error) return void toast.error("No se pudo quitar el descuento. Intenta de nuevo.");
+    onDeductionRemoved(d.id);
+    toast.success("Descuento quitado");
   }
 
   // react-pdf se carga solo aqui para no entrar al bundle inicial.
@@ -115,11 +203,11 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
     try {
       if (kind === "recibos") {
         const [{ recibosPdfFile }, { fromPayRow }] = await Promise.all([import("./recibos-pdf"), import("./recibo")]);
-        const recibos = rows.map((r) => fromPayRow(r, { week, days, points, pool, totalPoints, expected, ajuste }));
+        const recibos = rows.map((r) => fromPayRow(r, { week, days, points, pool, totalPoints, expected, ajuste, rest }));
         setReady({ kind, file: await recibosPdfFile({ restaurant: restaurantName, brand, recibos }) });
       } else {
         const { nominaPdfFile } = await import("./nomina-pdf");
-        setReady({ kind, file: await nominaPdfFile({ restaurant: restaurantName, brand, days, rows, totals, pool, tipPct, pointValue, totalPoints, weekSale }) });
+        setReady({ kind, file: await nominaPdfFile({ restaurant: restaurantName, brand, days, rows, totals, pool, grossPool, deductions: deductionsTotal, tipPct, pointValue, totalPoints, weekSale }) });
       }
     } catch {
       toast.error("No se pudo crear el PDF. Intenta de nuevo.");
@@ -130,8 +218,28 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
   return (
     <div className="grid gap-3 p-3">
       <p className="text-sm text-muted-foreground tabular-nums">
-        {`Bolsa ${Math.round(tipPct * 1000) / 10}% de ${money(weekSale)} = ${money(pool)} · ${totalPoints} puntos · ${money(pointValue)} el punto`}
+        {bolsaLine({ tipPct, weekSale, gross: grossPool, deductions: deductionsTotal, net: pool, totalPoints, pointValue })}
       </p>
+      <div className="surface grid gap-2 p-3">
+        {deductions.length > 0 && (
+          <ul>
+            {deductions.map((d) => (
+              <li key={d.id} className="flex min-h-11 items-center gap-2 text-sm">
+                <span className="min-w-0 flex-1 truncate">{d.note}</span>
+                <span className="tabular-nums">{money(d.amount)}</span>
+                <Button type="button" variant="ghost" className="min-h-11" disabled={savingDeduction} aria-label={`Quitar descuento: ${d.note}`} onClick={() => removeDeduction(d)}>
+                  Quitar
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form onSubmit={addDeduction} className="grid gap-2 sm:grid-cols-[1fr_8rem_auto]">
+          <Input className="min-h-11" value={note} onChange={(e) => setNote(e.target.value)} maxLength={80} placeholder="Motivo (ej. 7 vasos rotos)" aria-label="Motivo del descuento" disabled={savingDeduction} />
+          <Input className="min-h-11" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="Monto" aria-label="Monto del descuento" disabled={savingDeduction} />
+          <Button type="submit" className="min-h-11" disabled={savingDeduction}>Agregar descuento</Button>
+        </form>
+      </div>
       {equipo}
       {!salesComplete && (
         <p className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${GOLD}`}>
@@ -151,19 +259,39 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
         <ul>
           {rows.map((r) => {
             const n = r.paid?.dias ?? r.days;
-            const wait = pending.has(r.person.id);
+            const waitKind = pending.get(r.person.id);
+            const wait = !!waitKind;
             return (
               <li key={r.person.id} className="border-b border-border">
-                <label className="grid min-h-14 cursor-pointer grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 px-4 py-2 sm:grid-cols-[auto_1fr_auto]">
-                  <input
-                    type="checkbox"
-                    className="size-6 accent-[var(--brand)]"
-                    checked={wait ? !r.paid : !!r.paid}
-                    disabled={wait || !!r.paid?.signed_at}
-                    onChange={() => toggle(r)}
-                    aria-label={r.paid?.signed_at ? `${SIGNED}: ${r.person.name}` : `Pagado: ${r.person.name}`}
-                    title={r.paid?.signed_at ? SIGNED : undefined}
-                  />
+                <div className="grid min-h-14 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 px-4 py-2 sm:grid-cols-[auto_1fr_auto]">
+                  <span className="grid gap-1">
+                    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        className="size-6 accent-[var(--brand)]"
+                        checked={waitKind === "nomina" ? !r.paid : !!r.paid}
+                        disabled={wait || !!r.paid?.signed_at || (!!r.paid?.propina_paid_at && r.paid.propina > 0)}
+                        onChange={() => toggle(r)}
+                        aria-label={`Nómina pagada: ${r.person.name}`}
+                        title={r.paid?.signed_at ? SIGNED : undefined}
+                      />
+                      Nómina
+                    </label>
+                    {hasTip(r) && (
+                      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          className="size-6 accent-[var(--brand)]"
+                          checked={waitKind === "propina" ? !r.paid?.propina_paid_at : !!r.paid?.propina_paid_at}
+                          disabled={wait || !r.paid || !!r.paid.signed_at}
+                          onChange={() => toggleTip(r)}
+                          aria-label={`Propina pagada: ${r.person.name}`}
+                          title={r.paid?.signed_at ? SIGNED : undefined}
+                        />
+                        Propina
+                      </label>
+                    )}
+                  </span>
                   <span className="min-w-0">
                     <span className="block truncate text-[15px] font-medium">
                       {r.person.name}
@@ -197,10 +325,10 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
                   </span>
                   {r.now && !r.paid?.signed_at && (
                     <span className={`col-start-2 rounded-lg px-2 py-1 text-xs sm:col-span-2 ${GOLD}`}>
-                      {`Se pagó ${money(r.total)} · con la asistencia de hoy daría ${money(r.now.total)}`}
+                      {`Se pagó ${money(r.total)} · con los datos de hoy daría ${money(r.now.total)}`}
                     </span>
                   )}
-                </label>
+                </div>
               </li>
             );
           })}
@@ -210,7 +338,7 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
           <p className="flex justify-between"><span className="text-muted-foreground">Total nómina</span>{money(totals.nomina)}</p>
           <p className="flex justify-between"><span className="text-muted-foreground">Total propinas</span>{money(totals.propina)}</p>
           <p className="flex justify-between text-[15px] font-semibold"><span>Total a pagar</span>{money(totals.total)}</p>
-          <p className="text-xs text-muted-foreground">{totals.paid} de {totals.payable} {totals.payable === 1 ? "pagado" : "pagados"}</p>
+          <p className="text-xs text-muted-foreground">Nómina {totals.paid} de {totals.payable} · Propina {totals.propinaPaid} de {totals.propinaPayable}</p>
         </div>
       </div>
 

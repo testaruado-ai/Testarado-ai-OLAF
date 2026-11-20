@@ -77,10 +77,10 @@ export function Buzon({ recibos: initial, restaurantName, brand, timezone }: {
             <span
               className={cn(
                 "shrink-0 rounded-full px-2.5 py-1 text-xs font-medium",
-                r.firma ? "bg-ok/15 text-[color-mix(in_oklab,var(--ok)_60%,black)]" : "bg-ref/20 text-[color-mix(in_oklab,var(--ref)_60%,black)]",
+                r.firma ? "bg-ok/15 text-[color-mix(in_oklab,var(--ok)_60%,black)]" : r.propinaPagada ? "bg-ref/20 text-[color-mix(in_oklab,var(--ref)_60%,black)]" : "bg-muted text-muted-foreground",
               )}
             >
-              {r.firma ? "Firmado" : "Por firmar"}
+              {r.firma ? "Firmado" : r.propinaPagada ? "Por firmar" : "Propina el martes"}
             </span>
           </button>
         </li>
@@ -141,7 +141,7 @@ function Detalle({ recibo, restaurantName, brand, timezone, onBack, onSigned }: 
         Mis recibos
       </Button>
       <ReciboVista recibo={recibo} restaurant={restaurantName} brand={brand} />
-      {!recibo.firma && (
+      {!recibo.firma && recibo.propinaPagada && (
         <form
           className="surface grid gap-3 p-4"
           onSubmit={(e) => {
@@ -179,10 +179,12 @@ function Detalle({ recibo, restaurantName, brand, timezone, onBack, onSigned }: 
           </Button>
         </form>
       )}
-      <Button variant="outline" className="min-h-11" onClick={prepararPdf} disabled={making}>
-        {making ? <Loader2 className="animate-spin" strokeWidth={1.75} aria-hidden /> : <FileText strokeWidth={1.75} aria-hidden />}
-        Mi recibo en PDF
-      </Button>
+      {recibo.propinaPagada && (
+        <Button variant="outline" className="min-h-11" onClick={prepararPdf} disabled={making}>
+          {making ? <Loader2 className="animate-spin" strokeWidth={1.75} aria-hidden /> : <FileText strokeWidth={1.75} aria-hidden />}
+          Mi recibo en PDF
+        </Button>
+      )}
       {file && <PdfReady file={file} title="Recibo listo" whatsapp={`Mi recibo de nómina – ${semana(recibo.week)}`} onClose={() => setFile(null)} />}
     </div>
   );

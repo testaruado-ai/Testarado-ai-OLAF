@@ -1,7 +1,8 @@
 import { Usuarios } from "@/components/ajustes/usuarios";
 import { FacturaCardButton } from "@/components/marca/factura-card-button";
-import { AsistenciaForm, PropinaForm } from "@/components/finanzas/settings-form";
+import { AsistenciaForm, GastosForm, PropinaForm } from "@/components/finanzas/settings-form";
 import { PageHeader } from "@/components/shell/page-header";
+import { CATEGORIAS_OMISION } from "@/lib/caja";
 import { asistenciaCfg } from "@/lib/reglas/asistencia";
 import { createClient } from "@/lib/supabase/server";
 import { requireModule, type Role } from "@/lib/tenant";
@@ -30,7 +31,12 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
           />
         </div>
         <div className="grid gap-6">
-          <PropinaForm restaurantId={restaurant.id} tipPct={settings.tip_pct} wineStep={settings.wine_rounding_step} />
+          <PropinaForm
+            restaurantId={restaurant.id} tipPct={settings.tip_pct} wineStep={settings.wine_rounding_step}
+            faltaDescanso={settings.falta_descanso ?? false}
+            openDays={7 - settings.closed_weekdays.length}
+          />
+          <GastosForm restaurantId={restaurant.id} categorias={settings.gastos_categorias?.length ? settings.gastos_categorias : CATEGORIAS_OMISION} />
           {brand.billing_email && (
             <section className="surface grid gap-3 p-4">
               <h2 className="font-display text-xl">Tarjeta de factura</h2>

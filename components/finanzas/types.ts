@@ -7,6 +7,7 @@ export type Person = {
   gets_tips: boolean;
   active: boolean;
   user_id: string | null;
+  tip_offset: number; // ± fijo a sus puntos de propina
 };
 
 /** Puntos por persona y dia: clave `${staffId}|${day}`. */

@@ -4,10 +4,10 @@ export function medidas(w: number, h: number, max = 1280): { w: number; h: numbe
   return { w: Math.round(w * k), h: Math.round(h * k) };
 }
 
-/** Reduce la foto a JPEG (lado largo 1280, calidad 0.8) para quedar bajo el limite del bucket. */
-export async function reducirFoto(file: File): Promise<Blob> {
+/** Reduce la foto a JPEG (lado largo `max`, 1280 por omision; calidad 0.8) para quedar bajo el limite del bucket. */
+export async function reducirFoto(file: File, max = 1280): Promise<Blob> {
   const img = await createImageBitmap(file, { imageOrientation: "from-image" }); // respeta la orientacion EXIF
-  const { w, h } = medidas(img.width, img.height);
+  const { w, h } = medidas(img.width, img.height, max);
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;

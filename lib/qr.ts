@@ -7,3 +7,13 @@ export function paseVigente(pase: string | null, restaurantId: string, ahora = D
   const p = pase?.split(".");
   return !!p && p.length === 3 && p[0] === restaurantId && Number(p[1]) > ahora / 1000;
 }
+
+/** Texto de un QR leido con la camara: si es la liga `/qr/<slug>/<codigo>` de este restaurante, regresa el codigo; si no, null. Cualquier host. */
+export function codigoDeQr(texto: string, slug: string): string | null {
+  try {
+    const [vacio, qr, s, c, ...resto] = new URL(texto).pathname.split("/");
+    return vacio === "" && qr === "qr" && s === slug && c && !resto.length && codigoValido(c) ? c.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}

@@ -1,8 +1,8 @@
 import { slugValido } from "@/lib/qr";
 
 /**
- * Pantalla del QR en la entrada: el dueño toca "Mostrar QR de asistencia" y ese aparato recibe un permiso
- * que SOLO sirve para pedir el código del minuto; la sesión del dueño se cierra ahí (migración 0019).
+ * Pantalla del QR en la entrada: el dueño o un jefe toca "Mostrar QR de asistencia" y ese aparato recibe un permiso
+ * que SOLO sirve para pedir el código de 2 minutos; su sesión se cierra ahí (migración 0019).
  * - PANTALLA (httpOnly): el permiso. La página no lo puede leer; solo el servidor.
  * - KIOSCO (legible): el restaurante. Lo usan proxy.ts y GuardiaQr para que el aparato no salga del QR.
  */

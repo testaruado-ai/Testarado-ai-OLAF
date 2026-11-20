@@ -25,6 +25,8 @@ export type Settings = {
   timezone: string;
   week_start: string;
   closed_weekdays: number[];
+  falta_descanso?: boolean;
+  gastos_categorias?: string[];
   demo?: boolean;
   asistencia?: Partial<AsistenciaCfg>;
 };

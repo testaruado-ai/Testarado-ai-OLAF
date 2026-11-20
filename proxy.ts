@@ -25,7 +25,7 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
 
   const ruta = request.nextUrl.pathname;
-  // Aparato en modo QR (sin sesión del dueño): cualquier otra pantalla, incluso /login, regresa al QR.
+  // Aparato en modo QR (sin sesión del dueño o jefe): cualquier otra pantalla, incluso /login, regresa al QR.
   const qr = destinoEnKiosco(ruta, request.cookies.get(KIOSCO)?.value);
   // Sin sesión solo pasan /login, el pase de QR, la pantalla del QR (usa su permiso) y /api/version.
   const libre = ["/login", "/api/version", "/sw.js"].includes(ruta) || ruta.startsWith("/qr/") || ruta.startsWith("/pantalla-qr/");

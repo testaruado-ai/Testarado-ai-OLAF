@@ -10,10 +10,11 @@ export type Wine = {
   cost: number | null;
   bottle_price_override: number | null;
   glass_price: number | null;
+  grape: string | null;
   on_list: boolean;
   is_new: boolean;
   stock: number;
 };
 
 export const WINE_SELECT =
-  "id, name, denomination, abv, vintage, winery, color, supplier_id, cost, bottle_price_override, glass_price, on_list, is_new, stock";
+  "id, name, denomination, abv, vintage, winery, color, supplier_id, cost, bottle_price_override, glass_price, grape, on_list, is_new, stock";

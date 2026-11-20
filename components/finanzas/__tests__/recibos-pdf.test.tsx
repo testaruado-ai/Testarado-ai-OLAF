@@ -14,16 +14,17 @@ registerPdfFonts(path.resolve(process.cwd(), "public/fonts"));
 const brand = { primary: "#504A2C", cream: "#E5E1D8", logo_url: null as string | null, address: "Liverpool 92, Ciudad de México", phone: "56 1307 5124", email: "contacto@olaf.mx" };
 const areas = ["cocina", "sala", "barra", "loza"];
 const people: Person[] = Array.from({ length: 12 }, (_, i) => ({
-  id: `p${i}`, name: `Persona Con Nombre Largo ${i + 1}`, area: areas[i % 4], monthly_salary: 9000, fixed_weekly: i === 11 ? 1500 : null, gets_tips: i % 4 !== 3, active: true, user_id: null,
+  id: `p${i}`, name: `Persona Con Nombre Largo ${i + 1}`, area: areas[i % 4], monthly_salary: 9000, fixed_weekly: i === 11 ? 1500 : null, gets_tips: i % 4 !== 3, active: true, user_id: null, tip_offset: 0,
 }));
 const days = weekDays("2026-11-09");
 // Lunes cerrado; el domingo medio punto para ver el "½".
 const points = Object.fromEntries(people.flatMap((p) => days.slice(1).map((d, k) => [`${p.id}|${d}`, k === 5 ? 0.5 : 1])));
 
-async function render(n: number, signed = false) {
+async function render(n: number, signed = false, extra: { points?: typeof points; rest?: number; tipAjuste?: Record<string, number> } = {}) {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  const { rows, totalPoints } = payRows({ expected: () => true, people: people.slice(0, n), points, days, pool: 13929.6, paid: [] });
-  const recibos = rows.map((r, i) => ({ ...fromPayRow(r, { week: "2026-11-09", days, points, pool: 13929.6, totalPoints, expected: () => true }), firma: signed && i === 1 ? { nombre: "Persona Con Nombre Largo 2", fecha: "2026-11-16T16:42:00Z" } : null }));
+  const pts = extra.points ?? points;
+  const { rows, totalPoints } = payRows({ expected: () => true, people: people.slice(0, n), points: pts, days, pool: 13929.6, paid: [], rest: extra.rest, tipAjuste: extra.tipAjuste });
+  const recibos = rows.map((r, i) => ({ ...fromPayRow(r, { week: "2026-11-09", days, points: pts, pool: 13929.6, totalPoints, expected: () => true, rest: extra.rest }), firma: signed && i === 1 ? { nombre: "Persona Con Nombre Largo 2", fecha: "2026-11-16T16:42:00Z" } : null }));
   const buf = await renderToBuffer(<RecibosPdf restaurant="Olaf Osteria" brand={brand} recibos={recibos} />);
   const bad = warn.mock.calls.filter((c) => String(c[0]).includes("can't wrap"));
   warn.mockRestore();
@@ -36,6 +37,15 @@ describe("RecibosPdf", () => {
     expect(head).toBe("%PDF");
     expect(txt).toMatch(/\/Count 6\b/);
     expect(txt).toMatch(/\/MediaBox \[ ?0 0 612 792 ?\]/);
+    expect(bad).toEqual([]);
+  }, 30000);
+
+  it("descanso 1/6 con falta y medio turno, y puntos distintos de asistencias, sin cortar líneas", async () => {
+    // p0: falta el martes; p1: medio turno el martes. p1 además con −1 de ajuste de propina.
+    const pts = { ...points, [`p0|${days[1]}`]: 0, [`p1|${days[1]}`]: 0.5 };
+    const { txt, head, bad } = await render(3, false, { points: pts, rest: 1 / 6, tipAjuste: { p1: -1 } });
+    expect(head).toBe("%PDF");
+    expect(txt).toMatch(/\/Count 2\b/);
     expect(bad).toEqual([]);
   }, 30000);
 

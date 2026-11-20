@@ -2,9 +2,9 @@ import { AREAS } from "@/components/pedido/types";
 import { isoWeekday, pointKey, type Points } from "@/components/finanzas/types";
 import { isLow, stock, suggestedOrder } from "@/lib/reglas/barra";
 import { round2 } from "@/lib/reglas/dinero";
-import { expectedDays, weekAttendance, weeklyPay } from "@/lib/reglas/nomina";
+import { expectedDays, restFraction, weekAttendance, weeklyPay } from "@/lib/reglas/nomina";
 import { progress, type OrderStatus } from "@/lib/reglas/pedido";
-import { tipPool } from "@/lib/reglas/propinas";
+import { netPool, tipPool } from "@/lib/reglas/propinas";
 import { shiftWeek, todayIso, weekDays, weekStart } from "@/lib/reglas/semana";
 import { daySale, weekTotals, type SaleDay } from "@/lib/reglas/ventas";
 import { createClient } from "@/lib/supabase/server";
@@ -60,16 +60,16 @@ export function barAlerts(products: BarProduct[], latest: Map<string, { bottles:
 type Payee = { id: string; monthly_salary: number; fixed_weekly: number | null };
 
 /** Nomina estimada de la semana: pago de cada persona activa con sus asistencias (base 7, como Finanzas). */
-export const payroll = (staff: Payee[], days: string[], points: Points, expected: (id: string, day: string) => boolean, ajuste: Record<string, number> = {}): number =>
+export const payroll = (staff: Payee[], days: string[], points: Points, expected: (id: string, day: string) => boolean, ajuste: Record<string, number> = {}, rest = 0): number =>
   round2(
     staff.reduce(
-      (a, p) => a + weeklyPay(p, weekAttendance(days.map((d) => ({ points: points[pointKey(p.id, d)] ?? 0, expected: expected(p.id, d) })), p.fixed_weekly !== null, ajuste[p.id] ?? 0)),
+      (a, p) => a + weeklyPay(p, weekAttendance(days.map((d) => ({ points: points[pointKey(p.id, d)] ?? 0, expected: expected(p.id, d) })), p.fixed_weekly !== null, ajuste[p.id] ?? 0, rest)),
       0,
     ),
   );
 
 /** Venta, propinas y nomina de la semana contra los mismos dias de la anterior (lunes a hoy contra lunes a ese dia). */
-export function weekMoney({ days, prevDays, today, sale, people, points, shifts, isOpen, ajuste = {}, prevAjuste = {}, tipPct }: {
+export function weekMoney({ days, prevDays, today, sale, people, points, shifts, isOpen, ajuste = {}, prevAjuste = {}, tipPct, rest = 0, descuentos = 0, descuentosPrev = 0 }: {
   days: string[];
   prevDays: string[];
   today: string;
@@ -81,6 +81,9 @@ export function weekMoney({ days, prevDays, today, sale, people, points, shifts,
   ajuste?: Record<string, number>;
   prevAjuste?: Record<string, number>;
   tipPct: number;
+  rest?: number;
+  descuentos?: number; // suma de descuentos a la bolsa de la semana actual
+  descuentosPrev?: number; // lo mismo de la semana pasada: se compara bolsa neta contra bolsa neta
 }) {
   const prev = prevDays.slice(0, days.filter((d) => d <= today).length);
   const total = (ds: string[]) => weekTotals(ds.flatMap((d) => sale.get(d) ?? [])).total;
@@ -89,10 +92,10 @@ export function weekMoney({ days, prevDays, today, sale, people, points, shifts,
   return {
     venta,
     ventaPrev,
-    propinas: tipPool(venta, tipPct),
-    propinasPrev: tipPool(ventaPrev, tipPct),
-    nomina: payroll(people, days, points, expectedDays(shifts.filter((s) => days.includes(s.day)), isOpen, today), ajuste),
-    nominaPrev: payroll(people, prev, points, expectedDays(shifts.filter((s) => prevDays.includes(s.day)), isOpen, prev[prev.length - 1] ?? ""), prevAjuste),
+    propinas: netPool(tipPool(venta, tipPct), [descuentos]),
+    propinasPrev: netPool(tipPool(ventaPrev, tipPct), [descuentosPrev]),
+    nomina: payroll(people, days, points, expectedDays(shifts.filter((s) => days.includes(s.day)), isOpen, today), ajuste, rest),
+    nominaPrev: payroll(people, prev, points, expectedDays(shifts.filter((s) => prevDays.includes(s.day)), isOpen, prev[prev.length - 1] ?? ""), prevAjuste, rest),
   };
 }
 
@@ -149,6 +152,7 @@ export async function getPanel({ restaurant, membership, userId }: Tenant): Prom
           supabase.from("attendance").select("staff_id, day, points").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
           supabase.from("shifts").select("staff_id, day").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
           supabase.from("attendance_adjust").select("staff_id, week, delta").eq("restaurant_id", rid).in("week", [days[0], prevDays[0]]),
+          supabase.from("tip_deductions").select("week, amount").eq("restaurant_id", rid).in("week", [days[0], prevDays[0]]),
         ])
       : null,
   ]);
@@ -199,7 +203,7 @@ export async function getPanel({ restaurant, membership, userId }: Tenant): Prom
   };
   if (!money) return panel;
 
-  const [{ data: sales }, { data: staff }, { data: att }, { data: shifts }, { data: adj }] = money;
+  const [{ data: sales }, { data: staff }, { data: att }, { data: shifts }, { data: adj }, { data: ded }] = money;
   const ajustes = (w: string) => Object.fromEntries((adj ?? []).filter((a) => a.week === w).map((a) => [a.staff_id, Number(a.delta)]));
   const sale = new Map<string, SaleDay>(
     (sales ?? []).map((s) => [s.day, { day: s.day, cash: Number(s.cash), cash_tips: Number(s.cash_tips), debit: Number(s.debit), credit: Number(s.credit) }]),
@@ -212,8 +216,9 @@ export async function getPanel({ restaurant, membership, userId }: Tenant): Prom
     return s ? daySale(s) : 0;
   };
 
+  const sumaSemana = (w: string) => (ded ?? []).filter((d) => d.week === w).reduce((a, d) => a + Number(d.amount), 0);
   const isOpen = (d: string) => !restaurant.settings.closed_weekdays.includes(isoWeekday(d));
-  const m = weekMoney({ days, prevDays, today: todayIso(now, restaurant.settings.timezone), sale, people, points, shifts: shifts ?? [], isOpen, ajuste: ajustes(days[0]), prevAjuste: ajustes(prevDays[0]), tipPct: restaurant.settings.tip_pct });
+  const m = weekMoney({ days, prevDays, today: todayIso(now, restaurant.settings.timezone), sale, people, points, shifts: shifts ?? [], isOpen, ajuste: ajustes(days[0]), prevAjuste: ajustes(prevDays[0]), tipPct: restaurant.settings.tip_pct, rest: restFraction(restaurant.settings), descuentos: sumaSemana(days[0]), descuentosPrev: sumaSemana(prevDays[0]) });
   return {
     ...panel,
     ...m,

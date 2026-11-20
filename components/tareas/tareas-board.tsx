@@ -9,14 +9,13 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { createClient } from "@/lib/supabase/client";
 import { TONES } from "@/components/pedido/tones";
 import { reducirFoto, rutaFoto } from "./foto";
-import { avance, avancesDe, etiquetaArea, etiquetaDia, SIN_RED, sumaDias, trabajanHoy, type Avance } from "./tareas";
+import { avance, avancesDe, etiquetaArea, etiquetaDia, hhmm, SIN_RED, sumaDias, trabajanHoy, type Avance } from "./tareas";
 import { AvisarDialog } from "./avisar-dialog";
 import { ExtraDialog } from "./extra-dialog";
+import { Historial } from "./historial";
 import { Machote } from "./machote";
+import { PasarDialog } from "./pasar-dialog";
 import { AREAS_TAREAS, MOMENTOS, type AreaTarea, type DiaTareas, type Extra, type Hecha, type Tarea } from "./types";
-
-const hhmm = (iso: string, tz: string) =>
-  new Intl.DateTimeFormat("es-MX", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: tz }).format(new Date(iso));
 
 function Renglon({ texto, hecha, nota, tz, editable, ocupado, onMarcar, onVerFoto, cargandoFoto, pideFoto, children }: {
   texto: string;
@@ -73,6 +72,7 @@ export function TareasBoard({ restaurantId, inicial, avancesIniciales, areas, mi
   const [foto, setFoto] = useState<{ url: string; texto: string } | null>(null);
   const [cargandoFoto, setCargandoFoto] = useState(false);
   const [desmarcar, setDesmarcar] = useState<string | null>(null);
+  const [version, setVersion] = useState(0); // sube tras cada accion, para refrescar el Historial
   const pendiente = useRef<string | null>(null);
   const inputFoto = useRef<HTMLInputElement>(null);
   const peticion = useRef(0); // solo cuenta la respuesta de la ultima carga
@@ -123,6 +123,7 @@ export function TareasBoard({ restaurantId, inicial, avancesIniciales, areas, mi
     } catch {
       toast.error(SIN_RED);
     } finally {
+      setVersion((v) => v + 1);
       setOcupado(false);
     }
   }
@@ -179,8 +180,11 @@ export function TareasBoard({ restaurantId, inicial, avancesIniciales, areas, mi
   const paraTi = d.extras.filter((e) => e.para === miStaffId);
   const delArea = d.extras.filter((e) => e.para !== miStaffId);
   const verDias = d.dueno || d.cabeza;
+  const puedePasar = verDias && (d.day === d.hoy || d.day === sumaDias(d.hoy, 1));
   const extraRenglon = (e: Extra, nota?: string) => (
-    <Renglon key={e.id} texto={e.texto} hecha={e.hecha} nota={nota} tz={timezone} editable={editable} ocupado={ocupado} onMarcar={() => marcarExtra(e)} />
+    <Renglon key={e.id} texto={e.texto} hecha={e.hecha} nota={nota} tz={timezone} editable={editable} ocupado={ocupado} onMarcar={() => marcarExtra(e)}>
+      {puedePasar && !e.hecha && <PasarDialog extra={e} d={d} onListo={async () => { await cargar(d.area, d.day); setVersion((v) => v + 1); }} />}
+    </Renglon>
   );
 
   return (
@@ -280,6 +284,8 @@ export function TareasBoard({ restaurantId, inicial, avancesIniciales, areas, mi
       </Dialog>
 
       {total === 0 && <p className="surface p-6 text-center text-muted-foreground">No hay tareas para este día.</p>}
+
+      {verDias && <Historial restaurantId={restaurantId} d={d} tz={timezone} version={version} />}
     </div>
   );
 }

@@ -57,5 +57,8 @@ describe("panel", () => {
       nomina: 3200, // x sin faltas hasta hoy = 7 asistencias (700) + el fijo de y
       nominaPrev: 3200, // mismos días de la semana pasada, también sin faltas
     });
+    expect(weekMoney({ days, prevDays, today: "2026-11-11", sale, people, points, shifts: [], isOpen: () => true, tipPct: 0.1, descuentos: 30 }).propinas).toBe(70);
+    // La semana pasada también va neta: 300 − 50.
+    expect(weekMoney({ days, prevDays, today: "2026-11-11", sale, people, points, shifts: [], isOpen: () => true, tipPct: 0.1, descuentosPrev: 50 }).propinasPrev).toBe(250);
   });
 });

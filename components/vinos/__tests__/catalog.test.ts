@@ -5,7 +5,7 @@ import { fold, menuText, mergeServer, summarizeWines, wineTone } from "../catalo
 
 const W = (over: Partial<Wine>): Wine => ({
   id: "x", name: "Vino", denomination: null, abv: null, vintage: null, winery: "Bodega", color: "tinto",
-  supplier_id: null, cost: null, bottle_price_override: null, glass_price: null, on_list: true, is_new: false, stock: 1, ...over,
+  supplier_id: null, cost: null, bottle_price_override: null, glass_price: null, grape: null, on_list: true, is_new: false, stock: 1, ...over,
 });
 
 test("wineTone: fuera de carta null; sin botellas antes que precio; precio distinto dorado; si no verde", () => {

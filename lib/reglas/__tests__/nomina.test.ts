@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { expectedDays, weekAttendance, weeklyPay } from "../nomina";
+import { expectedDays, restFraction, weekAttendance, weeklyPay } from "../nomina";
 
 // Semana lun..dom; el lunes cierra. `d` arma los dias: puntos y si le tocaba venir.
 const d = (points: number[], expected: boolean[]) => points.map((p, i) => ({ points: p, expected: expected[i] }));
@@ -51,4 +51,26 @@ describe("weeklyPay", () => {
   test("fijo semanal", () => expect(weeklyPay({ monthly_salary: 0, fixed_weekly: 2500 }, 2)).toBe(2500));
   test("fijo sin dias no paga", () => expect(weeklyPay({ monthly_salary: 0, fixed_weekly: 2500 }, 0)).toBe(0));
   test("fijo con medio dia paga", () => expect(weeklyPay({ monthly_salary: 0, fixed_weekly: 2500 }, 0.5)).toBe(2500));
+});
+
+describe("restFraction", () => {
+  test("encendido: 1 / dias abiertos", () => {
+    expect(restFraction({ falta_descanso: true, closed_weekdays: [1] })).toBe(1 / 6);
+    expect(restFraction({ falta_descanso: true, closed_weekdays: [] })).toBe(1 / 7);
+    expect(restFraction({ falta_descanso: true, closed_weekdays: [1, 2] })).toBe(1 / 5);
+  });
+  test("apagado o sin dato: 0", () => {
+    expect(restFraction({ falta_descanso: false, closed_weekdays: [1] })).toBe(0);
+    expect(restFraction({ closed_weekdays: [1] })).toBe(0);
+  });
+});
+
+describe("weekAttendance con descanso", () => {
+  const six = (p0: number) => [...[p0, 1, 1, 1, 1, 1].map((points) => ({ points, expected: true })), { points: 0, expected: false }];
+  test("falta quita 1 + 1/N", () => expect(weekAttendance(six(0), false, 0, 1 / 6)).toBe(5.83));
+  test("medio turno", () => expect(weekAttendance(six(0.5), false, 0, 1 / 6)).toBe(6.42));
+  test("dia de mas suma", () =>
+    expect(weekAttendance([...[1, 1, 1, 1, 1, 1].map((points) => ({ points, expected: true })), { points: 1, expected: false }], false, 0, 1 / 6)).toBe(8));
+  test("rest = 0 no cambia", () => expect(weekAttendance(six(0))).toBe(6));
+  test("pago 5.83", () => expect(weeklyPay({ monthly_salary: 15000, fixed_weekly: null }, 5.83)).toBe(3123.21));
 });

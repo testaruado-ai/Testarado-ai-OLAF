@@ -3,7 +3,7 @@ import { money } from "@/lib/format";
 import { registerPdfFonts } from "@/lib/pdf-fonts";
 import type { Brand } from "@/lib/tenant";
 import { weekWhen } from "../horarios/horario";
-import { nominaFileName, type payTotals, type PayRow } from "./cierre";
+import { bolsaLine, nominaFileName, type payTotals, type PayRow } from "./cierre";
 
 export type NominaPdfProps = {
   restaurant: string;
@@ -11,7 +11,9 @@ export type NominaPdfProps = {
   days: string[];
   rows: PayRow[];
   totals: ReturnType<typeof payTotals>;
-  pool: number;
+  pool: number; // neta, ya con descuentos
+  grossPool?: number; // bolsa antes de descuentos
+  deductions?: number;
   tipPct: number;
   pointValue: number;
   totalPoints: number;
@@ -51,7 +53,7 @@ const s = StyleSheet.create({
 const W = { name: 160, area: 80, days: 42, money: 80 }; // 522 pt + 8 de relleno caben en 532
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
-export function NominaPdf({ restaurant, brand, days, rows, totals, pool, tipPct, pointValue, totalPoints, weekSale }: NominaPdfProps) {
+export function NominaPdf({ restaurant, brand, days, rows, totals, pool, grossPool = pool, deductions = 0, tipPct, pointValue, totalPoints, weekSale }: NominaPdfProps) {
   const when = weekWhen(days);
   const letterhead = [brand.address, brand.phone, brand.email].filter(Boolean).join(" · ");
   const tot: [string, number][] = [["Total nómina", totals.nomina], ["Total propinas", totals.propina], ["Total a pagar", totals.total]];
@@ -99,7 +101,7 @@ export function NominaPdf({ restaurant, brand, days, rows, totals, pool, tipPct,
               <Text style={s.totalValue}>{money(v)}</Text>
             </View>
           ))}
-          <Text style={s.bolsa}>{`Bolsa ${Math.round(tipPct * 1000) / 10}% de ${money(weekSale)} = ${money(pool)} · ${totalPoints} puntos · ${money(pointValue)} el punto`}</Text>
+          <Text style={s.bolsa}>{bolsaLine({ tipPct, weekSale, gross: grossPool, deductions, net: pool, totalPoints, pointValue })}</Text>
         </View>
       </Page>
     </Document>

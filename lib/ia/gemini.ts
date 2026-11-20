@@ -1,4 +1,5 @@
 import "server-only";
+import { normalizarFactura, normalizarReservas } from "./normalizar";
 
 export const GEMINI_MODEL = "gemini-3.8-flash";
 
@@ -119,3 +120,73 @@ export async function leerInventarioBarra(
   if (!resp || !Array.isArray(resp.productos)) throw new IAError("fallo");
   return limpiarCatalogo(resp.productos, catalogo);
 }
+
+const nstr = { type: "STRING", nullable: true };
+const nnum = { type: "NUMBER", nullable: true };
+
+export const PROMPT_FACTURA = [
+  "Es la factura o remisión de un proveedor de vinos de un restaurante, en imagen o PDF.",
+  "Devuelve SOLO los vinos. Ignora cargos, IVA, flete, descuentos, totales y cualquier renglón que no sea un vino.",
+  "No inventes datos: si algo no se ve en el documento, déjalo en null.",
+  "nombre: SOLO el nombre del vino, sin la bodega, sin añada (año) y sin tamaño de botella; cópialo como está escrito. bodega: la casa que lo produce. tipo: tinto, blanco, rosado o naranja. uva: la(s) variedad(es) si aparecen.",
+  "cantidad: botellas. costo: precio por botella, sin IVA si la factura lo separa. Si solo viene el importe del renglón, divídelo entre las botellas.",
+].join("\n");
+
+export const ESQUEMA_FACTURA = {
+  type: "OBJECT",
+  properties: {
+    lineas: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          nombre: { type: "STRING" },
+          bodega: nstr,
+          tipo: nstr,
+          uva: nstr,
+          cantidad: nnum,
+          costo: nnum,
+        },
+        required: ["nombre"],
+      },
+    },
+  },
+  required: ["lineas"],
+};
+
+export const PROMPT_RESERVACIONES = [
+  "Es una captura de las reservaciones de un día en OpenTable.",
+  "Devuelve una fila por reservación. No inventes datos: si algo no se ve, déjalo en null.",
+  "hora: en formato 24 h HH:MM (por ejemplo 19:30). nombre: el del huésped, como aparece. personas: el número de comensales.",
+].join("\n");
+
+export const ESQUEMA_RESERVACIONES = {
+  type: "OBJECT",
+  properties: {
+    reservas: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: { hora: nstr, nombre: { type: "STRING" }, personas: nnum },
+        required: ["nombre"],
+      },
+    },
+  },
+  required: ["reservas"],
+};
+
+async function leer(mime: string, base64: string, prompt: string, esquema: object, campo: string): Promise<unknown[]> {
+  const resp = await generarJSON<Record<string, unknown> | null>(
+    [{ inline_data: { mime_type: mime, data: base64 } }, { text: prompt }],
+    esquema,
+  );
+  const filas = resp?.[campo];
+  if (!Array.isArray(filas)) throw new IAError("fallo");
+  return filas;
+}
+
+export const leerFacturaVinos = async (mime: string, base64: string) =>
+  normalizarFactura(await leer(mime, base64, PROMPT_FACTURA, ESQUEMA_FACTURA, "lineas"));
+
+export const leerReservaciones = async (mime: string, base64: string) =>
+  normalizarReservas(await leer(mime, base64, PROMPT_RESERVACIONES, ESQUEMA_RESERVACIONES, "reservas"));

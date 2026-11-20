@@ -1,0 +1,70 @@
+import { expect, test } from "vitest";
+import type { LineaFactura } from "@/lib/ia/tipos";
+import type { Wine } from "../types";
+import { agrupar, emparejar, resumen, listo, normalizar, type Renglon } from "../factura";
+
+const L = (o: Partial<LineaFactura>): LineaFactura => ({ nombre: "Malbec", bodega: "Zuccardi", tipo: "tinto", uva: null, cantidad: 6, costo: 300, ...o });
+const W = { id: "w1", name: "Malbec", winery: "Zuccardi", stock: 2 } as Wine;
+
+test("normalizar quita acentos, mayúsculas y espacios dobles", () => {
+  expect(normalizar("  Rosé  Reserva ")).toBe("rose reserva");
+});
+
+test("emparejar por nombre y bodega normalizados", () => {
+  expect(emparejar([L({ nombre: " MALBEC ", bodega: "zuccardí" })], [W])[0].existente).toBe(W);
+  expect(emparejar([L({ bodega: null })], [W])[0].existente).toBe(W);
+  expect(emparejar([L({ nombre: "Syrah" })], [W])[0].existente).toBeNull();
+  expect(emparejar([L({ bodega: "Otra" })], [W])[0].existente).toBeNull();
+});
+
+test("listo exige nombre, cantidad entera > 0 y costo >= 0", () => {
+  const r = (o: Partial<LineaFactura>): Renglon => ({ ...L(o), incluir: true, existente: null });
+  expect(listo(r({}))).toBe(true);
+  expect(listo(r({ costo: 0 }))).toBe(true);
+  for (const cantidad of [null, 0, 1.5]) expect(listo(r({ cantidad }))).toBe(false);
+  expect(listo(r({ costo: -1 }))).toBe(false);
+  expect(listo(r({ costo: null }))).toBe(false);
+  expect(listo(r({ nombre: " " }))).toBe(false);
+});
+
+test("emparejar: existente sin bodega empareja con línea que trae bodega", () => {
+  expect(emparejar([L({})], [{ ...W, winery: null } as Wine])[0].existente?.id).toBe("w1");
+});
+
+test("listo rechaza valores no finitos", () => {
+  const r = (o: Partial<LineaFactura>): Renglon => ({ ...L(o), incluir: true, existente: null });
+  expect(listo(r({ costo: 1e999 }))).toBe(false);
+  expect(listo(r({ cantidad: 1e999 }))).toBe(false);
+});
+
+test("agrupar junta repetidos: suma cantidades, gana el último costo, ignora hechos y no incluidos", () => {
+  const R = (o: Partial<Renglon>): Renglon => ({ ...L({}), incluir: true, existente: null, ...o });
+  const g = agrupar([
+    R({ existente: W, cantidad: 2, costo: 100 }),
+    R({ nombre: "Otro", cantidad: 1 }),
+    R({ existente: W, cantidad: 3, costo: 120 }),
+    R({ nombre: " OTRO ", bodega: "zuccardí", cantidad: 4 }),
+    R({ nombre: "Hecho", hecho: true }),
+    R({ nombre: "Fuera", incluir: false }),
+  ]);
+  expect(g.map((x) => x.idx)).toEqual([[0, 2], [1, 3]]);
+  expect(g[0].r.cantidad).toBe(5);
+  expect(g[0].r.costo).toBe(120);
+  expect(g[1].r.cantidad).toBe(5);
+});
+
+test("emparejar: el existente puede ser el inicio del nombre leído, en palabras completas; gana el más largo", () => {
+  const A = { ...W, id: "a", name: "Amarone", winery: "Zenato" } as Wine;
+  const B = { ...W, id: "b", name: "Amarone della Valpolicella", winery: "Zenato" } as Wine;
+  const leido = L({ nombre: "Amarone della Valpolicella Classico", bodega: "Zenato" });
+  expect(emparejar([leido], [A])[0].existente).toBe(A);
+  expect(emparejar([leido], [A, B])[0].existente).toBe(B);
+  expect(emparejar([L({ nombre: "Amaroneto", bodega: "Zenato" })], [A])[0].existente).toBeNull();
+  expect(emparejar([L({ nombre: "Amarone della", bodega: "Otra" })], [A])[0].existente).toBeNull();
+});
+
+test("resumen en singular y plural", () => {
+  expect(resumen(2, 1)).toBe("Se agregaron 2 vinos y se actualizó 1.");
+  expect(resumen(1, 3)).toBe("Se agregó 1 vino y se actualizaron 3.");
+  expect(resumen(0, 0)).toBe("Se agregaron 0 vinos y se actualizaron 0.");
+});

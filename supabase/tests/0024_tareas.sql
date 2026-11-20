@@ -340,14 +340,14 @@ begin
   reset role;
   n := private.recordatorios_tareas((d_a + time '12:00') at time zone tz);
   select * into rec from public.notificaciones nt where nt.user_id = paco and nt.tipo = 'tarea_al_area';
-  if (rec.push and rec.titulo = 'Tareas · Cocina' and rec.url = '/olaf/tareas' and rec.clave = 'tarea_al_area:' || e_coc
+  if (rec.push and rec.titulo = 'Tareas · Cocina' and rec.url = '/olaf/tareas' and rec.clave like 'tarea_al_area:' || e_coc || ':%'
       and rec.cuerpo = coc_nombre || ' no está; su tarea pasó al área: Extra del personal') is not true then
     raise exception 'aviso al area: %', row_to_json(rec);
   end if;
   -- La extra de Paco no le avisa a el mismo: va a otra cabeza o a los dueños.
-  select count(*) into n from public.notificaciones nt where nt.tipo = 'tarea_al_area' and nt.clave = 'tarea_al_area:' || e_paco;
+  select count(*) into n from public.notificaciones nt where nt.tipo = 'tarea_al_area' and nt.clave like 'tarea_al_area:' || e_paco || ':%';
   if (n >= 1 and not exists (select 1 from public.notificaciones nt
-                             where nt.user_id = paco and nt.clave = 'tarea_al_area:' || e_paco)) is not true then
+                             where nt.user_id = paco and nt.clave like 'tarea_al_area:' || e_paco || ':%')) is not true then
     raise exception 'aviso de la extra de Paco: %', n;
   end if;
   perform private.recordatorios_tareas((d_a + time '12:05') at time zone tz);

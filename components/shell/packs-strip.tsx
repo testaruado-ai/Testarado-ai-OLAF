@@ -16,7 +16,9 @@ import { dateEs } from "@/lib/format";
 import { useRealtime } from "@/lib/realtime";
 import { createClient } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/supabase/types";
+import type { Brand } from "@/lib/tenant";
 import { cn } from "@/lib/utils";
+import { SubirCaptura } from "./subir-captura";
 
 export type Pack = Pick<Tables<"packs">, "service" | "people" | "reservations" | "updated_at">;
 
@@ -33,6 +35,8 @@ const MAX = 9999;
 export function PacksStrip({
   restaurantId,
   userId,
+  slug,
+  restaurant,
   day,
   timezone,
   canEdit,
@@ -40,6 +44,8 @@ export function PacksStrip({
 }: {
   restaurantId: string;
   userId: string;
+  slug: string;
+  restaurant: { name: string; brand: Brand };
   /** Hoy en la zona del restaurante, YYYY-MM-DD. */
   day: string;
   timezone: string;
@@ -100,6 +106,17 @@ export function PacksStrip({
       <p className="px-1 text-xs text-muted-foreground" aria-live="polite">
         {time ? `Actualizado ${time}` : "Sin captura hoy"}
       </p>
+      {canEdit && (
+        <SubirCaptura
+          restaurantId={restaurantId}
+          userId={userId}
+          slug={slug}
+          day={day}
+          restaurant={restaurant}
+          timezone={timezone}
+          onGuardado={(rows) => rows.forEach(put)}
+        />
+      )}
     </section>
   );
 }

@@ -53,7 +53,7 @@ describe("OrderPdf", () => {
     const bad = warn.mock.calls.filter((c) => String(c[0]).includes("can't wrap"));
     warn.mockRestore();
     expect(bad).toEqual([]);
-  });
+  }, 20_000); // 7 PDF seguidos: solo tarda ~3 s, pero con toda la suite en paralelo pasa de los 5 s por omisión
   it("renderiza 25 tintos, un nombre de 60 caracteres y un color desconocido", async () => {
     const long = "Nerè d'Avola Riserva Speciale Vigneti Antichi del Sud Italia";
     const rows: DocLine[] = Array.from({ length: 25 }, (_, i) => w(i === 3 ? long : `Tinto ${i + 1}`, "Cantina", "tinto", 1, 300 + i, "DOC", 13, 2022));

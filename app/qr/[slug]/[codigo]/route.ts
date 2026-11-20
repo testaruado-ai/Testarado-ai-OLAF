@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { codigoValido, slugValido } from "@/lib/qr";
 import { createClient } from "@/lib/supabase/server";
 
-// Publica a proposito (proxy.ts la deja pasar): el codigo del QR cambia cada minuto y la base lo valida.
+// Publica a proposito (proxy.ts la deja pasar): el codigo del QR cambia cada 2 minutos y la base lo valida.
 export async function GET(request: NextRequest, { params }: { params: Promise<{ slug: string; codigo: string }> }) {
   const { slug, codigo } = await params;
   if (!slugValido(slug) || !codigoValido(codigo)) return NextResponse.redirect(new URL("/login", request.url));

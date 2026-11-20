@@ -2,9 +2,12 @@ import { round2 } from "./dinero";
 
 export const tipPool = (weekSale: number, tipPct: number): number => round2(weekSale * tipPct);
 
-/** Reparte la bolsa en centavos; los que sobran van a quien tenga mayor residuo, asi la suma da exacto la bolsa. */
+/** Bolsa neta: la bolsa menos los descuentos de la semana; nunca baja de 0. */
+export const netPool = (gross: number, deductions: number[]): number => Math.max(0, round2(gross - deductions.reduce((a, b) => a + b, 0)));
+
+/** Reparte la bolsa en centavos, con puntos en centesimas; los que sobran van a quien tenga mayor residuo, asi la suma da exacto la bolsa. */
 export function tipShares(pool: number, people: { id: string; points: number }[]) {
-  const pts = people.map((p) => Math.round(p.points * 2)); // los puntos son de medio en medio: enteros exactos
+  const pts = people.map((p) => Math.round(p.points * 100)); // centesimas de punto: enteros exactos
   const total = pts.reduce((a, b) => a + b, 0);
   const cents = Math.round(pool * 100);
   const cut = pts.map((n) => (total === 0 ? 0 : Math.floor((cents * n) / total)));
@@ -16,7 +19,7 @@ export function tipShares(pool: number, people: { id: string; points: number }[]
     left--;
   }
   return {
-    pointValue: total === 0 ? 0 : round2(pool / (total / 2)),
+    pointValue: total === 0 ? 0 : round2(pool / (total / 100)),
     shares: people.map((p, i) => ({ id: p.id, amount: cut[i] / 100 })),
   };
 }

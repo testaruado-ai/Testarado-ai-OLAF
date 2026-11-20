@@ -50,8 +50,9 @@ begin
   resumen := resumen || 'semana; ';
 
   -- 2. Recibo listo: un aviso a Alma, al celular, a su buzon.
-  insert into public.week_payments (restaurant_id, week, staff_id, dias, puntos, nomina, propina)
-  values (rid, '2027-03-01', alma_staff, 6, 1, 1000, 100) returning id into wp;
+  -- Desde 0030 el aviso "listo para firmar" es para el recibo con la propina ya pagada.
+  insert into public.week_payments (restaurant_id, week, staff_id, dias, puntos, nomina, propina, propina_paid_at)
+  values (rid, '2027-03-01', alma_staff, 6, 1, 1000, 100, now()) returning id into wp;
   select count(*) into n from public.notificaciones x where x.clave = 'recibo:' || wp;
   if n <> 1 then raise exception 'recibo listo: % avisos', n; end if;
   select * into r from public.notificaciones x where x.clave = 'recibo:' || wp;

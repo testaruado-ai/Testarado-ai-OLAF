@@ -5,6 +5,7 @@ import { BottomNav } from "@/components/shell/bottom-nav";
 import { DemoBadge } from "@/components/shell/demo-badge";
 import { PacksStrip } from "@/components/shell/packs-strip";
 import { PageTransition } from "@/components/shell/page-transition";
+import { EnviarPendientes } from "@/components/asistencia/enviar-pendientes";
 import { GuardiaQr } from "@/components/shell/guardia-qr";
 import { RegistrarSw } from "@/components/shell/registrar-sw";
 import { VersionNueva } from "@/components/shell/version-nueva";
@@ -53,7 +54,7 @@ export default async function RestauranteLayout({
   let porFirmar = 0;
   if (membership.role !== "dueno" && restaurant.modules.includes("buzon")) {
     const { data } = await supabase.rpc("mis_recibos");
-    porFirmar = (data ?? []).filter((r) => !r.signed_at).length;
+    porFirmar = (data ?? []).filter((r) => !r.signed_at && r.propina_pagada).length;
   }
   const badges = { buzon: porFirmar };
 
@@ -70,6 +71,9 @@ export default async function RestauranteLayout({
     <SidebarProvider>
       <GuardiaQr />
       <RegistrarSw />
+      {membership.role !== "dueno" && restaurant.modules.includes("asistencia") && (
+        <EnviarPendientes restaurantId={restaurant.id} slug={restaurante} timezone={settings.timezone} />
+      )}
       <VersionNueva actual={versionServidor()} />
       {/* En :root para que los tokens derivados (color-mix) y los portales (dialogos, menus) usen la marca. */}
       <style>{`:root{--brand:${hex(brand.primary, "#504A2C")};--cream:${hex(brand.cream, "#E5E1D8")}}`}</style>
@@ -87,6 +91,8 @@ export default async function RestauranteLayout({
           <PacksStrip
             restaurantId={restaurant.id}
             userId={userId}
+            slug={restaurante}
+            restaurant={{ name: restaurant.name, brand }}
             day={day}
             timezone={settings.timezone}
             canEdit={membership.role !== "personal"}

@@ -1,5 +1,5 @@
 import { dateEs } from "@/lib/format";
-import type { AreaTarea, DiaTareas, Persona } from "./types";
+import type { AreaTarea, DiaTareas, Movimiento, Persona } from "./types";
 
 export type Avance = { hechas: number; total: number };
 
@@ -50,3 +50,15 @@ export const textoValido = (t: string): boolean => t.trim().length >= 1 && t.tri
 export const SIN_RED = "Sin conexión. Intenta de nuevo.";
 
 export const sumaDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** Hora 24 h en la zona del restaurante. */
+export const hhmm = (iso: string, tz: string) =>
+  new Intl.DateTimeFormat("es-MX", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: tz }).format(new Date(iso));
+
+/** Renglon del historial del dia. */
+export function renglonHistorial(m: Movimiento, tz: string): string {
+  const t = `${hhmm(m.at, tz)} · ${m.quien}`;
+  if (m.accion === "paso") return `${t} pasó «${m.texto}» de ${m.de ?? "alguien"} a ${m.a ?? "alguien"}`;
+  if (m.accion === "marco") return `${t} marcó «${m.texto}»${m.con_foto ? " con foto" : ""}`;
+  return `${t} desmarcó «${m.texto}»${m.con_foto ? " (se borró la foto)" : ""}`;
+}

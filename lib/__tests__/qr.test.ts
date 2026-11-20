@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { codigoValido, paseVigente, slugValido } from "../qr";
+import { codigoDeQr, codigoValido, paseVigente, slugValido } from "../qr";
 
 test("codigo: 12 hex", () => {
   expect(codigoValido("0123456789ab")).toBe(true);
@@ -26,4 +26,14 @@ test("paseVigente: dueño del restaurante y sin vencer", () => {
   expect(paseVigente(null, "rid", ahora)).toBe(false);
   expect(paseVigente("basura", "rid", ahora)).toBe(false);
   expect(paseVigente(`rid.${exp}`, "rid", ahora)).toBe(false);
+});
+
+test("codigoDeQr: solo la liga del QR de este restaurante", () => {
+  expect(codigoDeQr("https://olaf.app/qr/olaf/0123456789AB", "olaf")).toBe("0123456789ab");
+  expect(codigoDeQr("http://localhost:3000/qr/olaf/0123456789ab", "olaf")).toBe("0123456789ab");
+  expect(codigoDeQr("https://olaf.app/qr/otro/0123456789ab", "olaf")).toBeNull();
+  expect(codigoDeQr("https://olaf.app/qr/olaf/0123", "olaf")).toBeNull();
+  expect(codigoDeQr("https://olaf.app/olaf/inicio", "olaf")).toBeNull();
+  expect(codigoDeQr("hola", "olaf")).toBeNull();
+  expect(codigoDeQr("", "olaf")).toBeNull();
 });

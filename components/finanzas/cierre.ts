@@ -1,4 +1,4 @@
-import { money } from "@/lib/format";
+import { money, num } from "@/lib/format";
 import { round2 } from "@/lib/reglas/dinero";
 import { shiftWeek, weekDays } from "@/lib/reglas/semana";
 import type { Marca } from "@/lib/reglas/asistencia";
@@ -126,7 +126,7 @@ export function weekPeople(staff: Person[], points: Points, days: string[], paid
 export type Paid = {
   staff_id: string; dias: number; puntos: number; nomina: number; propina: number;
   // Congelado al pagar y firma del recibo; opcionales porque el insert del pago no los manda.
-  sueldo_mensual?: number | null; pago_fijo?: boolean | null; bolsa?: number | null; puntos_total?: number | null; signed_at?: string | null; signed_name?: string | null;
+  sueldo_mensual?: number | null; pago_fijo?: boolean | null; bolsa?: number | null; puntos_total?: number | null; signed_at?: string | null; signed_name?: string | null; propina_paid_at?: string | null;
 };
 export type PayRow = {
   person: Person;
@@ -134,18 +134,20 @@ export type PayRow = {
   points: number;
   nomina: number;
   propina: number;
+  /** La propina calculada hoy, aunque lo pagado esté congelado. */
+  propinaHoy: number;
   total: number;
   paid: Paid | null;
   now: { nomina: number; propina: number; total: number } | null;
 };
 
 /** `expected`: dias que a cada quien le tocaba venir (ver expectedDays); `ajuste`: el ± del dueño por persona. Con eso salen las asistencias de la semana. */
-export function payRows(input: { people: Person[]; points: Points; days: string[]; pool: number; paid: Paid[]; expected: (id: string, day: string) => boolean; ajuste?: Record<string, number> }) {
-  const { people, points, days, pool, paid, expected, ajuste = {} } = input;
+export function payRows(input: { people: Person[]; points: Points; days: string[]; pool: number; paid: Paid[]; expected: (id: string, day: string) => boolean; ajuste?: Record<string, number>; rest?: number; tipAjuste?: Record<string, number> }) {
+  const { people, points, days, pool, paid, expected, ajuste = {}, rest = 0, tipAjuste = {} } = input;
   const base = people.map((person) => {
-    const asis = weekAttendance(days.map((d) => ({ points: points[pointKey(person.id, d)] ?? 0, expected: expected(person.id, d) })), person.fixed_weekly !== null, ajuste[person.id] ?? 0);
-    // Propina con las mismas asistencias, como en su herramienta (7 puntos de base).
-    return { person, days: asis, points: person.gets_tips ? asis : 0 };
+    const asis = weekAttendance(days.map((d) => ({ points: points[pointKey(person.id, d)] ?? 0, expected: expected(person.id, d) })), person.fixed_weekly !== null, ajuste[person.id] ?? 0, rest);
+    // Puntos: asistencias + ajuste fijo de la persona (solo si vino) + ajuste de la semana; nunca bajan de 0.
+    return { person, days: asis, points: person.gets_tips ? Math.max(0, round2(asis + (asis > 0 ? person.tip_offset : 0) + (tipAjuste[person.id] ?? 0))) : 0 };
   });
   const { pointValue, shares } = tipShares(pool, base.filter((b) => b.person.gets_tips && b.points > 0).map((b) => ({ id: b.person.id, points: b.points })));
   const rows: PayRow[] = [];
@@ -155,16 +157,22 @@ export function payRows(input: { people: Person[]; points: Points; days: string[
     const total = round2(nomina + propina);
     const p = paid.find((x) => x.staff_id === b.person.id) ?? null;
     if (!p) {
-      if (total > 0) rows.push({ ...b, nomina, propina, total, paid: null, now: null });
+      if (total > 0) rows.push({ ...b, nomina, propina, propinaHoy: propina, total, paid: null, now: null });
       continue;
     }
     // Lo pagado queda congelado; un cambio solo de sueldo no cuenta como cambio.
-    const changed = p.dias !== b.days || p.puntos !== b.points || p.propina !== propina;
-    const now = changed && round2(nomina + propina) !== round2(p.nomina + p.propina) ? { nomina, propina, total } : null;
-    rows.push({ ...b, nomina: p.nomina, propina: p.propina, total: round2(p.nomina + p.propina), paid: p, now });
+    // Propina aun sin pagar: se ve la de hoy, que es la que se guardara al marcarla.
+    const open = !p.propina_paid_at;
+    const tip = open ? propina : p.propina;
+    const changed = p.dias !== b.days || p.puntos !== b.points || (!open && p.propina !== propina);
+    const now = changed && round2(nomina + propina) !== round2(p.nomina + tip) ? { nomina, propina, total } : null;
+    rows.push({ ...b, nomina: p.nomina, propina: tip, propinaHoy: propina, total: round2(p.nomina + tip), paid: p, now });
   }
-  return { rows, pointValue, totalPoints: base.reduce((a, b) => a + b.points, 0), asistencias: Object.fromEntries(base.map((b) => [b.person.id, b.days])) };
+  return { rows, pointValue, totalPoints: base.reduce((a, b) => a + b.points, 0), asistencias: Object.fromEntries(base.map((b) => [b.person.id, b.days])), puntos: Object.fromEntries(base.map((b) => [b.person.id, b.points])) };
 }
+
+/** Fila con casilla de propina: tiene propina, o ya tiene nómina pagada y la propina sigue abierta. */
+export const hasTip = (r: PayRow): boolean => r.propina > 0 || !!(r.paid && !r.paid.propina_paid_at);
 
 export function payTotals(rows: PayRow[]) {
   const sum = (f: (r: PayRow) => number) => round2(rows.reduce((a, r) => a + f(r), 0));
@@ -174,20 +182,22 @@ export function payTotals(rows: PayRow[]) {
     total: sum((r) => r.total),
     paid: rows.filter((r) => r.paid).length,
     payable: rows.filter((r) => r.total > 0 || r.paid).length,
+    propinaPayable: rows.filter(hasTip).length,
+    propinaPaid: rows.filter((r) => hasTip(r) && r.paid?.propina_paid_at).length,
     signed: rows.filter((r) => r.paid?.signed_at).length,
   };
 }
 
 // --- Secciones ---
 
-export type Section = "venta" | "asistencia" | "pagar";
+export type Section = "venta" | "asistencia" | "pagar" | "reporte";
 
 export function sectionToOpen(t: { venta: Tone; asistencia: Tone; pagado: Tone }): Section {
   const pending = (x: Tone) => x === "down" || x === "ref";
   return pending(t.venta) ? "venta" : pending(t.asistencia) ? "asistencia" : "pagar";
 }
 
-const SECTIONS: Section[] = ["venta", "asistencia", "pagar"];
+const SECTIONS: Section[] = ["venta", "asistencia", "pagar", "reporte"];
 const OLD_TABS: Record<string, Section> = { ventas: "venta", propinas: "asistencia", nomina: "pagar" };
 
 export function sectionFromParams(sp: { seccion?: string; tab?: string }): Section | null {
@@ -210,4 +220,10 @@ export function nominaFileName(restaurant: string, weekIso: string, prefix: "Nom
   const month = cap(new Intl.DateTimeFormat("es-MX", { month: "long", timeZone: "UTC" }).format(d));
   const name = restaurant.normalize("NFD").replace(/\p{M}/gu, "").trim().replace(/\s+/g, "_");
   return `${prefix}_${name}_${d.getUTCDate()}_${month}_${d.getUTCFullYear()}.pdf`;
+}
+
+/** Linea de la bolsa (Pagar y PDF): la parte de descuentos solo sale si hay. */
+export function bolsaLine(i: { tipPct: number; weekSale: number; gross: number; deductions: number; net: number; totalPoints: number; pointValue: number }): string {
+  const desc = i.deductions > 0 ? ` − descuentos ${money(i.deductions)} = ${money(i.net)}` : "";
+  return `Bolsa ${Math.round(i.tipPct * 1000) / 10}% de ${money(i.weekSale)} = ${money(i.gross)}${desc} · ${num(i.totalPoints)} puntos · ${money(i.pointValue)} el punto`;
 }

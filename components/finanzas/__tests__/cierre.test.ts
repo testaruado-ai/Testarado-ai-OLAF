@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  countableDays, defaultSalary, defaultWeek, prevElapsed, fillFromShifts, nominaFileName, payRows, payTotals, saleAlertText, saleAlerts,
+  bolsaLine, countableDays, defaultSalary, defaultWeek, prevElapsed, fillFromShifts, nominaFileName, payRows, payTotals, saleAlertText, saleAlerts,
   scheduleDiffs, sectionFromParams, sectionToOpen, stepTone, weekPeople, type Paid, type PayRow,
 } from "../cierre";
 import { pointKey, type Person } from "../types";
@@ -8,7 +8,7 @@ import { pointKey, type Person } from "../types";
 const semana = ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15"];
 const sale = (day: string, cash: number) => ({ day, cash, cash_tips: 0, debit: 0, credit: 0 });
 const person = (id: string, o: Partial<Person> = {}): Person => ({
-  id, name: id, area: "sala", monthly_salary: 15000, fixed_weekly: null, gets_tips: true, active: true, user_id: null, ...o,
+  id, name: id, area: "sala", monthly_salary: 15000, fixed_weekly: null, gets_tips: true, active: true, user_id: null, tip_offset: 0, ...o,
 });
 
 describe("semaforo", () => {
@@ -111,7 +111,7 @@ describe("weekPeople", () => {
 describe("payRows", () => {
   const pts = (id: string, n: number) => Object.fromEntries(semana.slice(0, n).map((d) => [pointKey(id, d), 1]));
   const pool = 2000;
-  const paid: Paid = { staff_id: "a", dias: 5, puntos: 5, nomina: 2142.86, propina: 1000 };
+  const paid: Paid = { staff_id: "a", dias: 5, puntos: 5, nomina: 2142.86, propina: 1000, propina_paid_at: "2026-11-17T10:00:00Z" };
   const two = (na: number) => ({ people: [person("a"), person("b")], points: { ...pts("a", na), ...pts("b", 5) }, days: semana, pool });
 
   test("sin pago calcula nomina y propina", () => {
@@ -127,6 +127,14 @@ describe("payRows", () => {
   test("pagado con propina distinta muestra now", () => {
     const { rows } = payRows({ expected: () => true, ...two(5), paid: [{ ...paid, propina: 1243.71 }] });
     expect(rows[0]).toMatchObject({ propina: 1243.71, total: 3386.57, now: { nomina: 2678.57, propina: 1000, total: 3678.57 } });
+  });
+  test("propina sin pagar muestra la de hoy y no hay now", () => {
+    const { rows } = payRows({ expected: () => true, ...two(5), paid: [{ ...paid, propina: 50, propina_paid_at: null }] });
+    expect(rows[0]).toMatchObject({ propina: 1000, propinaHoy: 1000, now: null });
+  });
+  test("propina congelada, propinaHoy es la de hoy", () => {
+    const { rows } = payRows({ expected: () => true, ...two(5), paid: [{ ...paid, propina: 50, propina_paid_at: "2026-11-17T10:00:00Z" }] });
+    expect(rows[0]).toMatchObject({ propina: 50, propinaHoy: 1000 });
   });
   test("sueldo distinto no dispara now", () => {
     const { rows } = payRows({ expected: () => true, ...two(5), people: [person("a", { monthly_salary: 20000 }), person("b")], paid: [paid] });
@@ -156,6 +164,32 @@ describe("payRows", () => {
     expect(rows[0]).toMatchObject({ nomina: 2500, propina: 0, points: 0, days: 3 });
     expect(totalPoints).toBe(2);
   });
+  const solo = (o: Partial<Person>, n: number, extra: object = {}) =>
+    payRows({ expected: () => true, people: [person("a", o)], points: pts("a", n), days: semana, pool, paid: [], ...extra });
+  test("tip_offset -1 con 7 asistencias da 6 puntos", () => {
+    const r = solo({ tip_offset: -1 }, 7);
+    expect(r.rows[0].points).toBe(6);
+    expect(r.puntos).toEqual({ a: 6 });
+  });
+  test("tip_offset +2 sin asistencias da 0 puntos", () => expect(solo({ tip_offset: 2 }, 0).puntos).toEqual({ a: 0 }));
+  test("tip_offset +2 con 7 asistencias da 9", () => expect(solo({ tip_offset: 2 }, 7).rows[0].points).toBe(9));
+  test("tipAjuste +2 suma a los puntos", () => expect(solo({}, 7, { tipAjuste: { a: 2 } }).rows[0].points).toBe(9));
+  test("puntos nunca bajan de 0", () => {
+    const half = payRows({ expected: () => true, people: [person("a", { tip_offset: -1 })], points: { [pointKey("a", semana[0])]: 0.5 }, days: semana, pool, paid: [] });
+    expect(half.rows[0].points).toBe(0);
+  });
+  test("quien no recibe propina tiene 0 puntos", () => expect(solo({ gets_tips: false, tip_offset: 3 }, 7).puntos).toEqual({ a: 0 }));
+  test("rest 1/6 con una falta da 5.83 dias", () => {
+    const missing = { points: pts("a", 7), expected: () => true };
+    const { rows } = payRows({ ...missing, points: { ...missing.points, [pointKey("a", semana[0])]: 0 }, people: [person("a")], days: semana, pool, paid: [], rest: 1 / 6 });
+    expect(rows[0].days).toBe(5.83);
+  });
+  test("pagado con 7 dias y ahora 5.83: now no es null y lo pagado manda", () => {
+    const pts6 = { ...pts("a", 7), [pointKey("a", semana[0])]: 0 };
+    const { rows } = payRows({ expected: () => true, people: [person("a")], points: pts6, days: semana, pool: 0, paid: [{ staff_id: "a", dias: 7, puntos: 7, nomina: 3750, propina: 0 }], rest: 1 / 6 });
+    expect(rows[0].now).not.toBeNull();
+    expect(rows[0].nomina).toBe(3750);
+  });
 });
 
 describe("semana en curso", () => {
@@ -175,14 +209,14 @@ describe("payTotals", () => {
   test("suma pagado tal cual y lo calculado", () => {
     const base = { points: 0, now: null };
     const rows: PayRow[] = [
-      { ...base, person: person("a"), days: 5, nomina: 100, propina: 10, total: 110, paid: { staff_id: "a", dias: 5, puntos: 0, nomina: 100, propina: 10 } },
-      { ...base, person: person("b"), days: 5, nomina: 200, propina: 20, total: 220, paid: null },
+      { ...base, person: person("a"), days: 5, nomina: 100, propina: 10, propinaHoy: 10, total: 110, paid: { staff_id: "a", dias: 5, puntos: 0, nomina: 100, propina: 10 } },
+      { ...base, person: person("b"), days: 5, nomina: 200, propina: 20, propinaHoy: 20, total: 220, paid: null },
     ];
-    expect(payTotals(rows)).toEqual({ nomina: 300, propina: 30, total: 330, paid: 1, payable: 2, signed: 0 });
+    expect(payTotals(rows)).toEqual({ nomina: 300, propina: 30, total: 330, paid: 1, payable: 2, propinaPaid: 0, propinaPayable: 2, signed: 0 });
   });
   test("cuenta los recibos firmados", () => {
     const paid = (id: string, signed_at: string | null) => ({ staff_id: id, dias: 5, puntos: 0, nomina: 100, propina: 0, signed_at });
-    const row = (id: string, p: ReturnType<typeof paid> | null): PayRow => ({ person: person(id), days: 5, points: 0, nomina: 100, propina: 0, total: 100, paid: p, now: null });
+    const row = (id: string, p: ReturnType<typeof paid> | null): PayRow => ({ person: person(id), days: 5, points: 0, nomina: 100, propina: 0, propinaHoy: 0, total: 100, paid: p, now: null });
     const rows = [row("a", paid("a", "2026-11-16T16:42:00Z")), row("b", paid("b", null)), row("c", null)];
     expect(payTotals(rows).signed).toBe(1);
   });
@@ -198,6 +232,7 @@ describe("secciones", () => {
     expect(sectionFromParams({ tab: "propinas" })).toBe("asistencia");
     expect(sectionFromParams({ tab: "ventas" })).toBe("venta");
     expect(sectionFromParams({ seccion: "pagar" })).toBe("pagar");
+    expect(sectionFromParams({ seccion: "reporte" })).toBe("reporte");
     expect(sectionFromParams({ seccion: "x" })).toBeNull();
     expect(sectionFromParams({})).toBeNull();
   });
@@ -223,5 +258,25 @@ describe("equipo y pdf", () => {
   test("nominaFileName", () => {
     expect(nominaFileName("Olaf Osteria", "2026-11-09")).toBe("Nomina_Olaf_Osteria_9_Noviembre_2026.pdf");
     expect(nominaFileName("Olaf Osteria", "2026-11-09", "Recibos")).toBe("Recibos_Olaf_Osteria_9_Noviembre_2026.pdf");
+  });
+});
+
+describe("bolsaLine", () => {
+  const base = { tipPct: 0.1, weekSale: 10000, gross: 1000, deductions: 0, net: 1000, totalPoints: 10, pointValue: 100 };
+  test("sin descuentos no los menciona", () => {
+    expect(bolsaLine(base)).not.toContain("descuentos");
+  });
+  test("con descuentos muestra bruta, descuentos y neta", () => {
+    const t = bolsaLine({ ...base, deductions: 400, net: 600 });
+    expect(t).toContain("= $1,000.00 − descuentos $400.00 = $600.00 · 10 puntos");
+  });
+});
+
+describe("payTotals propina", () => {
+  const row = (id: string, propina: number, paid: Paid | null): PayRow => ({ person: person(id), days: 5, points: 5, nomina: 100, propina, propinaHoy: propina, total: 100 + propina, paid, now: null });
+  const p = (id: string, propina: number, at?: string): Paid => ({ staff_id: id, dias: 5, puntos: 5, nomina: 100, propina, propina_paid_at: at });
+  test("cuenta propinas por pagar y pagadas", () => {
+    const t = payTotals([row("a", 100, null), row("b", 50, p("b", 50, "2026-11-17T10:00:00Z")), row("c", 0, p("c", 0, "2026-11-17T10:00:00Z"))]);
+    expect(t).toMatchObject({ propinaPayable: 2, propinaPaid: 1 });
   });
 });

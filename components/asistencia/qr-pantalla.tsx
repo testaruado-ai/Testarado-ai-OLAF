@@ -23,7 +23,7 @@ export function QrPantalla({ slug }: { slug: string }) {
   const [errorSalir, setErrorSalir] = useState("");
   const [saliendo, setSaliendo] = useState(false);
 
-  // Si es el dueño, la acción cierra el permiso, lo deja adentro y lleva a Ajustes (no regresa).
+  // Si es el dueño o un jefe, la acción cierra el permiso, lo deja adentro y lo lleva a su página (no regresa).
   async function confirmarSalida(e: React.FormEvent) {
     e.preventDefault();
     setSaliendo(true);
@@ -84,12 +84,12 @@ export function QrPantalla({ slug }: { slug: string }) {
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>Quitar la pantalla del QR</DialogTitle>
-            <DialogDescription>Solo el dueño: escribe tu usuario y contraseña. Quedarás con tu sesión abierta en este aparato.</DialogDescription>
+            <DialogDescription>Solo el dueño o un jefe: escribe tu usuario y PIN. Quedarás con tu sesión abierta en este aparato.</DialogDescription>
           </DialogHeader>
           <form onSubmit={confirmarSalida} className="grid gap-3">
             {/* off / new-password: que el navegador no ofrezca usuario ni contraseña guardados */}
             <Input
-              aria-label="Usuario del dueño"
+              aria-label="Usuario del dueño o jefe"
               placeholder="Usuario"
               autoComplete="off"
               autoCapitalize="none"
@@ -100,8 +100,8 @@ export function QrPantalla({ slug }: { slug: string }) {
             />
             <Input
               type="password"
-              aria-label="Contraseña del dueño"
-              placeholder="Contraseña"
+              aria-label="PIN del dueño o jefe"
+              placeholder="PIN"
               autoComplete="new-password"
               className="h-11 text-base"
               value={clave}
@@ -115,7 +115,7 @@ export function QrPantalla({ slug }: { slug: string }) {
         </DialogContent>
       </Dialog>
       {error === "permiso" ? (
-        <p role="alert" className="max-w-sm text-lg font-medium">Esta pantalla ya no es válida. Pide al dueño que abra el QR de nuevo desde Ajustes.</p>
+        <p role="alert" className="max-w-sm text-lg font-medium">Esta pantalla ya no es válida. Pide al dueño o a un jefe que abra el QR de nuevo.</p>
       ) : (
         <>
           <div className="grid aspect-square w-[min(92vw,calc(100dvh-11rem))] place-items-center">

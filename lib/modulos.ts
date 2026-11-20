@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   ListChecks,
   PackageX,
+  Receipt,
   Settings,
   UserCheck,
   Wallet,
@@ -49,6 +50,7 @@ export const MODULES: Module[] = [
   mod("vinos", "Vinos", Wine, ALL, false, "barra"),
   mod("buzon", "Mi nómina", Inbox, ["jefe", "personal"], false),
   mod("finanzas", "Finanzas", Wallet, ["dueno"], false),
+  mod("caja", "Caja", Receipt, ["dueno", "jefe"], false, "sala"),
   mod("ajustes", "Ajustes", Settings, ["dueno"], false),
 ];
 
