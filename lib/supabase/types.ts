@@ -14,6 +14,47 @@ export type Database = {
   }
   public: {
     Tables: {
+      actividad: {
+        Row: {
+          actor: string | null
+          area: string | null
+          at: string
+          detalle: string | null
+          id: string
+          objeto: string | null
+          restaurant_id: string
+          tipo: string
+        }
+        Insert: {
+          actor?: string | null
+          area?: string | null
+          at?: string
+          detalle?: string | null
+          id?: string
+          objeto?: string | null
+          restaurant_id: string
+          tipo: string
+        }
+        Update: {
+          actor?: string | null
+          area?: string | null
+          at?: string
+          detalle?: string | null
+          id?: string
+          objeto?: string | null
+          restaurant_id?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "actividad_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       attendance_adjust: {
         Row: {
           delta: number
@@ -355,6 +396,7 @@ export type Database = {
       }
       notificaciones: {
         Row: {
+          borrada_at: string | null
           clave: string
           created_at: string
           cuerpo: string
@@ -369,6 +411,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          borrada_at?: string | null
           clave: string
           created_at?: string
           cuerpo: string
@@ -383,6 +426,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          borrada_at?: string | null
           clave?: string
           created_at?: string
           cuerpo?: string
@@ -662,6 +706,38 @@ export type Database = {
           slug?: string
         }
         Relationships: []
+      }
+      resumen_bot: {
+        Row: {
+          created_at: string
+          dia: string
+          huella: string
+          restaurant_id: string
+          texto: string
+        }
+        Insert: {
+          created_at?: string
+          dia: string
+          huella: string
+          restaurant_id: string
+          texto: string
+        }
+        Update: {
+          created_at?: string
+          dia?: string
+          huella?: string
+          restaurant_id?: string
+          texto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "resumen_bot_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       sales_days: {
         Row: {
@@ -1110,6 +1186,35 @@ export type Database = {
           },
         ]
       }
+      units: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          restaurant_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          restaurant_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          restaurant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "units_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       week_payments: {
         Row: {
           dias: number
@@ -1498,6 +1603,13 @@ export type Database = {
         }[]
       }
       cerrar_pantalla_qr: { Args: { p_token: string }; Returns: undefined }
+      nombres_equipo: {
+        Args: { rid: string }
+        Returns: {
+          user_id: string
+          nombre: string
+        }[]
+      }
       staff_roster: {
         Args: { rid: string }
         Returns: {

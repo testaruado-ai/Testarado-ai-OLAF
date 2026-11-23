@@ -1,5 +1,7 @@
 import { BarBoard } from "@/components/barra/bar-board";
 import type { BarProduct } from "@/components/barra/board";
+import { seccionesBarra } from "@/components/barra/producto";
+import { AgregarProducto } from "@/components/barra/producto-dialog";
 import { PageHeader } from "@/components/shell/page-header";
 import type { OrderStatus } from "@/lib/reglas/pedido";
 import { createClient } from "@/lib/supabase/server";
@@ -50,7 +52,9 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
 
   return (
     <>
-      <PageHeader title="Barra" subtitle="Conteo semanal, alertas y sugerido" />
+      <PageHeader title="Barra" subtitle="Conteo semanal, alertas y sugerido"
+        actions={canEdit && <AgregarProducto restaurantId={restaurant.id} sections={seccionesBarra(rows)} names={rows.map((r) => r.name)} nextSort={Math.max(0, ...rows.map((r) => r.sort)) + 1} />}
+      />
       <BarBoard restaurantId={restaurant.id} userId={userId} timezone={restaurant.settings.timezone} canEdit={canEdit} products={rows} inOrder={inOrder} />
     </>
   );

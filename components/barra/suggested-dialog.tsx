@@ -27,7 +27,7 @@ export function SuggestedDialog({ items, onConfirm }: { items: Addable[]; onConf
       <DialogContent className="glass max-h-[85dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Pasar sugeridos al pedido</DialogTitle>
-          <DialogDescription>Entran como &quot;Falta pedir&quot; en Pedido, pestaña Barra. Los que ya están no se repiten.</DialogDescription>
+          <DialogDescription>Entran como &quot;Pendiente&quot; en Pedido, pestaña Barra. Los que ya están no se repiten.</DialogDescription>
         </DialogHeader>
         <ul className="max-h-[50dvh] divide-y divide-border overflow-y-auto">
           {items.map(({ p, qty }) => (

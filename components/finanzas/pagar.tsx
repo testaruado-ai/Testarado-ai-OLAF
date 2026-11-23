@@ -227,7 +227,7 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
               <li key={d.id} className="flex min-h-11 items-center gap-2 text-sm">
                 <span className="min-w-0 flex-1 truncate">{d.note}</span>
                 <span className="tabular-nums">{money(d.amount)}</span>
-                <Button type="button" variant="ghost" className="min-h-11" disabled={savingDeduction} aria-label={`Quitar descuento: ${d.note}`} onClick={() => removeDeduction(d)}>
+                <Button type="button" variant="destructive" className="min-h-11" disabled={savingDeduction} aria-label={`Quitar descuento: ${d.note}`} onClick={() => removeDeduction(d)}>
                   Quitar
                 </Button>
               </li>

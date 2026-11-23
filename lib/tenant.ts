@@ -29,6 +29,7 @@ export type Settings = {
   gastos_categorias?: string[];
   demo?: boolean;
   asistencia?: Partial<AsistenciaCfg>;
+  sin_asistente?: string[]; // user_id sin burbuja del asistente ni aviso nocturno (Soporte)
 };
 export type Restaurant = Omit<Tables<"restaurants">, "brand" | "settings"> & { brand: Brand; settings: Settings };
 export type Membership = Omit<Tables<"memberships">, "role"> & { role: Role };

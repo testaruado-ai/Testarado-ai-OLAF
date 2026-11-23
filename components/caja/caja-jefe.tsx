@@ -82,7 +82,7 @@ export function CajaJefe({
                 </div>
                 <span className="text-sm font-medium tabular-nums">{money(g.monto)}</span>
                 {diaLaboral(Date.parse(g.created_at), timezone) === hoy && (
-                  <Button variant="outline" className="min-h-11" onClick={() => quitar(g)} disabled={quitando !== null} aria-label={`Quitar vale ${g.concepto}`}>
+                  <Button variant="destructive" className="min-h-11" onClick={() => quitar(g)} disabled={quitando !== null} aria-label={`Quitar vale ${g.concepto}`}>
                     Quitar
                   </Button>
                 )}

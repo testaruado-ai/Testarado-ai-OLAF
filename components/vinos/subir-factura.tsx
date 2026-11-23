@@ -11,7 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MAX_ARCHIVO } from "@/app/api/vinos/leer-factura/reglas";
 import { createClient } from "@/lib/supabase/client";
-import { agrupar, emparejar, listo, resumen, type Renglon } from "./factura";
+import { agrupar, emparejar, listo, repartir, resumen, type Renglon } from "./factura";
+import type { SavedOrder } from "./order-doc";
 import type { Wine } from "./types";
 
 const TIPOS = ["tinto", "blanco", "rosado", "naranja"] as const;
@@ -26,12 +27,15 @@ export function SubirFactura({
   slug,
   vinos,
   proveedores,
+  pedidos = [],
   onListo,
 }: {
   restaurantId: string;
   slug: string;
   vinos: Wine[];
   proveedores: { id: string; name: string }[];
+  /** Pedidos de vino recientes: sus renglones en camino se dan por recibidos con la factura en vez de sumar dos veces. */
+  pedidos?: SavedOrder[];
   onListo?: () => void; // la página es del servidor y no puede pasar funciones: por omisión refresca
 }) {
   const router = useRouter();
@@ -60,7 +64,9 @@ export function SubirFactura({
       for (const v of vinos) if (v.supplier_id) cuenta.set(v.supplier_id, (cuenta.get(v.supplier_id) ?? 0) + 1);
       const comun = [...cuenta].sort((a, b) => b[1] - a[1])[0]?.[0];
       setProveedor(comun ?? proveedores[0]?.id ?? "");
-      total.current = { n: 0, m: 0 };
+      total.current = { n: 0, m: 0, r: 0 };
+      recibidos.current = new Set();
+      cubierto.current = new Map();
       setFilas(emparejar(json.lineas, vinos));
     } catch {
       toast.error("No se pudo leer el archivo. Intenta de nuevo.");
@@ -80,7 +86,10 @@ export function SubirFactura({
       }),
     );
   const lock = useRef(false);
-  const total = useRef({ n: 0, m: 0 });
+  const total = useRef({ n: 0, m: 0, r: 0 });
+  // Renglones del pedido que esta factura ya dio por recibidos y botellas que cubrieron por vino: un reintento no suma dos veces.
+  const recibidos = useRef(new Set<string>());
+  const cubierto = useRef(new Map<string, number>());
   const aGuardar = agrupar(filas ?? []);
   const incompleto = (r: Renglon) => r.incluir && !r.hecho && !listo(r);
   const hayIncompletos = (filas ?? []).some(incompleto);
@@ -115,17 +124,45 @@ export function SubirFactura({
       }
       for (const { r, idx } of viejos) {
         const e = r.existente!;
+        // shortcut: solo ve los pedidos que carga la página (los 10 más recientes); uno más viejo sin recibir no se empareja.
+        const abiertos = [...pedidos]
+          .sort((a, b) => a.ordered_on.localeCompare(b.ordered_on))
+          .flatMap((o) => o.lines)
+          .filter((l) => l.wine_id === e.id && l.received_at === null && !recibidos.current.has(l.id));
+        const pendiente = Math.max(0, r.cantidad! - (cubierto.current.get(e.id) ?? 0));
+        const { recibir } = repartir(pendiente, abiertos);
+        let base = e.stock;
+        let cubre = 0;
+        if (recibir.length) {
+          // El trigger de wine_order_lines suma esas botellas a wines.stock. Solo cuentan los renglones que sí se marcaron.
+          const { data: hechos, error: e1 } = await db
+            .from("wine_order_lines")
+            .update({ received_at: new Date().toISOString() })
+            .in("id", recibir)
+            .is("received_at", null)
+            .select("id, qty");
+          if (e1) throw e1;
+          for (const h of hechos ?? []) {
+            recibidos.current.add(h.id);
+            cubre += Number(h.qty);
+          }
+          cubierto.current.set(e.id, (cubierto.current.get(e.id) ?? 0) + cubre);
+          total.current.r += hechos?.length ?? 0;
+          const { data: w, error: e2 } = await db.from("wines").select("stock").eq("id", e.id).single();
+          if (e2) throw e2;
+          base = Number(w.stock);
+        }
         const { data, error } = await db
           .from("wines")
           .update({
-            stock: e.stock + r.cantidad!,
+            stock: base + pendiente - cubre,
             cost: r.costo,
             ...(e.winery == null && r.bodega ? { winery: r.bodega.trim() } : {}),
             ...(e.color == null && r.tipo ? { color: r.tipo } : {}),
             ...(e.grape == null && r.uva ? { grape: r.uva.trim() } : {}),
           })
           .eq("id", e.id)
-          .eq("stock", e.stock) // como wine-table: si alguien movió el stock, no pisarlo
+          .eq("stock", base) // como wine-table: si alguien movió el stock, no pisarlo
           .select("id");
         if (error) throw error;
         if (!data?.length) {
@@ -136,7 +173,7 @@ export function SubirFactura({
         marca(idx);
         total.current.m += 1;
       }
-      toast(resumen(total.current.n, total.current.m));
+      toast(resumen(total.current.n, total.current.m, total.current.r));
       setFilas(null);
       (onListo ?? router.refresh)();
     } catch {

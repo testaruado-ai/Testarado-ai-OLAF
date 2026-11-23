@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { diasPermitidos, montoValido, sufijoEstado, type Corte } from "@/lib/caja";
 import { createClient } from "@/lib/supabase/client";
 import { borrarFotoCaja, diaCorto, FOTO_FALLA, subirFotoCaja } from "./foto-caja";
@@ -108,18 +109,17 @@ export function CorteForm({
     <form onSubmit={enviar} className="surface space-y-4 p-4" noValidate>
       <h2 className="text-base font-semibold">Enviar corte</h2>
       <div className="space-y-1.5">
-        <label htmlFor="corte-dia" className="text-sm font-medium">Día</label>
-        <select
-          id="corte-dia"
-          value={day}
-          onChange={(e) => cambiarDia(e.target.value)}
-          disabled={enviando}
-          className="min-h-11 w-full rounded-lg border border-input bg-background px-3 text-base"
-        >
-          {dias.map((d) => (
-            <option key={d} value={d}>{diaCorto(d)}{sufijoEstado(d, cortes)}</option>
-          ))}
-        </select>
+        <span id="corte-dia" className="text-sm font-medium">Día</span>
+        <Select value={day} onValueChange={(v) => cambiarDia(String(v))} disabled={enviando}>
+          <SelectTrigger className="min-h-11 w-full" aria-labelledby="corte-dia">
+            <SelectValue>{diaCorto(day)}{sufijoEstado(day, cortes)}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {dias.map((d) => (
+              <SelectItem key={d} value={d}>{diaCorto(d)}{sufijoEstado(d, cortes)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       {aprobado ? (
         <p className="rounded-lg bg-muted p-3 text-sm font-medium">Aprobado</p>

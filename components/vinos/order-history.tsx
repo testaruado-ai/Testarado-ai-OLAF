@@ -65,13 +65,18 @@ export function OrderHistory({ orders, supplierNames, wineNames, canEdit, onPdf 
 
   return (
     <div className="surface overflow-hidden">
-      <h3 className="border-b border-border px-4 py-2 font-display text-lg">Pedidos</h3>
+      <h3 className="border-b border-border px-4 py-2 font-display text-lg">Pedidos guardados</h3>
       {orders.length ? (
         <ul>
           {orders.map((o) => {
             // Orden estable por nombre: la consulta anidada no garantiza orden y la fila tocada saltaria tras cada refresh.
             const lines = o.lines.map((l) => ({ ...l, received_at: l.id in over ? over[l.id] : l.received_at })).sort((a, b) => (wineNames[a.wine_id] ?? "").localeCompare(wineNames[b.wine_id] ?? "") || a.id.localeCompare(b.id));
-            const st = STATE[orderState(lines)];
+            const estado = orderState(lines);
+            const st = STATE[estado];
+            // Llegó en parte: lo que falta se ve sin abrir "Recibir" (pedido de Alex, 2026-11-22).
+            const faltan = estado === "parcial"
+              ? lines.filter((l) => l.received_at === null).map((l) => `${wineNames[l.wine_id] ?? "Vino eliminado"} (${num(l.qty)})`).join(", ")
+              : "";
             return (
               <li key={o.id} className="border-b border-border last:border-b-0">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
@@ -82,6 +87,7 @@ export function OrderHistory({ orders, supplierNames, wineNames, canEdit, onPdf 
                     </div>
                   </div>
                   <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", st.pill)}>{st.label}</span>
+                  {faltan && <p className="w-full text-xs font-medium text-[color-mix(in_oklab,var(--ref)_60%,black)]">Faltan: {faltan}</p>}
                   <div className="flex w-full gap-2 sm:w-auto">
                     <Button variant="outline" className="min-h-11 flex-1 sm:flex-none" onClick={() => pdf(o)} disabled={pdfBusy === o.id}>
                       <FileText strokeWidth={1.75} aria-hidden />

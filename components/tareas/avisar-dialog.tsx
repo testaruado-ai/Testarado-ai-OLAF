@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Megaphone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { createClient } from "@/lib/supabase/client";
 import { SIN_RED, textoValido } from "./tareas";
@@ -47,13 +48,18 @@ export function AvisarDialog({ restaurantId, d }: { restaurantId: string; d: Dia
             <DialogDescription>Le llega un aviso a cada persona con cuenta.</DialogDescription>
           </DialogHeader>
           {d.dueno && (
-            <label className="grid gap-1 text-sm">
-              Área
-              <select className={CAMPO} value={area} disabled={ocupado} onChange={(e) => setArea(e.target.value)}>
-                <option value="todas">Todas</option>
-                {AREAS_TAREAS.map((a) => <option key={a.key} value={a.key}>{a.label}</option>)}
-              </select>
-            </label>
+            <div className="grid gap-1 text-sm">
+              <span id="avisar-area">Área</span>
+              <Select value={area} onValueChange={(v) => setArea(String(v))} disabled={ocupado}>
+                <SelectTrigger className="min-h-11 w-full" aria-labelledby="avisar-area">
+                  <SelectValue>{area === "todas" ? "Todas" : AREAS_TAREAS.find((a) => a.key === area)?.label}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todas">Todas</SelectItem>
+                  {AREAS_TAREAS.map((a) => <SelectItem key={a.key} value={a.key}>{a.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
           )}
           <label className="grid gap-1 text-sm">
             Aviso

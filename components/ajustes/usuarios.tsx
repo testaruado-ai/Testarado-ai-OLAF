@@ -270,7 +270,7 @@ function BajaForm({ restaurantId, member, name, onDone }: { restaurantId: string
       <p className="text-sm">¿Dar de baja a {name}? Ya no podrá entrar. Sus recibos se quedan.</p>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button variant="ghost" className="min-h-11" disabled={saving} onClick={onDone}>Cancelar</Button>
-        <Button variant="outline" className="min-h-11" disabled={saving} onClick={baja}>
+        <Button variant="destructive" className="min-h-11" disabled={saving} onClick={baja}>
           {saving && <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />}
           Dar de baja
         </Button>
@@ -380,7 +380,7 @@ export function Usuarios({ restaurantId, restaurantName = "el restaurante", meId
             type="button"
             aria-pressed={segmento === s.value}
             onClick={() => setSegmento(s.value)}
-            className="min-h-9 rounded-full border border-border px-3 text-sm transition-colors hover:bg-primary/5 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+            className="min-h-9 rounded-full border border-brand/45 bg-cream/60 px-3 text-sm text-brand transition-colors hover:bg-cream aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
           >
             {s.label}
           </button>

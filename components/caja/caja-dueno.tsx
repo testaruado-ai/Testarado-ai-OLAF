@@ -85,7 +85,7 @@ function CorteDia({
     <li className="surface p-4">
       <button
         type="button"
-        className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
+        className={cn("flex min-h-11 w-full items-center justify-between gap-3 text-left", corte && "tocable rounded-xl px-3")}
         onClick={() => setAbierto((a) => !a)}
         aria-expanded={corte ? abierto : undefined}
         disabled={!corte}
@@ -93,7 +93,7 @@ function CorteDia({
         <span className="font-medium">{diaCorto(day)}</span>
         <span className={cn("flex items-center gap-1 text-sm", corte?.estado === "pendiente" ? "font-medium text-foreground" : "text-muted-foreground")}>
           {corte ? ESTADO[corte.estado] : "Sin corte"}
-          {corte && <ChevronDown className={cn("size-4 transition-transform", abierto && "rotate-180")} strokeWidth={1.75} aria-hidden />}
+          {corte && <ChevronDown className={cn("size-4 text-brand transition-transform", abierto && "rotate-180")} strokeWidth={1.75} aria-hidden />}
         </span>
       </button>
       {corte && abierto && (
@@ -116,7 +116,7 @@ function CorteDia({
             {corte.estado === "pendiente" && (
               <>
                 <Button type="button" className="min-h-11" onClick={() => onAprobar(corte)} disabled={ocupado}>Aprobar</Button>
-                <Button type="button" variant="outline" className="min-h-11" onClick={() => onRechazar(corte)} disabled={ocupado}>Rechazar</Button>
+                <Button type="button" variant="destructive" className="min-h-11" onClick={() => onRechazar(corte)} disabled={ocupado}>Rechazar</Button>
               </>
             )}
           </div>
@@ -230,7 +230,7 @@ export function CajaDueno({
       </div>
       <span className="text-sm font-medium tabular-nums">{money(g.monto)}</span>
       {g.foto && <VerFoto path={g.foto} label={g.concepto} />}
-      <Button type="button" variant="outline" className="min-h-11" onClick={() => setQuitando(g)} disabled={ocupado} aria-label={`Quitar ${g.concepto}`}>
+      <Button type="button" variant="destructive" className="min-h-11" onClick={() => setQuitando(g)} disabled={ocupado} aria-label={`Quitar ${g.concepto}`}>
         Quitar
       </Button>
     </li>
@@ -314,7 +314,7 @@ export function CajaDueno({
               <Input id="motivo" className="min-h-11" maxLength={120} value={motivo} onChange={(e) => setMotivo(e.target.value)} aria-invalid={!!errMotivo} aria-describedby={errMotivo ? "motivo-err" : undefined} disabled={ocupado} />
               {errMotivo && <p id="motivo-err" className="text-sm text-destructive">{errMotivo}</p>}
             </div>
-            <Button type="submit" className="min-h-11 w-full" disabled={ocupado}>Rechazar</Button>
+            <Button type="submit" variant="destructive" className="min-h-11 w-full" disabled={ocupado}>Rechazar</Button>
           </form>
         </DialogContent>
       </Dialog>
@@ -328,7 +328,7 @@ export function CajaDueno({
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2 sm:flex-row-reverse">
-            <Button type="button" className="min-h-11" onClick={quitar} disabled={ocupado}>Quitar</Button>
+            <Button type="button" variant="destructive" className="min-h-11" onClick={quitar} disabled={ocupado}>Quitar</Button>
             <Button type="button" variant="outline" className="min-h-11" onClick={() => setQuitando(null)} disabled={ocupado}>Cancelar</Button>
           </div>
         </DialogContent>

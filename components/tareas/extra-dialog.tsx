@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ListPlus } from "lucide-react";
+import { Clock, ListPlus, LoaderCircle, Moon, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,6 +21,9 @@ export function ExtraDialog({ restaurantId, d, onListo }: { restaurantId: string
   const peticion = useRef(0); // solo cuenta la respuesta de la ultima eleccion
   const supabase = createClient();
   const dia = manana ? sumaDias(d.hoy, 1) : d.hoy;
+  // Primero quien trabaja ese día, luego quien descansa y al final quien no tiene cuenta (sort estable: dentro, el mismo orden).
+  const rango = (p: Persona) => (!p.con_cuenta ? 2 : p.turno ? 0 : 1);
+  const lista = [...gente].sort((a, b) => rango(a) - rango(b));
 
   async function elegirDia(m: boolean) {
     const iso = m ? sumaDias(d.hoy, 1) : d.hoy;
@@ -83,20 +86,37 @@ export function ExtraDialog({ restaurantId, d, onListo }: { restaurantId: string
             <Button variant={manana ? "outline" : "default"} className="min-h-11" disabled={ocupado} aria-pressed={!manana} onClick={() => elegirDia(false)}>Hoy</Button>
             <Button variant={manana ? "default" : "outline"} className="min-h-11" disabled={ocupado} aria-pressed={manana} onClick={() => elegirDia(true)}>Mañana</Button>
           </div>
-          <fieldset className="grid gap-1" disabled={ocupado}>
-            <legend className="mb-1 text-sm">Persona</legend>
-            {carga === "cargando" && <p className="text-sm text-muted-foreground">Cargando…</p>}
+          <fieldset className="grid gap-1" disabled={ocupado || carga === "cargando"} aria-busy={carga === "cargando"}>
+            <legend className="mb-1 flex items-center gap-2 text-sm">
+              Persona
+              {carga === "cargando" && <LoaderCircle className="size-4 animate-spin text-muted-foreground" strokeWidth={1.75} aria-label="Cargando" />}
+            </legend>
             {carga === "error" && <p className="text-sm text-muted-foreground">No se pudo cargar la gente de ese día.</p>}
             {carga === "ok" && gente.length === 0 && <p className="text-sm text-muted-foreground">No hay personas en esta área.</p>}
-            {carga === "ok" && gente.map((p) => (
-              <label key={p.staff_id} className={`flex min-h-11 items-center gap-3 rounded-lg border px-3 py-2 text-sm ${p.con_cuenta ? "" : "opacity-50"}`}>
-                <input type="radio" name="persona-extra" className="size-5 accent-primary" value={p.staff_id} disabled={!p.con_cuenta} checked={staff === p.staff_id} onChange={() => setStaff(p.staff_id)} />
-                <span className="min-w-0">
-                  <span className="block font-medium">{p.nombre}</span>
-                  <span className="block text-xs text-muted-foreground">{estadoPersona(p)}</span>
-                </span>
-              </label>
-            ))}
+            {/* Mientras carga el otro día, la lista se queda (apagada): quitarla hacía que el recuadro brincara. */}
+            {carga !== "error" && (
+              <div className={`grid max-h-72 gap-1 overflow-y-auto transition-opacity ${carga === "cargando" ? "opacity-50" : ""}`}>
+                {lista.map((p) => {
+                  const trabaja = p.con_cuenta && !!p.turno;
+                  const icono = { className: "size-3.5 shrink-0", strokeWidth: 1.75, "aria-hidden": true } as const;
+                  return (
+                    <label
+                      key={p.staff_id}
+                      className={`flex min-h-11 items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors has-checked:border-brand has-checked:bg-brand/10 ${p.con_cuenta ? "cursor-pointer" : "opacity-50"}`}
+                    >
+                      <input type="radio" name="persona-extra" className="size-5 shrink-0 accent-primary" value={p.staff_id} disabled={!p.con_cuenta} checked={staff === p.staff_id} onChange={() => setStaff(p.staff_id)} />
+                      <span className="min-w-0">
+                        <span className="block font-medium">{p.nombre}</span>
+                        <span className={`flex items-center gap-1 text-xs ${trabaja ? "font-medium text-[color-mix(in_oklab,var(--ok)_65%,black)]" : "text-muted-foreground"}`}>
+                          {!p.con_cuenta ? <UserX {...icono} /> : p.turno ? <Clock {...icono} /> : <Moon {...icono} />}
+                          {estadoPersona(p)}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
           </fieldset>
           <label className="grid gap-1 text-sm">
             Tarea

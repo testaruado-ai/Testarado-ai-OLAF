@@ -2,16 +2,20 @@ import { Banknote, HandCoins, PackageCheck, PackageX, TriangleAlert, Users } fro
 import { BarAlertsTable } from "@/components/inicio/bar-alerts-table";
 import { KpiCard } from "@/components/inicio/kpi-card";
 import { MiniBars } from "@/components/inicio/mini-bars";
+import { LoUltimo } from "@/components/inicio/lo-ultimo";
 import { LiveRefresh } from "@/components/inicio/live-refresh";
 import { OrderProgressTable } from "@/components/inicio/order-progress-table";
 import { Ring } from "@/components/inicio/ring";
 import { SalesChart } from "@/components/inicio/sales-chart";
 import { SalesTable } from "@/components/inicio/sales-table";
 import { PageHeader } from "@/components/shell/page-header";
+import { limitesDia, type Evento } from "@/lib/actividad";
 import { getPanel } from "@/lib/panel";
 import { tipPool } from "@/lib/reglas/propinas";
+import { diaLaboral } from "@/lib/reglas/asistencia";
 import { pctChange, weekDays } from "@/lib/reglas/semana";
 import { dayTone, saleAverage } from "@/lib/reglas/ventas";
+import { createClient } from "@/lib/supabase/server";
 import { requireModule } from "@/lib/tenant";
 
 const dayMonth = new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long", timeZone: "UTC" });
@@ -28,12 +32,26 @@ const delta = (now: number | null, before: number | null) => (now === null || be
 export default async function Page({ params }: { params: Promise<{ restaurante: string }> }) {
   const tenant = await requireModule((await params).restaurante, "inicio");
   const { restaurant, membership } = tenant;
-  const p = await getPanel(tenant);
-  // Un pedido sin renglones se trata como "sin pedido".
-  const pedido = p.pedido && p.pedido.total > 0 ? p.pedido : null;
   const owner = membership.role === "dueno";
   const barra = owner || membership.areas.includes("barra");
   const icon = { strokeWidth: 1.75, "aria-hidden": true } as const;
+  // "Lo último": dueño y jefes; la RLS ya filtra lo que ve cada jefe. Va en paralelo con el panel.
+  const cargarUltimo = async (): Promise<{ eventos: Evento[]; nombres: Record<string, string> } | null> => {
+    if (!owner && membership.role !== "jefe") return null;
+    const supabase = await createClient();
+    const [desde, hasta] = limitesDia(diaLaboral(new Date().getTime(), restaurant.settings.timezone), restaurant.settings.timezone);
+    const [{ data: rows }, { data: miembros }] = await Promise.all([
+      supabase.from("actividad").select("id, at, actor, area, tipo, objeto, detalle").eq("restaurant_id", restaurant.id).gte("at", desde).lt("at", hasta).order("at", { ascending: false }).limit(60),
+      supabase.rpc("nombres_equipo", { rid: restaurant.id }),
+    ]);
+    return {
+      eventos: (rows ?? []) as Evento[],
+      nombres: Object.fromEntries((miembros ?? []).map((m) => [m.user_id, m.nombre])),
+    };
+  };
+  const [p, ultimo] = await Promise.all([getPanel(tenant), cargarUltimo()]);
+  // Un pedido sin renglones se trata como "sin pedido".
+  const pedido = p.pedido && p.pedido.total > 0 ? p.pedido : null;
   const actual = p.ventaDiaria?.map((d) => d.actual) ?? [];
   const avg = saleAverage(actual);
 
@@ -99,6 +117,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
           <OrderProgressTable rows={p.pedidoPorArea} semana={p.pedidoSemana} />
           {barra && <BarAlertsTable rows={p.alertasBarra} total={p.alertasTotal} slug={restaurant.slug} />}
         </div>
+        {ultimo && <LoUltimo {...ultimo} slug={restaurant.slug} timezone={restaurant.settings.timezone} />}
         {p.ventaSemana && <SalesTable rows={p.ventaSemana} closedWeekdays={restaurant.settings.closed_weekdays} slug={restaurant.slug} />}
       </div>
     </>

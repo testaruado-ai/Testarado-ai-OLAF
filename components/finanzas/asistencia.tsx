@@ -214,7 +214,7 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
         onClick={() => (conMarcas ? setReview({ p, d }) : cycle(p.id, d))}
         aria-busy={wait}
         aria-label={`${p.name}, ${short(d).toLowerCase()} ${dayNum(d)}: ${LABEL[v] ?? "un punto"}${warn.map((a) => `, ${textoAviso(a, dia).toLowerCase()}`).join("")}${diff ? ", distinto al horario" : ""}`}
-        className="relative inline-flex size-11 items-center justify-center rounded-xl border border-border bg-white text-[15px] font-medium outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-busy:opacity-60 disabled:bg-muted disabled:opacity-40 data-[on=true]:border-transparent data-[on=true]:bg-[var(--brand)] data-[on=true]:text-white"
+        className="relative inline-flex size-11 items-center justify-center rounded-xl border border-brand/45 bg-cream/60 text-[15px] font-medium text-brand outline-none transition-colors hover:bg-cream focus-visible:ring-3 focus-visible:ring-ring/50 aria-busy:opacity-60 disabled:bg-muted disabled:opacity-40 data-[on=true]:border-transparent data-[on=true]:bg-[var(--brand)] data-[on=true]:text-white"
         data-on={v > 0}
       >
         {closed && !hasRow ? "" : SHOW[v] ?? v}

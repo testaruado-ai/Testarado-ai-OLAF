@@ -138,7 +138,7 @@ function PersonRow({ person, restaurantId }: { person: Person; restaurantId: str
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Check checked={person.gets_tips} onChange={(v) => patch({ gets_tips: v })}>Recibe propina</Check>
         {!confirm && (
-          <Button variant="ghost" className="min-h-11" disabled={busy} onClick={() => setConfirm(true)}>
+          <Button variant="destructive" className="min-h-11" disabled={busy} onClick={() => setConfirm(true)}>
             <UserMinus strokeWidth={1.75} aria-hidden />
             Dar de baja
           </Button>
@@ -149,7 +149,7 @@ function PersonRow({ person, restaurantId }: { person: Person; restaurantId: str
           <p>¿Dar de baja a {person.name}? Su historial y sus pagos se quedan. Si tiene cuenta, quítala en Ajustes › Usuarios.</p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="ghost" className="min-h-11" disabled={busy} onClick={() => setConfirm(false)}>Cancelar</Button>
-            <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => patch({ active: false })}>
+            <Button variant="destructive" className="min-h-11" disabled={busy} onClick={() => patch({ active: false })}>
               {busy && <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />}
               Dar de baja
             </Button>

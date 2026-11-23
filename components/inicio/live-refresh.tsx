@@ -17,5 +17,6 @@ export function LiveRefresh({ restaurantId }: { restaurantId: string }) {
   useRealtime("shortages", restaurantId, refresh, refresh);
   useRealtime("inventory_counts", restaurantId, refresh, refresh);
   useRealtime("packs", restaurantId, refresh, refresh);
+  useRealtime("actividad", restaurantId, refresh, refresh);
   return null;
 }

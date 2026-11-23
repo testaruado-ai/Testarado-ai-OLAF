@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell } from "lucide-react";
+import { Bell, BellOff, Trash2 } from "lucide-react";
+import { AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -27,6 +28,64 @@ function hace(iso: string) {
   return rtf.format(-Math.round(min / 1440), "day");
 }
 
+/** Un aviso en su barrita de vidrio. Se borra con el bote o deslizando a cualquier lado (detrás aparece el rojo). */
+function AvisoFila({ a, reduce, onAbrir, onBorrar }: { a: Aviso; reduce: boolean; onAbrir: () => void; onBorrar: (dir: number) => void }) {
+  const x = useMotionValue(0);
+  const fondo = useTransform(x, (v) => Math.min(1, Math.abs(v) / 40));
+  const arrastre = useRef(false); // un deslizamiento no debe abrir el aviso al soltar
+  return (
+    <motion.li
+      layout={!reduce}
+      className="relative"
+      variants={{ fuera: (dirs: Record<string, number>) => (reduce ? { opacity: 0 } : { x: (dirs[a.id] ?? 1) * 420, opacity: 0, transition: { duration: 0.2 } }) }}
+      exit="fuera"
+    >
+      <motion.div aria-hidden style={{ opacity: fondo }} className="absolute inset-0 flex items-center justify-between rounded-2xl bg-destructive/15 px-5 text-destructive">
+        <Trash2 className="size-5" strokeWidth={1.75} />
+        <Trash2 className="size-5" strokeWidth={1.75} />
+      </motion.div>
+      <motion.div
+        drag={reduce ? false : "x"}
+        dragDirectionLock
+        dragSnapToOrigin
+        dragElastic={0.6}
+        style={{ x, touchAction: "pan-y" }}
+        onDragStart={() => (arrastre.current = true)}
+        onDragEnd={(_, info) => {
+          setTimeout(() => (arrastre.current = false), 0);
+          if (Math.abs(info.offset.x) > 110 || Math.abs(info.velocity.x) > 700) onBorrar(Math.sign(info.offset.x) || 1);
+        }}
+        className={cn(
+          "relative flex items-center gap-1 rounded-2xl border bg-white/80 shadow-[0_4px_16px_rgb(0_0_0/0.06)] backdrop-blur-xl",
+          a.read_at ? "border-white/70" : "border-brand/30",
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => !arrastre.current && onAbrir()}
+          className="flex h-[84px] min-w-0 flex-1 items-center gap-3 rounded-2xl py-3 pl-4 text-left outline-none focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          {/* Mismo alto en todas (pedido de Alex): 2 renglones como máximo. Semáforo: dorado sin leer, verde leído. */}
+          <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", a.read_at ? "bg-ok" : "bg-ref")} />
+          <span className="min-w-0 flex-1">
+            <span className={cn("line-clamp-2 text-sm", a.read_at ? "text-foreground/80" : "font-medium")}>{a.cuerpo}</span>
+            <span className="block text-xs text-muted-foreground">{hace(a.created_at)}</span>
+          </span>
+          {!a.read_at && <span className="sr-only">Sin leer</span>}
+        </button>
+        <Button
+          variant="ghost"
+          className="m-1 size-11 shrink-0 bg-transparent text-destructive/80 hover:bg-destructive/10 hover:text-destructive"
+          aria-label={`Borrar aviso: ${a.cuerpo}`}
+          onClick={() => onBorrar(1)}
+        >
+          <Trash2 strokeWidth={1.75} aria-hidden />
+        </Button>
+      </motion.div>
+    </motion.li>
+  );
+}
+
 export function Campana({ restaurantId, initial, unread: unread0, slug }: { restaurantId: string; initial: Aviso[]; unread: number; slug: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -36,12 +95,15 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
   const [cambiando, setCambiando] = useState(false);
   // En la app instalada se dice "en este celular"; abierta en el navegador, "en este navegador".
   const [donde, setDonde] = useState("en este celular");
+  const reduce = useReducedMotion() ?? false;
+  const [dirs, setDirs] = useState<Record<string, number>>({}); // hacia dónde sale cada aviso borrado
 
+  // borrada_at: borrar es esconder (0034); la fila se queda para que el mismo recordatorio no se recree.
   const refetch = useCallback(async () => {
     const supabase = createClient();
     const [lista, cuenta] = await Promise.all([
-      supabase.from("notificaciones").select(AVISO_COLS).eq("restaurant_id", restaurantId).order("created_at", { ascending: false }).limit(20),
-      supabase.from("notificaciones").select("id", { count: "exact", head: true }).eq("restaurant_id", restaurantId).is("read_at", null),
+      supabase.from("notificaciones").select(AVISO_COLS).eq("restaurant_id", restaurantId).is("borrada_at", null).order("created_at", { ascending: false }).limit(20),
+      supabase.from("notificaciones").select("id", { count: "exact", head: true }).eq("restaurant_id", restaurantId).is("read_at", null).is("borrada_at", null),
     ]);
     if (lista.data) setItems(lista.data);
     if (cuenta.count !== null) setUnread(cuenta.count);
@@ -51,7 +113,15 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
     "notificaciones",
     restaurantId,
     (p) => {
-      const row = p.new as Aviso;
+      const row = p.new as Aviso & { borrada_at: string | null };
+      if (row.borrada_at) {
+        // Borrado en otro aparato: se quita de esta lista.
+        const antes = items.find((i) => i.id === row.id);
+        if (!antes) return;
+        setItems((cur) => cur.filter((i) => i.id !== row.id));
+        if (!antes.read_at) setUnread((n) => Math.max(0, n - 1));
+        return;
+      }
       if (p.eventType === "INSERT") {
         if (items.some((i) => i.id === row.id)) return;
         setItems((cur) => [row, ...cur].slice(0, 20));
@@ -113,6 +183,24 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
     }
   }
 
+  async function borrar(a: Aviso, dir: number) {
+    setDirs((d) => ({ ...d, [a.id]: dir }));
+    setItems((cur) => cur.filter((i) => i.id !== a.id));
+    if (!a.read_at) setUnread((n) => Math.max(0, n - 1));
+    const { error } = await createClient().from("notificaciones").update({ borrada_at: new Date().toISOString() }).eq("id", a.id);
+    if (error) {
+      toast.error("No se pudo borrar el aviso. Intenta de nuevo.");
+      return void refetch();
+    }
+    toast("Aviso borrado", { duration: 6000, action: { label: "Deshacer", onClick: () => void recuperar(a) } });
+  }
+
+  async function recuperar(a: Aviso) {
+    const { error } = await createClient().from("notificaciones").update({ borrada_at: null }).eq("id", a.id);
+    if (error) toast.error("No se pudo recuperar el aviso. Intenta de nuevo.");
+    void refetch();
+  }
+
   async function activar() {
     setCambiando(true);
     const r = await activarAvisos(VAPID!);
@@ -154,40 +242,32 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
               Marcar todo como leído
             </Button>
           )}
-          <ul className="-mx-1 flex-1 overflow-y-auto">
+          {/* overflow-x-hidden: al deslizar, el aviso sale de lado sin mover el panel */}
+          <ul className="-mx-1 grid flex-1 content-start gap-2 overflow-x-hidden overflow-y-auto px-1 py-1">
             {items.length === 0 && <li className="px-3 py-6 text-center text-muted-foreground">No tienes avisos</li>}
-            {items.map((a) => (
-              <li key={a.id}>
-                <button
-                  type="button"
-                  onClick={() => abrir(a)}
-                  className="flex min-h-11 w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left outline-none transition-colors hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary"
-                >
-                  <span aria-hidden className={cn("mt-1.5 size-2 shrink-0 rounded-full", a.read_at ? "bg-transparent" : "bg-primary")} />
-                  <span className="min-w-0 flex-1">
-                    <span className={cn("block text-sm", !a.read_at && "font-medium")}>{a.cuerpo}</span>
-                    <span className="block text-xs text-muted-foreground">{hace(a.created_at)}</span>
-                  </span>
-                  {!a.read_at && <span className="sr-only">Sin leer</span>}
-                </button>
-              </li>
-            ))}
+            <AnimatePresence initial={false} custom={dirs}>
+              {items.map((a) => (
+                <AvisoFila key={a.id} a={a} reduce={reduce} onAbrir={() => abrir(a)} onBorrar={(dir) => void borrar(a, dir)} />
+              ))}
+            </AnimatePresence>
           </ul>
           <div className="grid gap-3 border-t border-primary/10 pt-3 text-sm">
             {estado === "activo" && (
-              <>
-                <p className="text-muted-foreground">Avisos activos {donde}</p>
-                <Button variant="outline" className="min-h-11" disabled={cambiando} onClick={() => void desactivar()}>
-                  Desactivar avisos
-                </Button>
-              </>
+              <Button variant="outline" className="min-h-11" disabled={cambiando} onClick={() => void desactivar()}>
+                Desactivar avisos
+              </Button>
             )}
             {estado === "inactivo" && VAPID && (
               <Button className="min-h-11" disabled={cambiando} onClick={() => void activar()}>
                 Activar avisos {donde}
               </Button>
             )}
-            {estado === "bloqueado" && <p className="text-muted-foreground">Los avisos están bloqueados. Actívalos en los ajustes del navegador.</p>}
+            {estado === "bloqueado" && (
+              <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                <BellOff className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+                Avisos bloqueados: actívalos en los ajustes del navegador.
+              </p>
+            )}
             {estado === "iphone_sin_instalar" && (
               <p className="text-muted-foreground">Para recibir avisos en tu iPhone: Compartir → Agregar a inicio, y abre la app desde ahí.</p>
             )}

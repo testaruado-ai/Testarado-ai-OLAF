@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AppSidebar, RestaurantMark, UserMenu } from "@/components/shell/app-sidebar";
+import { Asistente } from "@/components/shell/asistente";
 import { Campana } from "@/components/shell/campana";
 import { BottomNav } from "@/components/shell/bottom-nav";
 import { DemoBadge } from "@/components/shell/demo-badge";
@@ -44,28 +45,22 @@ export default async function RestauranteLayout({
   const day = todayIso(new Date(), settings.timezone);
 
   const supabase = await createClient();
-  const { data: packs } = await supabase
-    .from("packs")
-    .select("service, people, reservations, updated_at")
-    .eq("restaurant_id", restaurant.id)
-    .eq("day", day);
-
-  // Solo jefe y personal tienen "Mi nomina"; al dueno no se le consulta nada.
-  let porFirmar = 0;
-  if (membership.role !== "dueno" && restaurant.modules.includes("buzon")) {
-    const { data } = await supabase.rpc("mis_recibos");
-    porFirmar = (data ?? []).filter((r) => !r.signed_at && r.propina_pagada).length;
-  }
-  const badges = { buzon: porFirmar };
-
-  // RLS deja ver solo los avisos del propio usuario.
-  const [{ data: avisos }, { count: sinLeer }] = await Promise.all([
-    supabase.from("notificaciones").select("id, titulo, cuerpo, url, created_at, read_at").eq("restaurant_id", restaurant.id).order("created_at", { ascending: false }).limit(20),
-    supabase.from("notificaciones").select("id", { count: "exact", head: true }).eq("restaurant_id", restaurant.id).is("read_at", null),
+  // Todo en paralelo: el layout se vuelve a armar en cada router.refresh() (cambios en vivo).
+  const [{ data: packs }, recibos, { data: avisos }, { count: sinLeer }] = await Promise.all([
+    supabase.from("packs").select("service, people, reservations, updated_at").eq("restaurant_id", restaurant.id).eq("day", day),
+    // Solo jefe y personal tienen "Mi nomina"; al dueno no se le consulta nada.
+    membership.role !== "dueno" && restaurant.modules.includes("buzon") ? supabase.rpc("mis_recibos") : null,
+    // RLS deja ver solo los avisos del propio usuario.
+    supabase.from("notificaciones").select("id, titulo, cuerpo, url, created_at, read_at").eq("restaurant_id", restaurant.id).is("borrada_at", null).order("created_at", { ascending: false }).limit(20),
+    supabase.from("notificaciones").select("id", { count: "exact", head: true }).eq("restaurant_id", restaurant.id).is("read_at", null).is("borrada_at", null),
   ]);
+  const porFirmar = (recibos?.data ?? []).filter((r) => !r.signed_at && r.propina_pagada).length;
+  const badges = { buzon: porFirmar };
   const campana = <Campana restaurantId={restaurant.id} initial={avisos ?? []} unread={sinLeer ?? 0} slug={restaurante} />;
 
   const demo = settings.demo === true;
+  // El asistente resume Actividad: solo el dueño, si el restaurante tiene ese módulo y la cuenta no está en sin_asistente (Soporte).
+  const asistente = membership.role === "dueno" && restaurant.modules.includes("actividad") && !(settings.sin_asistente ?? []).includes(userId);
 
   return (
     <SidebarProvider>
@@ -103,11 +98,13 @@ export default async function RestauranteLayout({
             {campana}
           </div>
         </header>
-        <main className="flex-1 px-4 pt-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:px-6 md:pt-8 md:pb-10">
+        {/* Al dueño le sobra espacio abajo para que la burbuja del asistente no tape lo último de la página. */}
+        <main className={`flex-1 px-4 pt-6 md:px-6 md:pt-8 ${asistente ? "pb-[calc(9.5rem+env(safe-area-inset-bottom))] md:pb-24" : "pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-10"}`}>
           <PageTransition>{children}</PageTransition>
         </main>
       </div>
       <BottomNav restaurant={restaurant} role={membership.role} areas={membership.areas} badges={badges} />
+      {asistente && <Asistente slug={restaurante} timezone={settings.timezone} nombre={membership.display_name} cerrados={settings.closed_weekdays} />}
     </SidebarProvider>
   );
 }

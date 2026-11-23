@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { diasPermitidos, montoValido } from "@/lib/caja";
 import { createClient } from "@/lib/supabase/client";
 import { borrarFotoCaja, diaCorto, FOTO_FALLA, subirFotoCaja } from "./foto-caja";
@@ -80,12 +81,17 @@ export function ValeForm({
     <form onSubmit={guardar} className="surface space-y-4 p-4" noValidate>
       <h2 className="text-base font-semibold">Vale de tarjeta</h2>
       <div className="space-y-1.5">
-        <label htmlFor="vale-dia" className="text-sm font-medium">Día</label>
-        <select id="vale-dia" value={day} onChange={(e) => setDay(e.target.value)} disabled={enviando} className="min-h-11 w-full rounded-lg border border-input bg-background px-3 text-base">
-          {diasPermitidos(hoy).map((d) => (
-            <option key={d} value={d}>{diaCorto(d)}</option>
-          ))}
-        </select>
+        <span id="vale-dia" className="text-sm font-medium">Día</span>
+        <Select value={day} onValueChange={(v) => setDay(String(v))} disabled={enviando}>
+          <SelectTrigger className="min-h-11 w-full" aria-labelledby="vale-dia">
+            <SelectValue>{diaCorto(day)}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {diasPermitidos(hoy).map((d) => (
+              <SelectItem key={d} value={d}>{diaCorto(d)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div className="space-y-1.5">
         <label htmlFor="vale-monto" className="text-sm font-medium">Monto</label>

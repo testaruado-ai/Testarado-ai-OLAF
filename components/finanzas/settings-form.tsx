@@ -98,18 +98,21 @@ export function PropinaForm({
   );
 }
 
-/** Tarjeta "Asistencia": turnos, tolerancia y hora de cierre. */
-export function AsistenciaForm({ restaurantId, slug, asistencia, className }: { restaurantId: string; slug: string; asistencia: AsistenciaCfg; className?: string }) {
+const DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+
+/** Tarjeta "Asistencia": turnos, tolerancia y hora de cierre por día. */
+export function AsistenciaForm({ restaurantId, slug, asistencia, closedWeekdays, className }: { restaurantId: string; slug: string; asistencia: AsistenciaCfg; closedWeekdays: number[]; className?: string }) {
+  const abiertos = ["1", "2", "3", "4", "5", "6", "7"].filter((k) => !closedWeekdays.includes(Number(k))) as (keyof NonNullable<AsistenciaCfg["cierres"]>)[];
   const [busy, setBusy] = useState(false);
   const [completo, setCompleto] = useState(String(asistencia.completo_h));
   const [medio, setMedio] = useState(String(asistencia.medio_h));
   const [tolerancia, setTolerancia] = useState(String(asistencia.tolerancia_min));
-  const [cierre, setCierre] = useState(asistencia.cierre);
+  const [cierres, setCierres] = useState<Record<string, string>>(Object.fromEntries(abiertos.map((k) => [k, asistencia.cierres?.[k] ?? asistencia.cierre])));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const a = { completo_h: Number(completo), medio_h: Number(medio), tolerancia_min: Number(tolerancia), cierre };
-    const err = [completo, medio, tolerancia, cierre].some((v) => v.trim() === "") ? "Completa todos los campos de asistencia." : validarAsistencia(a);
+    const a = { completo_h: Number(completo), medio_h: Number(medio), tolerancia_min: Number(tolerancia), cierres };
+    const err = [completo, medio, tolerancia, ...Object.values(cierres)].some((v) => v.trim() === "") ? "Completa todos los campos de asistencia." : validarAsistencia({ ...a, cierre: asistencia.cierre });
     if (err) {
       toast.error(err);
       return;
@@ -141,10 +144,6 @@ export function AsistenciaForm({ restaurantId, slug, asistencia, className }: { 
           Medio turno (horas)
           <Input className="h-11" type="number" inputMode="decimal" min={0.5} step="0.5" value={medio} onChange={(e) => setMedio(e.target.value)} />
         </label>
-        <label className="grid content-start gap-1.5 text-sm font-medium">
-          Hora de cierre (para turnos de cierre)
-          <Input className="h-11" type="time" value={cierre} onChange={(e) => setCierre(e.target.value)} />
-        </label>
         <div className="grid content-start gap-1.5 text-sm">
           <span className="font-medium">Pantalla para la entrada</span>
           <BotonPantallaQr slug={slug}>Mostrar QR de asistencia</BotonPantallaQr>
@@ -155,6 +154,18 @@ export function AsistenciaForm({ restaurantId, slug, asistencia, className }: { 
             El QR cambia cada 2 minutos: una foto no sirve para marcar después.
           </span>
         </div>
+      </div>
+      <div className="grid gap-1.5">
+        <h3 className="text-sm font-medium">Hora de cierre por día</h3>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {abiertos.map((k) => (
+            <label key={k} className="grid content-start gap-1.5 text-sm font-medium">
+              {DIAS_SEMANA[Number(k) - 1]}
+              <Input className="h-11" type="time" value={cierres[k]} onChange={(e) => setCierres((c) => ({ ...c, [k]: e.target.value }))} />
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">Si cierras a medianoche, pon 12:00 a. m. (00:00). El resumen te llega 30 minutos después del cierre.</p>
       </div>
       <Button type="submit" className="min-h-11 sm:w-48 sm:justify-self-end" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</Button>
     </form>
@@ -199,7 +210,7 @@ export function GastosForm({ restaurantId, categorias }: { restaurantId: string;
         {lista.map((c) => (
           <li key={c} className="flex min-h-11 items-center justify-between gap-2 text-sm">
             <span className="[overflow-wrap:anywhere]">{c}</span>
-            <Button type="button" variant="outline" size="icon" className="size-11 shrink-0" onClick={() => setLista(lista.filter((x) => x !== c))} aria-label={`Quitar categoría ${c}`}>
+            <Button type="button" variant="destructive" size="icon" className="size-11 shrink-0" onClick={() => setLista(lista.filter((x) => x !== c))} aria-label={`Quitar categoría ${c}`}>
               <Trash2 strokeWidth={1.75} aria-hidden />
             </Button>
           </li>

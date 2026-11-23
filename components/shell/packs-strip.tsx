@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { LoaderCircle, Minus, Plus } from "lucide-react";
+import { ChevronRight, LoaderCircle, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -160,10 +160,11 @@ function PackChip({
         aria-label={`Editar ${label}: ${pack.people} personas, ${pack.reservations} reservas`}
         className={cn(
           chip,
-          "cursor-pointer transition-transform duration-150 outline-none active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+          "tocable relative cursor-pointer transition-transform duration-150 outline-none active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
         )}
       >
         {body}
+        <ChevronRight className="absolute top-1/2 right-1.5 size-4 -translate-y-1/2 text-brand" aria-hidden />
       </DialogTrigger>
       <DialogContent className="glass gap-5 p-5 sm:max-w-sm">
         <PackEditor label={label} day={day} pack={pack} onSave={onSave} onDone={() => setOpen(false)} />

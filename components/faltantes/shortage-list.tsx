@@ -15,8 +15,8 @@ import { AREAS, SHORTAGE_SELECT, toShortage, type Area, type CatalogProduct, typ
 
 const GROUPS: { status: Status; title: string; empty: string; Icon: typeof Check; fill: string; text: string }[] = [
   { status: "capturado", title: "Por aprobar", empty: "Sin faltantes por aprobar", Icon: Hourglass, fill: "bg-down", text: "text-[color-mix(in_oklab,var(--down)_75%,black)]" },
-  { status: "aprobado", title: "Aprobados", empty: "Sin faltantes aprobados", Icon: ClipboardCheck, fill: "bg-ref", text: "text-[color-mix(in_oklab,var(--ref)_60%,black)]" },
-  { status: "resuelto", title: "Resueltos", empty: "Sin resueltos en la última semana", Icon: PackageCheck, fill: "bg-ok", text: "text-[color-mix(in_oklab,var(--ok)_65%,black)]" },
+  { status: "aprobado", title: "Por comprar", empty: "Nada por comprar", Icon: ClipboardCheck, fill: "bg-ref", text: "text-[color-mix(in_oklab,var(--ref)_60%,black)]" },
+  { status: "resuelto", title: "Ya llegaron", empty: "Nada llegó en la última semana", Icon: PackageCheck, fill: "bg-ok", text: "text-[color-mix(in_oklab,var(--ok)_65%,black)]" },
 ];
 
 type Role = "dueno" | "jefe" | "personal";
@@ -139,7 +139,7 @@ export function ShortageList({
             className="w-full sm:w-auto"
           >
             {[{ key: "todas" as const, label: "Todas" }, ...myAreas].map((a) => (
-              <ToggleGroupItem key={a.key} value={a.key} className="min-h-11 flex-1 px-2 sm:flex-none sm:px-3">
+              <ToggleGroupItem key={a.key} value={a.key} className="h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-2 py-1 leading-tight sm:flex-none sm:px-3">
                 {a.label} <span className="tabular-nums text-muted-foreground">{areaCounts[a.key]}</span>
               </ToggleGroupItem>
             ))}
@@ -148,7 +148,7 @@ export function ShortageList({
         <ReportDialog {...formProps} defaultArea={filter === "todas" ? undefined : filter} />
       </div>
       <div className="grid gap-4 xl:grid-cols-3 xl:items-start">
-        {GROUPS.map(({ status, title, empty, Icon, fill }) => {
+        {GROUPS.map(({ status, title, empty, Icon, fill, text }) => {
           const list = lists[status];
           const id = `faltantes-${status}`;
           const label = (
@@ -167,13 +167,13 @@ export function ShortageList({
                   aria-expanded={open[status]}
                   aria-controls={id}
                   onClick={() => setOpen((o) => ({ ...o, [status]: !o[status] }))}
-                  className={`flex min-h-[52px] w-full text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${headCls} ${open[status] ? "rounded-t-2xl border-b border-border" : "rounded-2xl"}`}
+                  className={`tocable flex min-h-[52px] w-full text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${headCls} ${open[status] ? "rounded-t-2xl border-b border-border" : "rounded-2xl"}`}
                 >
                   {label}
                   <ChevronDown
                     strokeWidth={1.75}
                     aria-hidden
-                    className={`size-5 shrink-0 transition-transform ${open[status] ? "rotate-180" : ""}`}
+                    className={`size-5 shrink-0 text-brand transition-transform ${open[status] ? "rotate-180" : ""}`}
                   />
                 </button>
               </h2>
@@ -215,10 +215,20 @@ export function ShortageList({
                             </Button>
                           )}
                           {status === "aprobado" && role === "dueno" && (
-                            <Button variant="outline" className="min-h-11" onClick={() => move(s.id, "resuelto")}>
+                            <Button
+                              className="min-h-11 bg-ref text-[color-mix(in_oklab,var(--ref)_25%,black)] hover:bg-ref/85"
+                              onClick={() => move(s.id, "resuelto")}
+                            >
                               <CheckCheck strokeWidth={1.75} aria-hidden />
-                              Resuelto
+                              Ya llegó
                             </Button>
+                          )}
+                          {status === "resuelto" && (
+                            // Etiqueta, no botón: verde suave y redonda para que nadie la toque esperando algo.
+                            <span className={`inline-flex shrink-0 items-center gap-1 rounded-full bg-ok/15 px-2.5 py-1 text-xs font-medium ${text}`}>
+                              <CheckCheck className="size-3.5" strokeWidth={1.75} aria-hidden />
+                              Llegó
+                            </span>
                           )}
                         </motion.li>
                       ))}

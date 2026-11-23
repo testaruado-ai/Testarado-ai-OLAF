@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { LineaFactura } from "@/lib/ia/tipos";
 import type { Wine } from "../types";
-import { agrupar, emparejar, resumen, listo, normalizar, type Renglon } from "../factura";
+import { agrupar, emparejar, repartir, resumen, listo, normalizar, type Renglon } from "../factura";
 
 const L = (o: Partial<LineaFactura>): LineaFactura => ({ nombre: "Malbec", bodega: "Zuccardi", tipo: "tinto", uva: null, cantidad: 6, costo: 300, ...o });
 const W = { id: "w1", name: "Malbec", winery: "Zuccardi", stock: 2 } as Wine;
@@ -63,8 +63,20 @@ test("emparejar: el existente puede ser el inicio del nombre leído, en palabras
   expect(emparejar([L({ nombre: "Amarone della", bodega: "Otra" })], [A])[0].existente).toBeNull();
 });
 
+test("repartir: la factura da por recibidos los renglones del pedido que alcanza completos, del más viejo al más nuevo", () => {
+  expect(repartir(6, [{ id: "a", qty: 6 }])).toEqual({ recibir: ["a"], resto: 0 });
+  expect(repartir(8, [{ id: "a", qty: 6 }])).toEqual({ recibir: ["a"], resto: 2 });
+  // Llegó menos de lo pedido: el renglón sigue en camino y lo que llegó se suma directo.
+  expect(repartir(4, [{ id: "a", qty: 6 }])).toEqual({ recibir: [], resto: 4 });
+  expect(repartir(9, [{ id: "a", qty: 3 }, { id: "b", qty: 6 }])).toEqual({ recibir: ["a", "b"], resto: 0 });
+  expect(repartir(5, [{ id: "a", qty: 3 }, { id: "b", qty: 6 }])).toEqual({ recibir: ["a"], resto: 2 });
+  expect(repartir(3, [])).toEqual({ recibir: [], resto: 3 });
+});
+
 test("resumen en singular y plural", () => {
   expect(resumen(2, 1)).toBe("Se agregaron 2 vinos y se actualizó 1.");
   expect(resumen(1, 3)).toBe("Se agregó 1 vino y se actualizaron 3.");
   expect(resumen(0, 0)).toBe("Se agregaron 0 vinos y se actualizaron 0.");
+  expect(resumen(0, 2, 1)).toBe("Se agregaron 0 vinos y se actualizaron 2. 1 renglón del pedido quedó recibido.");
+  expect(resumen(1, 2, 3)).toBe("Se agregó 1 vino y se actualizaron 2. 3 renglones del pedido quedaron recibidos.");
 });

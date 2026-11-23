@@ -1,4 +1,5 @@
 import {
+  Activity,
   CalendarClock,
   ClipboardList,
   GlassWater,
@@ -51,6 +52,7 @@ export const MODULES: Module[] = [
   mod("buzon", "Mi nómina", Inbox, ["jefe", "personal"], false),
   mod("finanzas", "Finanzas", Wallet, ["dueno"], false),
   mod("caja", "Caja", Receipt, ["dueno", "jefe"], false, "sala"),
+  mod("actividad", "Actividad", Activity, ["dueno", "jefe"], false),
   mod("ajustes", "Ajustes", Settings, ["dueno"], false),
 ];
 

@@ -1,7 +1,9 @@
+import { BookOpen, Truck } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WineOrder } from "@/components/vinos/wine-order";
 import { SubirFactura } from "@/components/vinos/subir-factura";
+import { AgregarVino } from "@/components/vinos/vino-dialog";
 import { WineTable } from "@/components/vinos/wine-table";
 import { puedeSubir } from "@/app/api/vinos/leer-factura/reglas";
 import type { SavedOrder } from "@/components/vinos/order-doc";
@@ -34,19 +36,26 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
   return (
     <>
       <PageHeader title="Vinos" subtitle={`${wines.length} etiquetas · ${wines.filter((w) => w.on_list).length} en carta`}
-        actions={puedeSubir(membership.role) && <SubirFactura restaurantId={restaurant.id} slug={restaurant.slug} vinos={wines} proveedores={sup ?? []} />}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {canEdit && <AgregarVino restaurantId={restaurant.id} wines={wines} />}
+            {puedeSubir(membership.role) && <SubirFactura restaurantId={restaurant.id} slug={restaurant.slug} vinos={wines} proveedores={sup ?? []} pedidos={orders} />}
+          </div>
+        }
       />
       <Tabs defaultValue="catalogo" className="gap-4">
         <TabsList className="h-auto">
           <TabsTrigger value="catalogo" className="min-h-11 px-4">
+            <BookOpen strokeWidth={1.75} aria-hidden />
             Catálogo
           </TabsTrigger>
           <TabsTrigger value="pedido" className="min-h-11 px-4">
+            <Truck strokeWidth={1.75} aria-hidden />
             Pedido a proveedor
           </TabsTrigger>
         </TabsList>
         <TabsContent value="catalogo" keepMounted>
-          <WineTable wines={wines} step={restaurant.settings.wine_rounding_step} canEdit={canEdit} isOwner={membership.role === "dueno"} />
+          <WineTable restaurantId={restaurant.id} wines={wines} step={restaurant.settings.wine_rounding_step} canEdit={canEdit} isOwner={membership.role === "dueno"} />
         </TabsContent>
         <TabsContent value="pedido">
           <WineOrder

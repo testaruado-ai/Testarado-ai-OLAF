@@ -262,7 +262,7 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, week,
             key={key}
             type="button"
             onClick={() => choose(key, true)}
-            className="min-h-11 rounded-xl px-2 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="tocable min-h-11 rounded-xl px-2 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <span className="flex items-center gap-1.5 text-sm font-medium">
               <span className={`size-2.5 shrink-0 rounded-full ${DOT[tone]}`} aria-hidden />
@@ -315,10 +315,10 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, week,
                 aria-expanded={isOpen}
                 aria-controls={`sec-${s}`}
                 onClick={() => choose(isOpen ? null : s, !isOpen)}
-                className={`flex min-h-[60px] w-full items-center gap-3 bg-card px-4 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${isOpen ? "rounded-t-2xl border-b border-border" : "rounded-2xl"}`}
+                className={`tocable flex min-h-[60px] w-full items-center gap-3 bg-card px-4 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${isOpen ? "rounded-t-2xl border-b border-border" : "rounded-2xl"}`}
               >
                 <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{headers[s]}</span>
-                <ChevronDown strokeWidth={1.75} className={`size-5 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden />
+                <ChevronDown strokeWidth={1.75} className={`size-5 shrink-0 text-brand transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden />
               </button>
             </h2>
             {isOpen && <div id={`sec-${s}`}>{body[s]}</div>}

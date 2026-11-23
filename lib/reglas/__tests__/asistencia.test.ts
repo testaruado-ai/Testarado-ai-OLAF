@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Settings } from "@/lib/tenant";
-import { asistenciaCfg, avisosDelDia, avisoTexto, diaLaboral, horasSalidaTemprana, validarAsistencia, type Marca } from "../asistencia";
+import { asistenciaCfg, avisosDelDia, avisoTexto, cierreDel, diaLaboral, minLaborales, horasSalidaTemprana, validarAsistencia, type Marca } from "../asistencia";
 
 const tz = "America/Mexico_City";
 const cfg = asistenciaCfg({} as Settings);
@@ -97,4 +97,26 @@ describe("sin_senal", () => {
     expect(avisosDelDia([m], null, cfg, tz, "2026-11-16")).toContain("sin_senal");
   });
   test("texto", () => expect(avisoTexto("sin_senal")).toBe("Enviada sin señal"));
+});
+
+describe("cierreDel", () => {
+  const c = { ...cfg, cierre: "23:00", cierres: { "4": "00:00", "7": "19:00" } } as const;
+  test("jueves", () => expect(cierreDel(c, "2026-11-26")).toBe("00:00"));
+  test("domingo", () => expect(cierreDel(c, "2026-11-29")).toBe("19:00"));
+  test("martes cae al general", () => expect(cierreDel(c, "2026-11-24")).toBe("23:00"));
+  test("hora inválida cae al general", () => expect(cierreDel({ ...c, cierres: { "2": "25:00" } }, "2026-11-24")).toBe("23:00"));
+});
+
+describe("minLaborales", () => {
+  test("pasada la medianoche suma 24 h", () => expect(minLaborales("00:30")).toBe(1470));
+  test("noche", () => expect(minLaborales("23:00")).toBe(1380));
+  test("corte a las 06:00", () => expect(minLaborales("06:00")).toBe(360));
+});
+
+describe("validarAsistencia cierres", () => {
+  test("cierre por día inválido", () =>
+    expect(validarAsistencia({ ...cfg, cierres: { "4": "24:00" } })).toBe("La hora de cierre del jueves debe ser HH:MM, por ejemplo 23:00."));
+  test("cierre entre 5:00 y 5:59 no cabe antes del cambio de día", () =>
+    expect(validarAsistencia({ ...cfg, cierres: { "5": "05:30" } })).toBe("La hora de cierre del viernes no puede ser entre 5:00 y 5:59."));
+  test("cierres válidos", () => expect(validarAsistencia({ ...cfg, cierres: { "4": "00:00" } })).toBeNull());
 });

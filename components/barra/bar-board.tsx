@@ -9,10 +9,13 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ensureOrder } from "@/components/pedido/orden";
 import { useRealtime } from "@/lib/realtime";
 import { createClient } from "@/lib/supabase/client";
-import { todayIso, weekStart } from "@/lib/reglas/semana";
+import { diaLaboral } from "@/lib/reglas/asistencia";
+import { weekStart } from "@/lib/reglas/semana";
 import type { OrderStatus } from "@/lib/reglas/pedido";
 import { summarize, tone, type BarProduct, type Count } from "./board";
 import { CountRow } from "./count-row";
+import { seccionesBarra } from "./producto";
+import { ProductoDialog } from "./producto-dialog";
 import { SuggestedDialog } from "./suggested-dialog";
 
 type Filter = "todo" | "bajo" | "sincontar";
@@ -48,6 +51,9 @@ export function BarBoard({ restaurantId, userId, timezone, canEdit, products, in
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("todo");
   const [open, setOpen] = useState<string | null>(null);
+  // `editing` se conserva al cerrar: el titulo no cambia durante la animacion de salida.
+  const [editing, setEditing] = useState<BarProduct | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
   const [inOrder, setInOrder] = useState(() => new Map(inOrderIds));
   const [week, setWeek] = useState(() => weekStart(new Date(), timezone));
   // Filas tocadas en esta vista: no salen de un filtro hasta que cambie, para que el siguiente toque no caiga en otro producto.
@@ -136,7 +142,7 @@ export function BarBoard({ restaurantId, userId, timezone, canEdit, products, in
     timers.current.delete(id);
     const c = latest.current.get(id);
     if (!c) return;
-    const day = todayIso(new Date(), timezone);
+    const day = diaLaboral(Date.now(), timezone);
     const { error } = await createClient()
       .from("inventory_counts")
       .insert({ restaurant_id: restaurantId, product_id: id, counted_on: day, bottles: c.bottles, points: c.points });
@@ -169,6 +175,10 @@ export function BarBoard({ restaurantId, userId, timezone, canEdit, products, in
     changeRef.current = change;
   });
   const onChange = useCallback((id: string, c: Count) => changeRef.current(id, c), []);
+  const onEdit = useCallback((p: BarProduct) => {
+    setEditing(p);
+    setEditOpen(true);
+  }, []);
 
   const sum = useMemo(() => summarize(products, counts, inOrder, countedOn, week), [products, counts, inOrder, countedOn, week]);
 
@@ -233,7 +243,8 @@ export function BarBoard({ restaurantId, userId, timezone, canEdit, products, in
   }
 
   const pct = sum.total ? Math.round((sum.counted / sum.total) * 100) : 0;
-  const opt = "min-h-11 flex-1 px-2 sm:flex-none sm:px-3";
+  // h-auto + whitespace-normal: con letra grande del celular el texto baja de línea en vez de salirse del botón.
+  const opt = "h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-2 py-1 leading-tight sm:flex-none sm:px-3";
 
   return (
     <div className="grid gap-5" style={{ "--head": "7rem" } as React.CSSProperties}>
@@ -288,7 +299,7 @@ export function BarBoard({ restaurantId, userId, timezone, canEdit, products, in
                 aria-controls={id}
                 onClick={() => clickSection(`s-${id}`, open === title ? null : title)}
                 // 60 px caben dos pastillas: el encabezado no crece (ni empuja los renglones) cuando una seccion cambia de color
-                className={`flex min-h-[60px] w-full items-center gap-3 bg-card px-4 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${isOpen ? "rounded-t-2xl border-b border-border" : "rounded-2xl"}`}
+                className={`tocable flex min-h-[60px] w-full items-center gap-3 bg-card px-4 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${isOpen ? "rounded-t-2xl border-b border-border" : "rounded-2xl"}`}
               >
                 <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{title}</span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
@@ -299,7 +310,7 @@ export function BarBoard({ restaurantId, userId, timezone, canEdit, products, in
                 <span className="h-1 w-11 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden>
                   <span className="block h-full bg-ok" style={{ width: `${Math.round((g.counted / g.total) * 100)}%` }} />
                 </span>
-                <ChevronDown strokeWidth={1.75} className={`size-5 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden />
+                <ChevronDown strokeWidth={1.75} className={`size-5 shrink-0 text-brand transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden />
               </button>
             </h2>
             <AnimatePresence initial={false}>
@@ -324,6 +335,7 @@ export function BarBoard({ restaurantId, userId, timezone, canEdit, products, in
                         counted={(countedOn.get(p.id) ?? "") >= week}
                         orderStatus={inOrder.get(p.id) ?? null}
                         onChange={onChange}
+                        onEdit={canEdit ? onEdit : null}
                       />
                     ))}
                   </ul>
@@ -333,6 +345,17 @@ export function BarBoard({ restaurantId, userId, timezone, canEdit, products, in
           </section>
         );
       })}
+      {canEdit && (
+        <ProductoDialog
+          restaurantId={restaurantId}
+          sections={seccionesBarra(products)}
+          product={editing}
+          names={products.filter((p) => p.id !== editing?.id).map((p) => p.name)}
+          nextSort={Math.max(0, ...products.map((p) => p.sort)) + 1}
+          open={editOpen}
+          onOpenChange={setEditOpen}
+        />
+      )}
     </div>
   );
 }

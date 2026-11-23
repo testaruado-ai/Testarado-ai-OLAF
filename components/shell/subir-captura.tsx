@@ -190,7 +190,7 @@ function Grupo({ titulo, idx, filas, cambia, quita }: { titulo: string; idx: num
               value={x.personas ?? ""}
               onChange={(e) => cambia(i, { personas: Number(e.target.value.replace(/\D/g, "")) || null })}
             />
-            <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0" aria-label={`Quitar ${x.nombre}`} onClick={() => quita(i)}>
+            <Button type="button" variant="destructive" size="icon" className="size-11 shrink-0" aria-label={`Quitar ${x.nombre}`} onClick={() => quita(i)}>
               <X strokeWidth={1.75} aria-hidden />
             </Button>
           </div>

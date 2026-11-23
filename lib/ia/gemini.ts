@@ -18,7 +18,11 @@ export class IAError extends Error {
   }
 }
 
-export async function generarJSON<T>(parts: unknown[], responseSchema: object): Promise<T> {
+export async function generarJSON<T>(
+  parts: unknown[],
+  responseSchema: object,
+  opts: { system?: string; maxTokens?: number; temperature?: number } = {},
+): Promise<T> {
   const llave = process.env.GEMINI_API_KEY;
   if (!llave) throw new IAError("sin-llave");
   try {
@@ -27,12 +31,15 @@ export async function generarJSON<T>(parts: unknown[], responseSchema: object): 
       {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": llave },
+        // undefined no entra al JSON: sin opciones, el cuerpo es el mismo de antes.
         body: JSON.stringify({
+          systemInstruction: opts.system ? { parts: [{ text: opts.system }] } : undefined,
           contents: [{ parts }],
           generationConfig: {
             responseMimeType: "application/json",
             responseSchema,
-            temperature: 0,
+            temperature: opts.temperature ?? 0,
+            maxOutputTokens: opts.maxTokens,
             thinkingConfig: { thinkingLevel: "low" },
           },
         }),
@@ -44,6 +51,9 @@ export async function generarJSON<T>(parts: unknown[], responseSchema: object): 
       throw new Error("http");
     }
     const data = await res.json();
+    const fin = data.candidates?.[0]?.finishReason;
+    // Respuesta cortada o bloqueada: solo el enum, nunca el cuerpo.
+    if (fin && fin !== "STOP") console.error("gemini", /^[A-Z_]{1,40}$/.test(fin) ? fin : "?");
     const texto = (data.candidates?.[0]?.content?.parts ?? [])
       .map((p: { text?: string }) => p.text ?? "")
       .join("");

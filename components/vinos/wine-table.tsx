@@ -3,8 +3,9 @@
 import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Switch } from "@base-ui/react/switch";
-import { ClipboardCopy, Minus, Plus, Search } from "lucide-react";
+import { ClipboardCopy, Pencil, Search, Wine as Copa } from "lucide-react";
 import { toast } from "sonner";
+import { Abierta, Stepper } from "@/components/barra/contador";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,8 @@ import { cn } from "@/lib/utils";
 import { fold, menuText, mergeServer, prices, summarizeWines, wineTone, type WineTone } from "./catalog";
 import { COLORS } from "./order-text";
 import type { Wine } from "./types";
+import { juntarStock, partesStock } from "./vino";
+import { VinoDialog } from "./vino-dialog";
 
 const DASH = <span className="text-muted-foreground">—</span>;
 
@@ -28,31 +31,34 @@ const FILL = Object.fromEntries(TONES.map((t) => [t.tone, t.fill]));
 
 const detail = (w: Wine) => [w.winery, w.denomination, w.abv != null ? `${num(w.abv)}%` : null, w.vintage].filter(Boolean).join(" · ");
 
-const btn =
-  "inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-white outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-40";
-
-/** Botellas enteras: sin permiso solo se ve el numero. */
-const Stepper = memo(function Stepper({ w, canEdit, onStock }: { w: Wine; canEdit: boolean; onStock: (id: string, stock: number) => void }) {
+/** Botellas cerradas: sin permiso solo se ve el numero del stock. */
+const Botellas = memo(function Botellas({ w, canEdit, onStock }: { w: Wine; canEdit: boolean; onStock: (id: string, stock: number) => void }) {
   if (!canEdit) return <span className="tabular-nums">{num(w.stock)}</span>;
+  const { botellas, abierta } = partesStock(w.stock);
   return (
-    <div className="inline-flex items-center gap-1">
-      <button type="button" className={btn} disabled={w.stock <= 0} aria-label={`Quitar una botella de ${w.name}`} onClick={() => onStock(w.id, Math.max(0, w.stock - 1))}>
-        <Minus className="size-4" strokeWidth={1.75} aria-hidden />
-      </button>
-      <span className="min-w-8 text-center text-[15px] font-medium tabular-nums">{num(w.stock)}</span>
-      <button type="button" className={btn} aria-label={`Sumar una botella de ${w.name}`} onClick={() => onStock(w.id, w.stock + 1)}>
-        <Plus className="size-4" strokeWidth={1.75} aria-hidden />
-      </button>
-    </div>
+    <Stepper
+      label="Botellas"
+      value={String(botellas)}
+      minusOff={botellas <= 0}
+      plusOff={false}
+      disabled={false}
+      onMinus={() => onStock(w.id, juntarStock(botellas - 1, abierta))}
+      onPlus={() => onStock(w.id, juntarStock(botellas + 1, abierta))}
+    />
   );
 });
 
-/** Interruptor "En carta" (area tocable de 44 px); `label` pone el texto al lado (celular). */
-const OnList = memo(function OnList({ w, canEdit, label, onList }: { w: Wine; canEdit: boolean; label?: boolean; onList: (id: string, on: boolean) => void }) {
+/** Botella abierta (0 a .9): solo con permiso. */
+const AbiertaPick = memo(function AbiertaPick({ w, onStock }: { w: Wine; onStock: (id: string, stock: number) => void }) {
+  const { botellas, abierta } = partesStock(w.stock);
+  return <Abierta value={abierta} label="Abierta" disabled={false} onPick={(n) => onStock(w.id, juntarStock(botellas, n))} />;
+});
+
+/** Interruptor "En carta" (area tocable de 44 px). */
+const OnList = memo(function OnList({ w, canEdit, onList }: { w: Wine; canEdit: boolean; onList: (id: string, on: boolean) => void }) {
   if (!canEdit) return <span>{w.on_list ? "En carta" : "Fuera de carta"}</span>;
   return (
-    <label className={cn("inline-flex min-h-11 items-center gap-2", !label && "min-w-11 justify-center")}>
-      {label && <span className="text-sm">En carta</span>}
+    <label className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2">
       <Switch.Root
         checked={w.on_list}
         onCheckedChange={(on) => onList(w.id, on)}
@@ -71,21 +77,34 @@ function Status({ w, step }: { w: Wine; step: number }) {
   return (
     <>
       {wineTone(w, step) === "down" && <div className="text-xs text-[color-mix(in_oklab,var(--down)_75%,black)]">En carta sin botellas</div>}
-      {!w.on_list && <div className="text-xs text-muted-foreground">Fuera de carta</div>}
     </>
   );
 }
 
 /** Nombre con punto de tono, NUEVO y, en la tabla, lineas de estado. */
-function WineHead({ w, step, onUse, busy, status }: { w: Wine; step: number; onUse?: (w: Wine) => void; busy: boolean; status?: boolean }) {
+function WineHead({ w, step, onUse, onEdit, busy, status }: { w: Wine; step: number; onUse?: (w: Wine) => void; onEdit?: (w: Wine) => void; busy: boolean; status?: boolean }) {
   const tone = wineTone(w, step);
   const p = prices(w, step);
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
         {tone && <span className={cn("size-2 shrink-0 rounded-full", FILL[tone])} aria-hidden />}
-        <span className="font-medium text-foreground">{w.name}</span>
+        {onEdit ? (
+          <button
+            type="button"
+            aria-label={`Editar ${w.name}`}
+            onClick={() => onEdit(w)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md text-left font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {w.name}
+            <Pencil className="size-3.5 shrink-0 text-brand/70" strokeWidth={1.75} aria-hidden />
+          </button>
+        ) : (
+          <span className="font-medium text-foreground">{w.name}</span>
+        )}
         {w.is_new && <Badge className="bg-primary/10 text-primary">NUEVO</Badge>}
+        {/* Etiqueta en vez de tarjeta deslavada: deslavado parecía bloqueado (pedido de Alex, 2026-11-22). */}
+        {!w.on_list && <Badge className="bg-muted text-muted-foreground">Fuera de carta</Badge>}
       </div>
       <div className="text-xs text-muted-foreground">{detail(w)}</div>
       {p.mismatch && p.formula != null && (
@@ -109,8 +128,15 @@ function WineHead({ w, step, onUse, busy, status }: { w: Wine; step: number; onU
   );
 }
 
-export function WineTable({ wines, step, canEdit, isOwner }: { wines: Wine[]; step: number; canEdit: boolean; isOwner: boolean }) {
+export function WineTable({ restaurantId, wines, step, canEdit, isOwner }: { restaurantId: string; wines: Wine[]; step: number; canEdit: boolean; isOwner: boolean }) {
   const router = useRouter();
+  // `editing` se conserva al cerrar: el titulo no cambia durante la animacion de salida.
+  const [editing, setEditing] = useState<Wine | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const onEdit = useCallback((w: Wine) => {
+    setEditing(w);
+    setEditOpen(true);
+  }, []);
   const [list, setList] = useState(wines);
   const saved = useRef(new Map(wines.map((w) => [w.id, w.stock])));
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -306,21 +332,34 @@ export function WineTable({ wines, step, canEdit, isOwner }: { wines: Wine[]; st
             {shown.map((w) => {
               const p = prices(w, step);
               return (
-                <li key={w.id} className={cn("surface p-4", !w.on_list && "opacity-70")}>
-                  <WineHead w={w} step={step} onUse={isOwner ? applyFormula : undefined} busy={saving.has(w.id)} />
+                <li key={w.id} className="surface p-4">
+                  <WineHead w={w} step={step} onUse={isOwner ? applyFormula : undefined} onEdit={canEdit ? onEdit : undefined} busy={saving.has(w.id)} />
                   <div className="mt-2 flex items-baseline justify-between gap-3">
                     <span className="font-display text-xl tabular-nums">{p.menu != null ? money(p.menu) : "—"}</span>
                     <span className="text-right text-xs text-muted-foreground tabular-nums">
-                      <span className="block">Copa {w.glass_price != null ? money(w.glass_price) : "—"}</span>
+                      <span className="flex items-center justify-end gap-1">
+                        <Copa className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+                        <span className="sr-only">Copa</span>
+                        {w.glass_price != null ? money(w.glass_price) : "—"}
+                      </span>
                       <span className="block">{w.cost != null ? `Costo ${money(w.cost)}` : "Sin costo"}</span>
                     </span>
                   </div>
-                  <div className="mt-2 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm">Botellas</span>
-                      <Stepper w={w} canEdit={canEdit} onStock={onStock} />
+                  <div className="mt-2 flex items-end gap-4">
+                    <div className="grid gap-1">
+                      <span className="text-[11px] text-muted-foreground">Botellas</span>
+                      <Botellas w={w} canEdit={canEdit} onStock={onStock} />
                     </div>
-                    <OnList w={w} canEdit={canEdit} label onList={onList} />
+                    {canEdit && (
+                      <div className="grid gap-1">
+                        <span className="text-[11px] text-muted-foreground">Abierta</span>
+                        <AbiertaPick w={w} onStock={onStock} />
+                      </div>
+                    )}
+                    <div className="grid gap-1">
+                      <span className="text-[11px] text-muted-foreground">En carta</span>
+                      <OnList w={w} canEdit={canEdit} onList={onList} />
+                    </div>
                   </div>
                   <Status w={w} step={step} />
                 </li>
@@ -334,7 +373,12 @@ export function WineTable({ wines, step, canEdit, isOwner }: { wines: Wine[]; st
                 <TableRow>
                   <TableHead className="pl-4">Vino</TableHead>
                   <TableHead className="text-right">Carta</TableHead>
-                  <TableHead className="text-right">Copa</TableHead>
+                  <TableHead className="text-right">
+                    <span className="inline-flex items-center gap-1">
+                      <Copa className="size-3.5" strokeWidth={1.75} aria-hidden />
+                      Copa
+                    </span>
+                  </TableHead>
                   <TableHead className="text-right">Botellas</TableHead>
                   <TableHead className="pr-4 text-right">En carta</TableHead>
                 </TableRow>
@@ -343,16 +387,21 @@ export function WineTable({ wines, step, canEdit, isOwner }: { wines: Wine[]; st
                 {shown.map((w) => {
                   const p = prices(w, step);
                   return (
-                    <TableRow key={w.id} className={cn(!w.on_list && "opacity-70")}>
+                    <TableRow key={w.id}>
                       <TableCell className="py-3 pl-4 whitespace-normal">
-                        <WineHead w={w} step={step} onUse={isOwner ? applyFormula : undefined} busy={saving.has(w.id)} status />
+                        <WineHead w={w} step={step} onUse={isOwner ? applyFormula : undefined} onEdit={canEdit ? onEdit : undefined} busy={saving.has(w.id)} status />
                       </TableCell>
                       <TableCell className="text-right font-medium tabular-nums">
                         {p.menu != null ? money(p.menu) : DASH}
                         <div className="text-xs font-normal text-muted-foreground">{w.cost != null ? `Costo ${money(w.cost)}` : "Sin costo"}</div>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{w.glass_price != null ? money(w.glass_price) : DASH}</TableCell>
-                      <TableCell className="text-right"><Stepper w={w} canEdit={canEdit} onStock={onStock} /></TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <Botellas w={w} canEdit={canEdit} onStock={onStock} />
+                          {canEdit && <AbiertaPick w={w} onStock={onStock} />}
+                        </div>
+                      </TableCell>
                       <TableCell className="pr-4 text-right"><OnList w={w} canEdit={canEdit} onList={onList} /></TableCell>
                     </TableRow>
                   );
@@ -362,6 +411,7 @@ export function WineTable({ wines, step, canEdit, isOwner }: { wines: Wine[]; st
           </div>
         </>
       )}
+      {canEdit && <VinoDialog restaurantId={restaurantId} wine={editing} wines={list} open={editOpen} onOpenChange={setEditOpen} />}
     </div>
   );
 }

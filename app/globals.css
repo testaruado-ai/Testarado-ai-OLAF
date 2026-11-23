@@ -139,6 +139,19 @@ body {
   box-shadow: 0 8px 32px rgb(0 0 0 / 0.08);
 }
 
+/* Tarjeta o fila que se toca: borde olivo para que se vea que abre o edita algo (spec 2026-11-20-botones-color) */
+.tocable {
+  border: 1.5px solid color-mix(in oklab, var(--brand) 35%, transparent);
+  cursor: pointer;
+  transition: border-color 150ms, background-color 150ms;
+}
+.tocable:hover {
+  border-color: color-mix(in oklab, var(--brand) 60%, transparent);
+}
+.tocable:active {
+  background-color: color-mix(in oklab, var(--cream) 45%, white);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {
     animation-duration: 0.01ms !important;

@@ -46,6 +46,23 @@ export function agrupar(rs: Renglon[]): { r: Renglon; idx: number[] }[] {
   return [...grupos.values()];
 }
 
-/** Texto del toast al guardar. */
-export const resumen = (n: number, m: number) =>
-  `${n === 1 ? "Se agregó 1 vino" : `Se agregaron ${n} vinos`} y ${m === 1 ? "se actualizó 1" : `se actualizaron ${m}`}.`;
+/**
+ * Reparte lo que trae la factura entre los renglones abiertos del pedido de ese vino (del más viejo al más nuevo).
+ * Un renglón se da por recibido solo si alcanza completo; lo que sobra (`resto`) se suma directo al inventario.
+ * Así la factura y "Recibir" no cuentan dos veces la misma entrega.
+ */
+export function repartir(cantidad: number, abiertos: { id: string; qty: number }[]): { recibir: string[]; resto: number } {
+  const recibir: string[] = [];
+  let resto = cantidad;
+  for (const l of abiertos)
+    if (l.qty <= resto) {
+      recibir.push(l.id);
+      resto -= l.qty;
+    }
+  return { recibir, resto };
+}
+
+/** Texto del toast al guardar; `r` = renglones del pedido que la factura dio por recibidos. */
+export const resumen = (n: number, m: number, r = 0) =>
+  `${n === 1 ? "Se agregó 1 vino" : `Se agregaron ${n} vinos`} y ${m === 1 ? "se actualizó 1" : `se actualizaron ${m}`}.` +
+  (r === 0 ? "" : r === 1 ? " 1 renglón del pedido quedó recibido." : ` ${r} renglones del pedido quedaron recibidos.`);

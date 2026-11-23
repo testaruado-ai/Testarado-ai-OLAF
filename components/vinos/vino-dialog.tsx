@@ -1,0 +1,183 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { createClient } from "@/lib/supabase/client";
+import { COLORS } from "./order-text";
+import type { Wine } from "./types";
+import { validarVino, type VinoForm } from "./vino";
+
+const field = "h-11 text-base";
+// data-[size=default]: la variante trae h-8 y le gana a h-11
+const trigger = "w-full bg-white text-base data-[size=default]:h-11";
+const FALLO = "No se pudo guardar. Intenta de nuevo.";
+const SIN_TIPO = "sin-tipo";
+// COLORS está en plural (filtros): aquí van en singular.
+const TIPOS: Record<string, string> = { blanco: "Blanco", rosado: "Rosado", tinto: "Tinto", espumoso: "Espumoso", naranja: "Naranja" };
+
+const vacio: VinoForm = { color: "", name: "", winery: "", grape: "" };
+const deVino = (w: Wine): VinoForm => ({ color: w.color ?? "", name: w.name, winery: w.winery ?? "", grape: w.grape ?? "" });
+
+type Props = { restaurantId: string; wine: Wine | null; wines: Wine[]; onOpenChange: (o: boolean) => void };
+
+export function VinoDialog({ open, ...props }: Props & { open: boolean }) {
+  return (
+    <Dialog open={open} onOpenChange={props.onOpenChange}>
+      <DialogContent className="glass max-h-[85dvh] overflow-y-auto sm:max-w-md">
+        <Cuerpo key={props.wine?.id ?? "nuevo"} {...props} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Se monta al abrir el diálogo y se desmonta al cerrarlo: el formulario siempre arranca limpio.
+function Cuerpo({ restaurantId, wine, wines, onOpenChange }: Props) {
+  const router = useRouter();
+  const [form, setForm] = useState<VinoForm>(() => (wine ? deVino(wine) : vacio));
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const set = (k: keyof VinoForm) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  /** Corre una escritura; RLS que niega devuelve 0 filas sin error, y eso también es fallo. */
+  async function run(
+    write: () => PromiseLike<{ data: unknown[] | null; error: { code?: string } | null }>,
+    ok: () => void,
+    fail?: (e: { code?: string }) => boolean,
+  ) {
+    setBusy(true);
+    const { data, error } = await write();
+    setBusy(false);
+    if (error && fail?.(error)) return;
+    if (error || !data?.length) return void toast.error(FALLO);
+    ok();
+    onOpenChange(false);
+    router.refresh();
+  }
+
+  async function guardar() {
+    const v = validarVino(form, wines.filter((w) => w.id !== wine?.id));
+    if (!v.ok) return setError(v.error);
+    setError("");
+    const tabla = () => createClient().from("wines");
+    if (wine) return run(() => tabla().update(v.value).eq("id", wine.id).select("id"), () => toast.success("Vino guardado"));
+    return run(
+      () => tabla().insert({ restaurant_id: restaurantId, ...v.value, on_list: false, cost: null }).select("id"),
+      () => toast.success("Vino agregado, fuera de carta"),
+    );
+  }
+
+  async function quitar() {
+    if (!wine) return;
+    const copia = { ...wine, restaurant_id: restaurantId };
+    await run(
+      () => createClient().from("wines").delete().eq("id", wine.id).select("id"),
+      () =>
+        toast("Vino quitado", {
+          description: wine.name,
+          duration: 6000,
+          action: {
+            label: "Deshacer",
+            onClick: async () => {
+              const { data, error } = await createClient().from("wines").insert(copia).select("id");
+              if (error || !data?.length) return void toast.error(FALLO);
+              router.refresh();
+            },
+          },
+        }),
+      (e) => {
+        if (e.code !== "23503") return false;
+        toast.error("Este vino ya tiene pedidos: no se puede quitar. Déjalo fuera de carta.");
+        setConfirming(false);
+        return true;
+      },
+    );
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{wine ? "Editar vino" : "Agregar vino"}</DialogTitle>
+        <DialogDescription>{wine ? "Cambia los datos de este vino." : "Vino nuevo: queda fuera de carta hasta que lo actives."}</DialogDescription>
+      </DialogHeader>
+      {confirming ? (
+        <>
+          <p className="text-base">¿Quitar {wine?.name}?</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => setConfirming(false)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" className="min-h-11" disabled={busy} onClick={quitar}>
+              {busy && <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />}
+              Sí, quitar
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="grid gap-1 text-sm">
+            <span id="vino-tipo">Tipo</span>
+            <Select value={form.color || SIN_TIPO} onValueChange={(v) => set("color")(v === SIN_TIPO ? "" : String(v ?? ""))}>
+              <SelectTrigger className={trigger} aria-labelledby="vino-tipo">
+                <SelectValue placeholder="Sin tipo">{(v: string) => (v === SIN_TIPO ? "Sin tipo" : (TIPOS[v] ?? v))}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={SIN_TIPO} className="min-h-11 text-base">Sin tipo</SelectItem>
+                {COLORS.map((c) => <SelectItem key={c.key} value={c.key} className="min-h-11 text-base">{TIPOS[c.key]}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <label className="grid gap-1 text-sm">
+            Nombre
+            <Input className={field} value={form.name} onChange={(e) => set("name")(e.target.value)} autoComplete="off" />
+          </label>
+          <label className="grid gap-1 text-sm">
+            Bodega
+            <Input className={field} value={form.winery} onChange={(e) => set("winery")(e.target.value)} autoComplete="off" />
+          </label>
+          <label className="grid gap-1 text-sm">
+            Uva
+            <Input className={field} value={form.grape} onChange={(e) => set("grape")(e.target.value)} autoComplete="off" />
+          </label>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {wine ? (
+              <Button variant="destructive" className="min-h-11" disabled={busy} onClick={() => setConfirming(true)}>
+                <Trash2 strokeWidth={1.75} aria-hidden />
+                Quitar vino
+              </Button>
+            ) : <span />}
+            <div className="ml-auto flex gap-2">
+              <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => onOpenChange(false)}>
+                Cancelar
+              </Button>
+              <Button className="min-h-11" disabled={busy} onClick={guardar}>
+                {busy && <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />}
+                Guardar
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+export function AgregarVino({ restaurantId, wines }: { restaurantId: string; wines: Wine[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" className="min-h-11" onClick={() => setOpen(true)}>
+        <Plus strokeWidth={1.75} aria-hidden />
+        Agregar vino
+      </Button>
+      <VinoDialog restaurantId={restaurantId} wine={null} wines={wines} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}

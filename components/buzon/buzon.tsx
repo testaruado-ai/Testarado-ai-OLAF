@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, FileText, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import type { ReciboData } from "@/components/finanzas/recibo";
 import { ReciboVista } from "@/components/finanzas/recibo-vista";
@@ -68,7 +68,7 @@ export function Buzon({ recibos: initial, restaurantName, brand, timezone }: {
           <button
             type="button"
             onClick={() => setOpenId(r.id)}
-            className="surface flex min-h-14 w-full items-center justify-between gap-3 p-4 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="surface tocable flex min-h-14 w-full items-center justify-between gap-3 p-4 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <span className="min-w-0">
               <span className="block font-medium">{semana(r.week)}</span>
@@ -82,6 +82,7 @@ export function Buzon({ recibos: initial, restaurantName, brand, timezone }: {
             >
               {r.firma ? "Firmado" : r.propinaPagada ? "Por firmar" : "Propina el martes"}
             </span>
+            <ChevronRight className="size-4 shrink-0 text-brand" aria-hidden />
           </button>
         </li>
       ))}

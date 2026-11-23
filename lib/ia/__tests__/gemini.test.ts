@@ -83,6 +83,40 @@ describe("generarJSON", () => {
     const body = JSON.parse(init.body);
     expect(body.generationConfig.thinkingConfig.thinkingLevel).toBe("low");
     expect(body.generationConfig.temperature).toBe(0);
+    expect(body.systemInstruction).toBeUndefined();
+    expect(body.generationConfig.maxOutputTokens).toBeUndefined();
+  });
+
+  it("opciones: instrucción de sistema, tope de tokens y temperatura", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    const f = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"texto":"hola"}' }] } }] }) });
+    vi.stubGlobal("fetch", f);
+    await generarJSON([{ text: "DATOS: {}" }], {}, { system: "sé breve", maxTokens: 200, temperature: 0.2 });
+    const body = JSON.parse(f.mock.calls[0][1].body);
+    expect(body.systemInstruction).toEqual({ parts: [{ text: "sé breve" }] });
+    expect(body.generationConfig).toMatchObject({ maxOutputTokens: 200, temperature: 0.2, thinkingConfig: { thinkingLevel: "low" } });
+  });
+
+  it.each([
+    ["MAX_TOKENS", "MAX_TOKENS"],
+    ["SAFETY", "SAFETY"],
+    ["texto raro del cuerpo", "?"],
+  ])("finishReason %s se registra solo como enum", async (fin, esperado) => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ finishReason: fin, content: { parts: [{ text: '{"texto":"x"}' }] } }] }) }));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await generarJSON([], {}).catch(() => null);
+    expect(log).toHaveBeenCalledExactlyOnceWith("gemini", esperado);
+    log.mockRestore();
+  });
+
+  it("finishReason STOP no registra nada", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: "{}" }] } }] }) }));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await generarJSON([], {});
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
   });
 });
 

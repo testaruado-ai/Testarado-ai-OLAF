@@ -268,21 +268,25 @@ export function PedidoBoard({
       <div ref={head} className="glass sticky top-2 z-20 grid gap-3 p-3">
         <WeekSelect week={week} weeks={weeks} />
         <Tabs value={area} onValueChange={(v) => setArea(v as Area)}>
-          {/* h-auto: la variante trae h-8 y la pestaña activa se salia de la lista */}
-          <TabsList className="w-full group-data-horizontal/tabs:h-auto">
+          {/* h-auto: la variante trae h-8 y la pestaña activa se salia de la lista. Cada área es una tarjeta aparte (spec botones-color). */}
+          <TabsList className="w-full items-stretch gap-2 bg-transparent p-0 group-data-horizontal/tabs:h-auto">
             {tabs.map((a) => {
               const ap = progress(items.filter((i) => i.area === a.key));
               const falta = ap.total - ap.pedido - ap.recibido;
               return (
-                <TabsTrigger key={a.key} value={a.key} className="min-h-11 flex-col items-stretch gap-1 px-2 py-1.5 data-active:bg-white">
+                <TabsTrigger
+                  key={a.key}
+                  value={a.key}
+                  className="group/area min-h-14 min-w-0 flex-col items-stretch gap-1.5 rounded-xl border-[1.5px] border-brand/35 bg-white px-3 py-2 shadow-xs hover:border-brand/60 hover:bg-cream/40 data-active:border-brand"
+                >
                   <span className="flex items-center justify-between gap-1">
-                    {a.label}
-                    {falta > 0 && <span className={`rounded-full px-1.5 text-[11px] tabular-nums ${TONES.down}`}>{falta}</span>}
+                    <span className="truncate">{a.label}</span>
+                    {falta > 0 && <span className="shrink-0 rounded-full bg-down px-1.5 text-[11px] font-semibold tabular-nums text-white">{falta}</span>}
                   </span>
-                  <span className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+                  <span className="h-1.5 overflow-hidden rounded-full bg-muted group-data-active/area:bg-white/25" aria-hidden>
                     <span className="block h-full bg-ok" style={{ width: `${ap.pct}%` }} />
                   </span>
-                  <span className="text-left text-[10px] font-normal tabular-nums text-muted-foreground">{ap.pct}% recibido</span>
+                  <span className="text-left text-xs font-normal tabular-nums text-muted-foreground">{ap.pct}% recibido</span>
                 </TabsTrigger>
               );
             })}
@@ -296,12 +300,10 @@ export function PedidoBoard({
           <div
             role="img"
             aria-label={`${p.pct}% recibido: ${count(p.recibido, "recibido")}, ${count(p.pedido, "pedido")}, ${count(pendientes, "pendiente")}`}
-            className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted"
+            className="h-2 overflow-hidden rounded-full bg-muted"
           >
-            {SEMAFORO.map(({ key, fill }) => {
-              const n = { recibido: p.recibido, pedido: p.pedido, pendiente: pendientes }[key];
-              return n > 0 && <span key={key} className={fill} style={{ width: `${(n / p.total) * 100}%` }} />;
-            })}
+            {/* Solo lo recibido, como las barritas de las tarjetas: con los 3 estados la barra salía llena junto a un 0 %. */}
+            <span className="block h-full bg-ok" style={{ width: `${p.pct}%` }} />
           </div>
           <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums" aria-hidden>
             {SEMAFORO.map(({ key, fill }) => (
@@ -396,7 +398,7 @@ export function PedidoBoard({
                 aria-expanded={isOpen}
                 aria-controls={id}
                 onClick={() => clickSection(`s-${id}`, isOpen ? null : g.section)}
-                className={`sticky z-10 flex min-h-[52px] w-full items-center gap-3 bg-card px-4 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${isOpen ? "rounded-t-2xl border-b border-border" : "rounded-2xl"}`}
+                className={`tocable sticky z-10 flex min-h-[52px] w-full items-center gap-3 bg-card px-4 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${isOpen ? "rounded-t-2xl border-b border-border" : "rounded-2xl"}`}
                 style={{ top: "calc(var(--head) + 0.5rem)" }}
               >
                 <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{g.section}</span>
@@ -410,7 +412,7 @@ export function PedidoBoard({
                 </span>
                 <ChevronDown
                   strokeWidth={1.75}
-                  className={`size-5 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`}
+                  className={`size-5 shrink-0 text-brand transition-transform ${isOpen ? "rotate-180" : ""}`}
                 />
               </button>
               <AnimatePresence initial={false}>
@@ -434,18 +436,6 @@ export function PedidoBoard({
             </section>
           );
         })}
-        <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground">
-          {[
-            ["bg-down", "Falta pedir"],
-            ["bg-ref", "En camino"],
-            ["bg-ok", "Llegó"],
-          ].map(([c, t]) => (
-            <span key={t} className="flex items-center gap-1.5">
-              <span className={`size-2 rounded-full ${c}`} aria-hidden />
-              {t}
-            </span>
-          ))}
-        </div>
       </div>
     </div>
   );
@@ -453,11 +443,11 @@ export function PedidoBoard({
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** Orden de la barra del area: recibido, pedido, pendiente. */
+/** Leyenda del area en el orden del flujo: pendiente, pedido, recibido. Mismas palabras que cada artículo. */
 const SEMAFORO = [
-  { key: "recibido", fill: "bg-ok" },
-  { key: "pedido", fill: "bg-ref" },
   { key: "pendiente", fill: "bg-down" },
+  { key: "pedido", fill: "bg-ref" },
+  { key: "recibido", fill: "bg-ok" },
 ] as const;
 
 function Pill({ tone, children }: { tone: keyof typeof TONES; children: React.ReactNode }) {

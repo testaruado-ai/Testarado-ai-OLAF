@@ -1,35 +1,15 @@
 "use client";
 
-import { memo, useState } from "react";
-import { Popover } from "@base-ui/react/popover";
-import { CircleCheck, Minus, Plus } from "lucide-react";
+import { memo } from "react";
+import { CircleCheck, Pencil } from "lucide-react";
 import { num } from "@/lib/format";
 import type { OrderStatus } from "@/lib/reglas/pedido";
+import { Abierta, Stepper } from "./contador";
 import { ORDER_TEXT, status, type BarProduct, type Count, type Tone } from "./board";
 
 const DOT = { down: "bg-down", ref: "bg-ref", ok: "bg-ok" } as const;
 
-const btnBase =
-  "inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-border outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-40";
-const btn = `${btnBase} bg-white hover:bg-muted`;
-
-function Stepper({ label, value, onMinus, onPlus, minusOff, plusOff, disabled }: {
-  label: string; value: string; onMinus: () => void; onPlus: () => void; minusOff: boolean; plusOff: boolean; disabled: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-1" role="group" aria-label={label}>
-      <button type="button" className={btn} onClick={onMinus} disabled={disabled || minusOff} aria-label={`Quitar ${label.toLowerCase()}`}>
-        <Minus className="size-4" strokeWidth={1.75} aria-hidden />
-      </button>
-      <span className="min-w-8 text-center text-[15px] font-medium tabular-nums">{value}</span>
-      <button type="button" className={btn} onClick={onPlus} disabled={disabled || plusOff} aria-label={`Sumar ${label.toLowerCase()}`}>
-        <Plus className="size-4" strokeWidth={1.75} aria-hidden />
-      </button>
-    </div>
-  );
-}
-
-export const CountRow = memo(function CountRow({ product, count, unsaved, canEdit, tone, counted, orderStatus, onChange }: {
+export const CountRow = memo(function CountRow({ product, count, unsaved, canEdit, tone, counted, orderStatus, onChange, onEdit }: {
   product: BarProduct;
   count: Count | null;
   unsaved: boolean;
@@ -39,30 +19,43 @@ export const CountRow = memo(function CountRow({ product, count, unsaved, canEdi
   /** Estado del producto en el pedido mas reciente, o null si no esta. */
   orderStatus: OrderStatus | null;
   onChange: (id: string, c: Count) => void;
+  /** Abre la edicion del producto; null si no se puede editar. */
+  onEdit: ((p: BarProduct) => void) | null;
 }) {
   const st = status(product, count);
   const c = count ?? { bottles: 0, points: 0 };
   const set = (bottles: number, points: number) => onChange(product.id, { bottles, points: Math.round(points * 10) / 10 });
-  const [open, setOpen] = useState(false);
   const hasLimits = product.min_qty !== null || product.max_qty !== null;
+  // spans y no <p>: un <p> dentro de un <button> no es HTML valido. Se llama como funcion (no como componente) para no remontar el boton en cada render.
+  const wrap = (children: React.ReactNode) =>
+    onEdit ? (
+      <button type="button" aria-label={`Editar ${product.name}`} onClick={() => onEdit(product)}
+        className="block min-h-11 min-w-0 rounded-lg text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        {children}
+      </button>
+    ) : (
+      <div className="min-w-0">{children}</div>
+    );
 
   return (
     <li className="grid gap-2 border-b border-border px-4 py-3 last:border-b-0 sm:grid-cols-[1fr_auto] sm:items-center">
-      <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-2 text-[15px]">
+      {wrap(
+        <>
+        <span className="flex flex-wrap items-center gap-2 text-[15px]">
           {tone && <span className={`size-2 shrink-0 rounded-full ${DOT[tone]}`} aria-hidden />}
           {product.name}
+          {onEdit && <Pencil className="size-3.5 text-brand/70" strokeWidth={1.75} aria-hidden />}
           {counted && <CircleCheck className="size-4 text-[color-mix(in_oklab,var(--ok)_65%,black)]" strokeWidth={1.75} role="img" aria-label="Contado esta semana" />}
-        </p>
-        <p className="text-xs text-muted-foreground">
+        </span>
+        <span className="block text-xs text-muted-foreground">
           {st ? `Existencia ${num(st.s)}` : "Sin conteo"}
           {hasLimits && ` · Mín ${product.min_qty === null ? "—" : num(product.min_qty)} · Máx ${product.max_qty === null ? "—" : num(product.max_qty)}`}
           {unsaved && " · Sin guardar"}
-        </p>
+        </span>
         {/* Con minimo el renglon siempre ocupa su lugar: al cambiar de color no empuja los contadores bajo el dedo */}
         {product.min_qty !== null && (
-          <p
-            className={`min-h-4 text-xs font-medium ${
+          <span
+            className={`block min-h-4 text-xs font-medium ${
               tone === "down"
                 ? "text-[color-mix(in_oklab,var(--down)_75%,black)]"
                 : tone === "ref"
@@ -72,9 +65,10 @@ export const CountRow = memo(function CountRow({ product, count, unsaved, canEdi
           >
             {tone === "down" && (st && st.suggested > 0 ? `Pedir ${num(st.suggested)} ${product.purchase_unit ?? product.unit}` : "Bajo mínimo")}
             {tone === "ref" && (orderStatus ? ORDER_TEXT[orderStatus] : "Ya en el pedido")}
-          </p>
+          </span>
         )}
-      </div>
+        </>,
+      )}
       <div className="flex items-end gap-4">
         <div className="flex flex-col gap-1">
           <span className="text-[11px] text-muted-foreground">Botellas</span>
@@ -83,27 +77,7 @@ export const CountRow = memo(function CountRow({ product, count, unsaved, canEdi
         </div>
         <div className="flex flex-col gap-1">
           <span className="text-[11px] text-muted-foreground">Abierta</span>
-          <Popover.Root open={open} onOpenChange={setOpen}>
-            <Popover.Trigger disabled={!canEdit} aria-label={`Puntos de la botella abierta: ${c.points.toFixed(1)}`}
-              className={`${btn} h-11 min-w-16 w-auto px-3 text-[15px] font-medium tabular-nums`}>
-              {c.points.toFixed(1)}
-            </Popover.Trigger>
-            <Popover.Portal>
-              <Popover.Positioner sideOffset={4} className="z-50">
-                <Popover.Popup aria-label="Puntos de la botella abierta" className="rounded-xl bg-popover p-2 shadow-md ring-1 ring-foreground/10 outline-none">
-                  <div className="grid grid-cols-5 gap-1">
-                    {Array.from({ length: 10 }, (_, n) => (
-                      <button key={n} type="button" aria-pressed={Math.round(c.points * 10) === n}
-                        className={`${btnBase} ${Math.round(c.points * 10) === n ? "bg-primary text-primary-foreground" : "bg-white hover:bg-muted"}`}
-                        onClick={() => { set(c.bottles, n / 10); setOpen(false); }}>
-                        {n === 0 ? "0" : `.${n}`}
-                      </button>
-                    ))}
-                  </div>
-                </Popover.Popup>
-              </Popover.Positioner>
-            </Popover.Portal>
-          </Popover.Root>
+          <Abierta value={c.points} label="Puntos de la botella abierta" disabled={!canEdit} onPick={(n) => set(c.bottles, n)} />
         </div>
       </div>
     </li>
