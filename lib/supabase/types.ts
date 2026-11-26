@@ -55,6 +55,88 @@ export type Database = {
           },
         ]
       }
+      asistente_mensajes: {
+        Row: {
+          accion: Json | null
+          at: string
+          de: string
+          estado: string | null
+          id: string
+          restaurant_id: string
+          texto: string
+          tokens_cache: number | null
+          tokens_in: number | null
+          tokens_out: number | null
+          user_id: string
+        }
+        Insert: {
+          accion?: Json | null
+          at?: string
+          de: string
+          estado?: string | null
+          id?: string
+          restaurant_id: string
+          texto: string
+          tokens_cache?: number | null
+          tokens_in?: number | null
+          tokens_out?: number | null
+          user_id?: string
+        }
+        Update: {
+          accion?: Json | null
+          at?: string
+          de?: string
+          estado?: string | null
+          id?: string
+          restaurant_id?: string
+          texto?: string
+          tokens_cache?: number | null
+          tokens_in?: number | null
+          tokens_out?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "asistente_mensajes_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      asistente_notas: {
+        Row: {
+          created_at: string
+          id: string
+          restaurant_id: string
+          texto: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          restaurant_id: string
+          texto: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          restaurant_id?: string
+          texto?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "asistente_notas_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       attendance_adjust: {
         Row: {
           delta: number
