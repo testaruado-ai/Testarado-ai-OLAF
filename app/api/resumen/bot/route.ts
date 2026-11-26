@@ -80,7 +80,6 @@ export async function POST(req: Request) {
     const resp = await generarJSON<unknown>([{ text: (semana ? "HECHOS de la semana: " : "HECHOS del día: ") + JSON.stringify(paraIA(h)) }], ESQUEMA_BOT, {
       system: sistemaBot(nombre ? limpio(nombre) : null, limpio(restaurant.name)),
       maxTokens: 512, // el pensamiento "low" cuenta dentro del límite: con 120 se cortaba (MAX_TOKENS)
-      temperature: 0.2,
     }).catch((e) => {
       if (e instanceof IAError) return undefined; // JSON.parse nunca da undefined: marca el fallo
       throw e;

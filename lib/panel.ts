@@ -85,10 +85,12 @@ export function weekMoney({ days, prevDays, today, sale, people, points, shifts,
   descuentos?: number; // suma de descuentos a la bolsa de la semana actual
   descuentosPrev?: number; // lo mismo de la semana pasada: se compara bolsa neta contra bolsa neta
 }) {
-  const prev = prevDays.slice(0, days.filter((d) => d <= today).length);
+  const hasta = days.filter((d) => d <= today).length;
+  const prev = prevDays.slice(0, hasta);
   const total = (ds: string[]) => weekTotals(ds.flatMap((d) => sale.get(d) ?? [])).total;
   const venta = total(days);
-  const ventaPrev = total(prev);
+  // Hoy sin venta capturada (servicio en curso) no cuenta: si no, la semana sale "abajo" contra el día completo de la pasada.
+  const ventaPrev = total(hasta && !total([days[hasta - 1]]) ? prev.slice(0, -1) : prev);
   return {
     venta,
     ventaPrev,

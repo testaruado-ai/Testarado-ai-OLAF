@@ -4,7 +4,8 @@ export const AREAS: { key: Area; label: string }[] = [
   { key: "limpieza", label: "Limpieza" },
   { key: "barra", label: "Barra" },
 ];
-export type Status = "capturado" | "aprobado" | "resuelto";
+// pedido: ya se pidió al proveedor y no ha llegado (entre "Por comprar" y "Ya llegó").
+export type Status = "capturado" | "aprobado" | "pedido" | "resuelto";
 export type CatalogProduct = { id: string; area: Area; name: string };
 
 export type Shortage = {

@@ -54,6 +54,7 @@ describe("frase", () => {
     expect(f("vino_recibido", { detalle: "2" })).toBe("recibió 2 de Violante");
     expect(f("faltante", { objeto: "Limones" })).toBe("reportó faltante: Limones");
     expect(f("faltante_aprobado", { objeto: "Limones" })).toBe("aprobó faltante: Limones");
+    expect(f("faltante_pedido", { objeto: "Limones" })).toBe("pidió faltante: Limones");
     expect(f("corte_subido", { objeto: "2026-11-22", detalle: "$3,300" })).toBe("subió el corte del 22 nov ($3,300)");
     expect(f("corte_aprobado", { objeto: "2026-11-22" })).toBe("aprobó el corte del 22 nov");
     expect(f("corte_rechazado", { objeto: "2026-11-22", detalle: "falta firma" })).toBe("rechazó el corte del 22 nov: falta firma");

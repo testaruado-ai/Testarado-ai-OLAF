@@ -60,5 +60,8 @@ describe("panel", () => {
     expect(weekMoney({ days, prevDays, today: "2026-11-11", sale, people, points, shifts: [], isOpen: () => true, tipPct: 0.1, descuentos: 30 }).propinas).toBe(70);
     // La semana pasada también va neta: 300 − 50.
     expect(weekMoney({ days, prevDays, today: "2026-11-11", sale, people, points, shifts: [], isOpen: () => true, tipPct: 0.1, descuentosPrev: 50 }).propinasPrev).toBe(250);
+    // Jueves 12 en pleno servicio, sin venta capturada: compara lunes a miércoles, no contra el jueves completo de la pasada.
+    const jueves = weekMoney({ days, prevDays, today: "2026-11-12", sale, people, points, shifts: [], isOpen: () => true, tipPct: 0.1 });
+    expect([jueves.venta, jueves.ventaPrev, jueves.propinasPrev]).toEqual([1000, 3000, 300]);
   });
 });

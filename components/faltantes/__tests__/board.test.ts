@@ -15,14 +15,16 @@ test("boardView: agrupa por estado, ordena del mas nuevo al mas viejo y deja fue
     s("a", "cocina", "capturado", h(3)),
     s("b", "barra", "capturado", h(1)),
     s("c", "cocina", "aprobado", h(5)),
+    s("p", "barra", "pedido", h(8)),
     s("d", "limpieza", "resuelto", h(30)),
     s("e", "cocina", "resuelto", h(200), h(190)),
   ];
   const v = boardView(rows, "todas", WEEK_AGO);
   expect(v.lists.capturado.map((x) => x.id)).toEqual(["b", "a"]);
   expect(v.lists.aprobado.map((x) => x.id)).toEqual(["c"]);
+  expect(v.lists.pedido.map((x) => x.id)).toEqual(["p"]);
   expect(v.lists.resuelto.map((x) => x.id)).toEqual(["d"]);
-  expect(v.areaCounts).toEqual({ todas: 4, cocina: 2, limpieza: 1, barra: 1 });
+  expect(v.areaCounts).toEqual({ todas: 5, cocina: 2, limpieza: 1, barra: 2 });
   const b = boardView(rows, "barra", WEEK_AGO);
   expect(b.lists.capturado.map((x) => x.id)).toEqual(["b"]);
   expect(b.lists.aprobado).toEqual([]);

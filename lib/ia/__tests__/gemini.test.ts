@@ -82,19 +82,20 @@ describe("generarJSON", () => {
     expect(url).toContain("gemini-3.8-flash");
     const body = JSON.parse(init.body);
     expect(body.generationConfig.thinkingConfig.thinkingLevel).toBe("low");
-    expect(body.generationConfig.temperature).toBe(0);
+    expect(body.generationConfig).not.toHaveProperty("temperature");
+    expect(body.generationConfig).not.toHaveProperty("mediaResolution");
     expect(body.systemInstruction).toBeUndefined();
     expect(body.generationConfig.maxOutputTokens).toBeUndefined();
   });
 
-  it("opciones: instrucción de sistema, tope de tokens y temperatura", async () => {
+  it("opciones: instrucción de sistema, tope de tokens y resolución", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test-key");
     const f = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"texto":"hola"}' }] } }] }) });
     vi.stubGlobal("fetch", f);
-    await generarJSON([{ text: "DATOS: {}" }], {}, { system: "sé breve", maxTokens: 200, temperature: 0.2 });
+    await generarJSON([{ text: "DATOS: {}" }], {}, { system: "sé breve", maxTokens: 200, mediaResolution: "MEDIA_RESOLUTION_HIGH" });
     const body = JSON.parse(f.mock.calls[0][1].body);
     expect(body.systemInstruction).toEqual({ parts: [{ text: "sé breve" }] });
-    expect(body.generationConfig).toMatchObject({ maxOutputTokens: 200, temperature: 0.2, thinkingConfig: { thinkingLevel: "low" } });
+    expect(body.generationConfig).toMatchObject({ maxOutputTokens: 200, mediaResolution: "MEDIA_RESOLUTION_HIGH", thinkingConfig: { thinkingLevel: "low" } });
   });
 
   it.each([

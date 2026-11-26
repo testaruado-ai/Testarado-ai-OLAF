@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, CheckCheck, ChevronDown, ClipboardCheck, Hourglass, PackageCheck } from "lucide-react";
+import { Check, CheckCheck, ChevronDown, ClipboardCheck, Hourglass, PackageCheck, Truck } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { AREAS, SHORTAGE_SELECT, toShortage, type Area, type CatalogProduct, typ
 const GROUPS: { status: Status; title: string; empty: string; Icon: typeof Check; fill: string; text: string }[] = [
   { status: "capturado", title: "Por aprobar", empty: "Sin faltantes por aprobar", Icon: Hourglass, fill: "bg-down", text: "text-[color-mix(in_oklab,var(--down)_75%,black)]" },
   { status: "aprobado", title: "Por comprar", empty: "Nada por comprar", Icon: ClipboardCheck, fill: "bg-ref", text: "text-[color-mix(in_oklab,var(--ref)_60%,black)]" },
+  { status: "pedido", title: "Pedidos, por llegar", empty: "Nada pedido sin llegar", Icon: Truck, fill: "bg-up", text: "text-[color-mix(in_oklab,var(--up)_75%,black)]" },
   { status: "resuelto", title: "Ya llegaron", empty: "Nada llegó en la última semana", Icon: PackageCheck, fill: "bg-ok", text: "text-[color-mix(in_oklab,var(--ok)_65%,black)]" },
 ];
 
@@ -85,7 +86,7 @@ export function ShortageList({
     return () => clearInterval(t);
   }, []);
   const [filter, setFilter] = useState<AreaFilter>("todas");
-  const [open, setOpen] = useState<Record<Status, boolean>>({ capturado: true, aprobado: false, resuelto: false });
+  const [open, setOpen] = useState<Record<Status, boolean>>({ capturado: true, aprobado: false, pedido: false, resuelto: false });
 
   async function move(id: string, status: Status) {
     const prev = ref.current.find((r) => r.id === id);
@@ -115,7 +116,7 @@ export function ShortageList({
 
   return (
     <div className="grid gap-5">
-      <div className="grid grid-cols-3 gap-2 xl:hidden">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:hidden">
         {GROUPS.map(({ status, title, fill, text }) => (
           <div key={status} className="surface p-3">
             <p className={`font-display text-2xl tabular-nums ${text}`}>{lists[status].length}</p>
@@ -147,7 +148,7 @@ export function ShortageList({
         )}
         <ReportDialog {...formProps} defaultArea={filter === "todas" ? undefined : filter} />
       </div>
-      <div className="grid gap-4 xl:grid-cols-3 xl:items-start">
+      <div className="grid gap-4 xl:grid-cols-2 xl:items-start 2xl:grid-cols-4">
         {GROUPS.map(({ status, title, empty, Icon, fill, text }) => {
           const list = lists[status];
           const id = `faltantes-${status}`;
@@ -217,8 +218,14 @@ export function ShortageList({
                           {status === "aprobado" && role === "dueno" && (
                             <Button
                               className="min-h-11 bg-ref text-[color-mix(in_oklab,var(--ref)_25%,black)] hover:bg-ref/85"
-                              onClick={() => move(s.id, "resuelto")}
+                              onClick={() => move(s.id, "pedido")}
                             >
+                              <Truck strokeWidth={1.75} aria-hidden />
+                              Ya lo pedí
+                            </Button>
+                          )}
+                          {status === "pedido" && role === "dueno" && (
+                            <Button className="min-h-11 bg-up text-white hover:bg-up/85" onClick={() => move(s.id, "resuelto")}>
                               <CheckCheck strokeWidth={1.75} aria-hidden />
                               Ya llegó
                             </Button>

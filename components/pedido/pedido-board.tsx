@@ -265,8 +265,11 @@ export function PedidoBoard({
 
   return (
     <div style={{ "--head": "9rem" } as React.CSSProperties}>
-      <div ref={head} className="glass sticky top-2 z-20 grid gap-3 p-3">
+      <div className="mb-3">
         <WeekSelect week={week} weeks={weeks} />
+      </div>
+      {/* Fijo solo áreas y avance: con semana y acciones medía ~490 de 812 px en iPhone y la lista quedaba apretada. */}
+      <div ref={head} className="glass sticky top-2 z-20 grid gap-3 p-3">
         <Tabs value={area} onValueChange={(v) => setArea(v as Area)}>
           {/* h-auto: la variante trae h-8 y la pestaña activa se salia de la lista. Cada área es una tarjeta aparte (spec botones-color). */}
           <TabsList className="w-full items-stretch gap-2 bg-transparent p-0 group-data-horizontal/tabs:h-auto">
@@ -314,69 +317,69 @@ export function PedidoBoard({
             ))}
           </p>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <ToggleGroup
-            value={[filter]}
-            onValueChange={(v) => v[0] && setFilter(v[0] as Filter)}
-            variant="outline"
-            aria-label="Filtro"
-          >
-            <ToggleGroupItem value="todo" className="min-h-11 px-4">Todo</ToggleGroupItem>
-            <ToggleGroupItem value="pendientes" className="min-h-11 px-4">Pendientes</ToggleGroupItem>
-          </ToggleGroup>
-          <div className="flex flex-wrap items-center gap-2">
-            <CopyPending title={`Pedido ${restaurant.name} – ${label}`} items={pending} suppliers={suppliers} canEdit={canEdit(area)} onMarkOrdered={markOrdered} />
-            {editable.length > 0 && (
-              <Proveedores
-                restaurantId={restaurant.id}
-                suppliers={suppliers}
-                products={products}
-                areas={editable}
-                onSuppliers={setSuppliers}
-                onAssigned={(ids, supplierId) => {
-                  setProducts((prev) => prev.map((x) => (ids.includes(x.id) ? { ...x, supplier_id: supplierId } : x)));
-                  setItems((prev) => prev.map((i) => (ids.includes(i.product_id) ? { ...i, supplier_id: supplierId } : i)));
-                }}
-              />
-            )}
-            {canEdit(area) && (
-              <SubirPdf
-                key={area}
-                restaurantId={restaurant.id}
-                slug={restaurant.slug}
-                getOrderId={getOrderId}
-                week={week}
-                area={area}
-                learned={learned}
-                catalog={products.filter((x) => x.area === area)}
-                allProducts={products}
-                items={items}
-                onAdded={(added) => setItems((prev) => [...prev, ...added.filter((a) => !prev.some((i) => i.id === a.id))])}
-              />
-            )}
-            {canEdit(area) && area !== "barra" && (
-              <SugerirPedido area={area} learned={learned} catalog={products.filter((x) => x.area === area)} items={items} onAdd={addRows} />
-            )}
-            {canEdit(area) && (
-              <AddItem
-                restaurantId={restaurant.id}
-                getOrderId={getOrderId}
-                area={area}
-                catalog={products.filter((x) => x.area === area)}
-                items={items}
-                onAdded={(item) => {
-                  setItems((prev) => (prev.some((i) => i.id === item.id) ? prev : [...prev, item]));
-                  show(item);
-                }}
-                onExisting={(id) => {
-                  const item = itemsRef.current.find((i) => i.id === id);
-                  if (item) show(item);
-                  else toast("Ya estaba en el pedido");
-                }}
-                onProductCreated={(np) => setProducts((prev) => [...prev, np])}
-              />
-            )}
-          </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <ToggleGroup
+          value={[filter]}
+          onValueChange={(v) => v[0] && setFilter(v[0] as Filter)}
+          variant="outline"
+          aria-label="Filtro"
+        >
+          <ToggleGroupItem value="todo" className="min-h-11 px-4">Todo</ToggleGroupItem>
+          <ToggleGroupItem value="pendientes" className="min-h-11 px-4">Pendientes</ToggleGroupItem>
+        </ToggleGroup>
+        <div className="flex flex-wrap items-center gap-2">
+          <CopyPending title={`Pedido ${restaurant.name} – ${label}`} items={pending} suppliers={suppliers} canEdit={canEdit(area)} onMarkOrdered={markOrdered} />
+          {editable.length > 0 && (
+            <Proveedores
+              restaurantId={restaurant.id}
+              suppliers={suppliers}
+              products={products}
+              areas={editable}
+              onSuppliers={setSuppliers}
+              onAssigned={(ids, supplierId) => {
+                setProducts((prev) => prev.map((x) => (ids.includes(x.id) ? { ...x, supplier_id: supplierId } : x)));
+                setItems((prev) => prev.map((i) => (ids.includes(i.product_id) ? { ...i, supplier_id: supplierId } : i)));
+              }}
+            />
+          )}
+          {canEdit(area) && (
+            <SubirPdf
+              key={area}
+              restaurantId={restaurant.id}
+              slug={restaurant.slug}
+              getOrderId={getOrderId}
+              week={week}
+              area={area}
+              learned={learned}
+              catalog={products.filter((x) => x.area === area)}
+              allProducts={products}
+              items={items}
+              onAdded={(added) => setItems((prev) => [...prev, ...added.filter((a) => !prev.some((i) => i.id === a.id))])}
+            />
+          )}
+          {canEdit(area) && area !== "barra" && (
+            <SugerirPedido area={area} learned={learned} catalog={products.filter((x) => x.area === area)} items={items} onAdd={addRows} />
+          )}
+          {canEdit(area) && (
+            <AddItem
+              restaurantId={restaurant.id}
+              getOrderId={getOrderId}
+              area={area}
+              catalog={products.filter((x) => x.area === area)}
+              items={items}
+              onAdded={(item) => {
+                setItems((prev) => (prev.some((i) => i.id === item.id) ? prev : [...prev, item]));
+                show(item);
+              }}
+              onExisting={(id) => {
+                const item = itemsRef.current.find((i) => i.id === id);
+                if (item) show(item);
+                else toast("Ya estaba en el pedido");
+              }}
+              onProductCreated={(np) => setProducts((prev) => [...prev, np])}
+            />
+          )}
         </div>
       </div>
 

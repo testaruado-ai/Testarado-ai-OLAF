@@ -21,7 +21,9 @@ export class IAError extends Error {
 export async function generarJSON<T>(
   parts: unknown[],
   responseSchema: object,
-  opts: { system?: string; maxTokens?: number; temperature?: number } = {},
+  // Sin temperature: Google pide no tocarla en Gemini 3.x (desde 3.6 Flash la ignora).
+  // mediaResolution alta solo para fotos y capturas: letra chica más legible. Los PDF se quedan en la de omisión.
+  opts: { system?: string; maxTokens?: number; mediaResolution?: "MEDIA_RESOLUTION_HIGH" } = {},
 ): Promise<T> {
   const llave = process.env.GEMINI_API_KEY;
   if (!llave) throw new IAError("sin-llave");
@@ -38,8 +40,8 @@ export async function generarJSON<T>(
           generationConfig: {
             responseMimeType: "application/json",
             responseSchema,
-            temperature: opts.temperature ?? 0,
             maxOutputTokens: opts.maxTokens,
+            mediaResolution: opts.mediaResolution,
             thinkingConfig: { thinkingLevel: "low" },
           },
         }),
@@ -138,8 +140,10 @@ export const PROMPT_FACTURA = [
   "Es la factura o remisión de un proveedor de vinos de un restaurante, en imagen o PDF.",
   "Devuelve SOLO los vinos. Ignora cargos, IVA, flete, descuentos, totales y cualquier renglón que no sea un vino.",
   "No inventes datos: si algo no se ve en el documento, déjalo en null.",
-  "nombre: SOLO el nombre del vino, sin la bodega, sin añada (año) y sin tamaño de botella; cópialo como está escrito. bodega: la casa que lo produce. tipo: tinto, blanco, rosado o naranja. uva: la(s) variedad(es) si aparecen.",
-  "cantidad: botellas. costo: precio por botella, sin IVA si la factura lo separa. Si solo viene el importe del renglón, divídelo entre las botellas.",
+  "nombre: SOLO el nombre del vino, sin la bodega, sin añada (año) y sin tamaño de botella; cópialo como está escrito. bodega: la casa que lo produce. uva: la(s) variedad(es) si aparecen.",
+  "tipo: tinto, blanco, rosado o naranja; si el documento no lo dice ni la uva lo deja claro, null.",
+  "cantidad: botellas. Si viene en cajas, multiplica por las botellas por caja solo si la factura lo dice; si no, deja la cantidad como viene.",
+  "costo: precio por botella, sin IVA si la factura lo separa. Si solo viene el importe del renglón, divídelo entre las botellas.",
 ].join("\n");
 
 export const ESQUEMA_FACTURA = {
@@ -152,7 +156,7 @@ export const ESQUEMA_FACTURA = {
         properties: {
           nombre: { type: "STRING" },
           bodega: nstr,
-          tipo: nstr,
+          tipo: { ...nstr, enum: ["tinto", "blanco", "rosado", "naranja"] },
           uva: nstr,
           cantidad: nnum,
           costo: nnum,
@@ -165,9 +169,10 @@ export const ESQUEMA_FACTURA = {
 };
 
 export const PROMPT_RESERVACIONES = [
-  "Es una captura de las reservaciones de un día en OpenTable.",
-  "Devuelve una fila por reservación. No inventes datos: si algo no se ve, déjalo en null.",
-  "hora: en formato 24 h HH:MM (por ejemplo 19:30). nombre: el del huésped, como aparece. personas: el número de comensales.",
+  "Es una captura de pantalla de las reservaciones de un día en OpenTable.",
+  "Devuelve una fila por reservación, una sola vez cada una. No inventes datos: si algo no se ve, déjalo en null.",
+  "Ignora las canceladas, los no-show y la lista de espera, y también encabezados, totales y resúmenes.",
+  "hora: en formato 24 h HH:MM (7:30 PM es 19:30). nombre: el del huésped, como aparece. personas: solo el número de comensales de esa reservación.",
 ].join("\n");
 
 export const ESQUEMA_RESERVACIONES = {
@@ -189,6 +194,7 @@ async function leer(mime: string, base64: string, prompt: string, esquema: objec
   const resp = await generarJSON<Record<string, unknown> | null>(
     [{ inline_data: { mime_type: mime, data: base64 } }, { text: prompt }],
     esquema,
+    mime.startsWith("image/") ? { mediaResolution: "MEDIA_RESOLUTION_HIGH" } : {},
   );
   const filas = resp?.[campo];
   if (!Array.isArray(filas)) throw new IAError("fallo");

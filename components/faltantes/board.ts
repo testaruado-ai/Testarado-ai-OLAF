@@ -10,7 +10,7 @@ export const isStale = (s: Shortage, now: number) => s.status === "capturado" &&
 export function boardView(rows: Shortage[], filter: AreaFilter, weekAgo: number) {
   const shown = rows.filter((s) => s.status !== "resuelto" || Date.parse(s.updated_at) >= weekAgo);
   const areaCounts: Record<AreaFilter, number> = { todas: shown.length, cocina: 0, limpieza: 0, barra: 0 };
-  const lists: Record<Status, Shortage[]> = { capturado: [], aprobado: [], resuelto: [] };
+  const lists: Record<Status, Shortage[]> = { capturado: [], aprobado: [], pedido: [], resuelto: [] };
   for (const s of shown) {
     areaCounts[s.area]++;
     if (filter === "todas" || filter === s.area) lists[s.status].push(s);

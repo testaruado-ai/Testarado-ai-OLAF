@@ -41,6 +41,8 @@ const mod = (key: string, label: string, icon: LucideIcon, roles: Role[], mobile
 
 export const MODULES: Module[] = [
   mod("inicio", "Inicio", LayoutDashboard, ALL, true),
+  // Actividad va justo debajo de Inicio: es lo que más se consulta (junta con Stephano, 2026-11-25).
+  mod("actividad", "Actividad", Activity, ["dueno", "jefe"], false),
   mod("asistencia", "Asistencia", UserCheck, ["jefe", "personal"], true),
   mod("tareas", "Tareas", ListChecks, ALL, true),
   mod("pedido", "Pedido", ClipboardList, ALL, true),
@@ -52,7 +54,6 @@ export const MODULES: Module[] = [
   mod("buzon", "Mi nómina", Inbox, ["jefe", "personal"], false),
   mod("finanzas", "Finanzas", Wallet, ["dueno"], false),
   mod("caja", "Caja", Receipt, ["dueno", "jefe"], false, "sala"),
-  mod("actividad", "Actividad", Activity, ["dueno", "jefe"], false),
   mod("ajustes", "Ajustes", Settings, ["dueno"], false),
 ];
 

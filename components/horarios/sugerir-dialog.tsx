@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { longDateEs } from "@/components/vinos/order-doc";
+import { plural } from "@/components/shell/reservas";
 import { PdfReady } from "@/components/vinos/pdf-ready";
 import { shiftWeek, weekDays, weekStart } from "@/lib/reglas/semana";
 import { createClient } from "@/lib/supabase/client";
@@ -17,14 +18,13 @@ import { CIERRE, areaGroups, fmtTime, weekWhen, weekdayEs, type Person, type Shi
 import { avisoText, suggestWeeks, type Aviso } from "./sugerir";
 
 const OK_TEXT = "text-[color-mix(in_oklab,var(--ok)_65%,black)]";
-const WEEKS = 4;
 const MAX_AVISOS = 6;
 const key = (id: string, day: string) => `${id}|${day}`;
 const short = (iso: string) => weekdayEs(iso).slice(0, 3).replace(/^./, (c) => c.toUpperCase());
 
-type Plan = { start: string; days: string[]; rows: Shift[]; avisos: Aviso[]; saved: Shift[] };
+type Plan = { start: string; weeks: number; days: string[]; rows: Shift[]; avisos: Aviso[]; saved: Shift[] };
 
-/** Botón + vista previa de 4 semanas sugeridas desde el historial. Solo dueño; solo llena huecos. */
+/** Botones + vista previa de 1 o 4 semanas sugeridas desde el historial. Solo dueño; solo llena huecos. */
 export function SugerirDialog({ restaurantId, restaurantName, brand, slug, timezone, closedWeekdays, people }: {
   restaurantId: string;
   restaurantName: string;
@@ -35,7 +35,7 @@ export function SugerirDialog({ restaurantId, restaurantName, brand, slug, timez
   people: Person[];
 }) {
   const router = useRouter();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<number | null>(null); // semanas que se están calculando
   const [plan, setPlan] = useState<Plan | null>(null);
   const [tab, setTab] = useState("0");
   const [saving, setSaving] = useState(false);
@@ -44,8 +44,8 @@ export function SugerirDialog({ restaurantId, restaurantName, brand, slug, timez
   const [ready, setReady] = useState<{ file: File; text: string } | null>(null);
   const isClosed = (d: string) => closedWeekdays.includes(isoWeekday(d));
 
-  async function open() {
-    setLoading(true);
+  async function open(weeks: number) {
+    setLoading(weeks);
     try {
       const start = shiftWeek(weekStart(new Date(), timezone), 1);
       const { data, error } = await createClient()
@@ -54,20 +54,20 @@ export function SugerirDialog({ restaurantId, restaurantName, brand, slug, timez
         .eq("restaurant_id", restaurantId)
         .order("day")
         .gte("day", shiftWeek(start, -8))
-        .lt("day", shiftWeek(start, WEEKS));
+        .lt("day", shiftWeek(start, weeks));
       if (error) throw error;
       // shortcut: sin paginar; si un negocio llega a 1000 turnos en 12 semanas, paginar.
       if (data.length >= 1000) return void toast.error("Hay demasiados turnos para calcular la sugerencia. Avísanos para ajustarlo.");
       const saved: Shift[] = (data ?? []).map((s) => ({ ...s, starts_at: fmtTime(s.starts_at), ends_at: s.ends_at && fmtTime(s.ends_at) }));
-      const res = suggestWeeks({ people, saved, start, weeks: WEEKS, closed: isClosed });
+      const res = suggestWeeks({ people, saved, start, weeks, closed: isClosed });
       if (!res.rows.length) return void toast("No hay nada que sugerir: esas semanas ya están llenas o falta historial.");
-      setPlan({ start, days: res.days, rows: res.rows, avisos: res.avisos, saved });
+      setPlan({ start, weeks, days: res.days, rows: res.rows, avisos: res.avisos, saved });
       setTab("0");
       setDone(null);
     } catch {
       toast.error("No se pudo cargar el historial. Intenta de nuevo.");
     } finally {
-      setLoading(false);
+      setLoading(null);
     }
   }
 
@@ -85,7 +85,7 @@ export function SugerirDialog({ restaurantId, restaurantName, brand, slug, timez
       // ignoreDuplicates solo devuelve lo insertado: lo que alguien guardo mientras tanto no cuenta.
       const rows: Shift[] = data.map((s) => ({ ...s, starts_at: fmtTime(s.starts_at), ends_at: s.ends_at && fmtTime(s.ends_at) }));
       if (!rows.length) return void toast("No se guardó nada: esos días ya estaban llenos.");
-      toast(`Se guardaron ${rows.length} turnos`);
+      toast(`Se guardaron ${plural(rows.length, "turno", "turnos")}`);
       router.refresh();
       setDone({ rows, onlyFirst });
     } catch {
@@ -104,7 +104,7 @@ export function SugerirDialog({ restaurantId, restaurantName, brand, slug, timez
       const one = done.onlyFirst;
       const d = one ? plan.days.slice(0, 7) : plan.days;
       const file = await horarioPdfFile({ restaurant: restaurantName, brand, kind: one ? "semana" : "mes", days: d, closed: d.map(isClosed), people, shifts: [...plan.saved, ...done.rows] });
-      setReady({ file, text: `Horario de ${restaurantName} – ${one ? weekWhen(d) : `4 semanas desde el ${longDateEs(plan.start)}`}` });
+      setReady({ file, text: `Horario de ${restaurantName} – ${one ? weekWhen(d) : `${plan.weeks} semanas desde el ${longDateEs(plan.start)}`}` });
     } catch {
       toast.error("No se pudo crear el PDF. Intenta de nuevo.");
     }
@@ -118,22 +118,25 @@ export function SugerirDialog({ restaurantId, restaurantName, brand, slug, timez
 
   return (
     <>
-      <Button variant="outline" className="h-auto min-h-11 whitespace-normal" disabled={loading} onClick={open}>
-        {loading ? <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden /> : <CalendarRange strokeWidth={1.75} aria-hidden />}
-        Sugerir 4 semanas
-      </Button>
+      {/* 1 semana: con alta rotación, quien está esta semana puede no estar la que sigue. */}
+      {[1, 4].map((n) => (
+        <Button key={n} variant="outline" className="h-auto min-h-11 whitespace-normal" disabled={loading !== null} onClick={() => open(n)}>
+          {loading === n ? <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden /> : <CalendarRange strokeWidth={1.75} aria-hidden />}
+          {n === 1 ? "Sugerir 1 semana" : "Sugerir 4 semanas"}
+        </Button>
+      ))}
       <Dialog open={!!plan} onOpenChange={(o) => !o && !saving && setPlan(null)}>
         <DialogContent className="glass max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
           {plan && (done ? (
             <>
               <DialogHeader>
                 <DialogTitle>Listo</DialogTitle>
-                <DialogDescription>Se guardaron {done.rows.length} turnos.</DialogDescription>
+                <DialogDescription>Se guardaron {plural(done.rows.length, "turno", "turnos")}.</DialogDescription>
               </DialogHeader>
               <div className="grid gap-2 sm:grid-cols-2">
                 <Button variant="outline" className="h-auto min-h-11 whitespace-normal" disabled={pdfBusy} onClick={pdf}>
                   {pdfBusy ? <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden /> : <FileText strokeWidth={1.75} aria-hidden />}
-                  {done.onlyFirst ? "PDF de la semana" : "PDF de las 4 semanas"}
+                  {done.onlyFirst ? "PDF de la semana" : `PDF de las ${plan.weeks} semanas`}
                 </Button>
                 <Button className="h-auto min-h-11 whitespace-normal" onClick={() => {
                   setPlan(null);
@@ -148,7 +151,7 @@ export function SugerirDialog({ restaurantId, restaurantName, brand, slug, timez
               <DialogHeader>
                 <DialogTitle>¿Guardar el horario sugerido?</DialogTitle>
                 <DialogDescription>
-                  {longDateEs(plan.start)} – {longDateEs(plan.days[plan.days.length - 1])} · {plan.rows.length} turnos sugeridos
+                  {longDateEs(plan.start)} – {longDateEs(plan.days[plan.days.length - 1])} · {plural(plan.rows.length, "turno sugerido", "turnos sugeridos")}
                 </DialogDescription>
               </DialogHeader>
 
@@ -164,16 +167,16 @@ export function SugerirDialog({ restaurantId, restaurantName, brand, slug, timez
                 </ul>
               )}
 
-              <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
+              {plan.weeks > 1 && <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
                 <TabsList className="h-auto w-full">
-                  {Array.from({ length: WEEKS }, (_, w) => (
+                  {Array.from({ length: plan.weeks }, (_, w) => (
                     <TabsTrigger key={w} value={String(w)} className="min-h-11 flex-col gap-0 px-2 text-sm">
                       <span>Sem {w + 1}</span>
                       <span className="text-xs text-muted-foreground">{longDateEs(shiftWeek(plan.start, w)).replace(/ de \d{4}$/, "")}</span>
                     </TabsTrigger>
                   ))}
                 </TabsList>
-              </Tabs>
+              </Tabs>}
 
               <div className="surface min-w-0 overflow-x-auto">
                 <table className="w-full border-collapse text-sm">
@@ -217,10 +220,11 @@ export function SugerirDialog({ restaurantId, restaurantName, brand, slug, timez
 
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <Button variant="ghost" className="min-h-11" disabled={saving} onClick={() => setPlan(null)}>Descartar</Button>
-                <Button variant="outline" className="min-h-11" disabled={saving || firstCount === 0} onClick={() => save(true)}>Solo la primera</Button>
-                <Button className="min-h-11" disabled={saving} onClick={() => save(false)}>
+                {plan.weeks > 1 && <Button variant="outline" className="min-h-11" disabled={saving || firstCount === 0} onClick={() => save(true)}>Solo la primera</Button>}
+                {/* Una sola semana se guarda como "solo la primera": su PDF sale de la semana. */}
+                <Button className="min-h-11" disabled={saving} onClick={() => save(plan.weeks === 1)}>
                   {saving && <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />}
-                  Guardar las 4 semanas
+                  {plan.weeks === 1 ? "Guardar la semana" : `Guardar las ${plan.weeks} semanas`}
                 </Button>
               </div>
             </>

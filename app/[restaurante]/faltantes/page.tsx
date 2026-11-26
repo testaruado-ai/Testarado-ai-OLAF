@@ -13,8 +13,8 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
   const [{ data: rows }, { data: products }, { data: members }] = await Promise.all([
     supabase.from("shortages").select(SHORTAGE_SELECT).eq("restaurant_id", restaurant.id).order("created_at", { ascending: false }).limit(300),
     supabase.from("products").select("id, area, name").eq("restaurant_id", restaurant.id).eq("active", true).order("name"),
-    // RLS: el dueño lee todas las membresías; el resto solo la propia.
-    supabase.from("memberships").select("user_id, display_name").eq("restaurant_id", restaurant.id),
+    // nombres_equipo: jefes y personal también ven el nombre de quien capturó (la RLS de memberships solo les deja el propio).
+    supabase.rpc("nombres_equipo", { rid: restaurant.id }),
   ]);
 
   return (
@@ -27,7 +27,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
         areas={areas as Area[]}
         initial={(rows ?? []).map(toShortage)}
         catalog={(products ?? []) as CatalogProduct[]}
-        names={Object.fromEntries((members ?? []).filter((m) => m.display_name).map((m) => [m.user_id, m.display_name as string]))}
+        names={Object.fromEntries((members ?? []).filter((m) => m.nombre).map((m) => [m.user_id, m.nombre]))}
       />
     </>
   );

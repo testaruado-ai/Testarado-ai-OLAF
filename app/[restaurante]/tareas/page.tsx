@@ -13,7 +13,7 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ restaurante: string }>;
-  searchParams: Promise<{ area?: string }>;
+  searchParams: Promise<{ area?: string; dia?: string }>;
 }) {
   const slug = (await params).restaurante;
   const { restaurant, membership } = await requireModule(slug, "tareas");
@@ -23,7 +23,9 @@ export default async function Page({
   const yo = dueno ? null : await supabase.rpc("mi_persona_tareas", { p_restaurant: restaurant.id });
   const persona = (yo?.data ?? null) as { staff_id: string; area: string | null } | null;
 
-  const pedida = (await searchParams).area;
+  const { area: pedida, dia: diaPedido } = await searchParams;
+  // ?dia= viene del aviso "Tareas de ayer"; mal escrito, se ignora y abre hoy.
+  const dia = /^\d{4}-\d{2}-\d{2}$/.test(diaPedido ?? "") ? diaPedido : undefined;
   const area = dueno ? (esArea(pedida) ? pedida : "sala") : esArea(persona?.area) ? persona.area : null;
 
   if (!area) {
@@ -43,7 +45,7 @@ export default async function Page({
 
   // El dueño carga las 4 areas a la vez, para el avance de cada pestaña.
   const areas = dueno ? AREAS_TAREAS.map((a) => a.key) : [area];
-  const dias = (await Promise.all(areas.map((a) => supabase.rpc("tareas_del_dia", { p_restaurant: restaurant.id, p_area: a }))))
+  const dias = (await Promise.all(areas.map((a) => supabase.rpc("tareas_del_dia", { p_restaurant: restaurant.id, p_area: a, p_day: dia }))))
     .map((r) => (r.error ? null : (r.data as unknown as DiaTareas | null)));
   const data = dias[areas.indexOf(area)];
   return (

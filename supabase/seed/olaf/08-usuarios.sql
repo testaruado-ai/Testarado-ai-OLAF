@@ -6,7 +6,7 @@ with v as (
     ('paco@olaf.demo',          'Paco',            'jefe',    '{cocina,limpieza}'::text[]),
     ('cristian@olaf.demo',      'Cristian',        'jefe',    '{barra}'::text[]),
     ('edras@olaf.demo',         'Edras',           'personal','{cocina}'::text[]),
-    ('soporte@testarudo.demo',  'Soporte Testarudo','dueno',  '{}'::text[])
+    ('alejandro@testarudo.ai', 'Soporte Testarudo','dueno',  '{}'::text[])
   ) as t(email, display_name, role, areas)
 ),
 nuevos as (
