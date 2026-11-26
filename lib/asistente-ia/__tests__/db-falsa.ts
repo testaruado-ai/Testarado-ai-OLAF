@@ -1,7 +1,7 @@
 type Respuesta = { data: unknown; error?: unknown; count?: number };
 export type Llamada = { metodo: string; args: unknown[] };
 
-const METODOS = ["select", "eq", "gte", "lte", "ilike", "in", "order", "limit", "insert", "update", "delete", "upsert"];
+const METODOS = ["select", "eq", "gte", "lt", "lte", "ilike", "in", "order", "limit", "insert", "update", "delete", "upsert"];
 
 /** Supabase falso: encadenable, registra cada llamada y responde por tabla (o por nombre de rpc). */
 export function dbFalsa(respuestas: Record<string, Respuesta>) {

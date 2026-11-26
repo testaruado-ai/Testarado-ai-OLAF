@@ -1,40 +1,15 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { AREAS as AREAS_FALTANTES } from "@/components/faltantes/types";
 import { AREAS_TAREAS } from "@/components/tareas/types";
 import { validarVino } from "@/components/vinos/vino";
-import { buscar, ErrorLectura, leer, normalizar } from "./nombres";
-import type { Accion, Ctx, Resultado, Tipo } from "./tipos";
+import { cambio, diaCorto, dueno, encabezado, esDia, esFallo, falla, nulo, NOK, obj, opt, schema, sdb, txt, uno } from "./ayudas";
+import { ErrorLectura, leer, normalizar } from "./nombres";
+import { PEDIDO, SEMANA, TURNO } from "./acciones-turnos";
+import type { Accion, Tipo } from "./tipos";
 
-export const encabezado = (nombre: string | null): string => (nombre ? `${nombre}, ¿está bien?` : "¿Está bien?");
+export { encabezado };
 
-const NOK = { ok: false } as const;
-const falla = (mensaje: string, opciones?: string[]): Resultado => ({ ok: false, mensaje, ...(opciones && { opciones }) });
-const sdb = (ctx: Ctx) => ctx.db as unknown as SupabaseClient; // tablas elegidas en tiempo de ejecución
-const dueno = (ctx: Ctx) => ctx.tenant.membership.display_name;
-const obj = (d: unknown): Record<string, unknown> | null => (d && typeof d === "object" && !Array.isArray(d) ? (d as Record<string, unknown>) : null);
-const txt = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
-const opt = (v: unknown): string | null | undefined => (v == null ? null : (txt(v) ?? undefined)); // undefined = inválido
-const esDia = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
-const cambio = (r: { data: unknown[] | null; error: unknown }) => ({ ok: !r.error && (r.data?.length ?? 0) > 0 });
-
-const nulo = (type: string, extra: Record<string, unknown> = {}) => ({ type: [type, "null"], ...extra });
-const schema = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const OPERACIONES = ["alta", "editar", "borrar"];
 
-/** "vie 27 nov" */
-const diaCorto = (iso: string) =>
-  new Intl.DateTimeFormat("es-MX", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
-    .format(new Date(`${iso}T00:00:00Z`))
-    .replace(/[.,]/g, "").replace(" de ", " ");
-
-/** Resuelve un nombre a un solo id, o regresa el fallo (sin coincidencias / ambiguo). */
-async function uno(ctx: Ctx, tipo: Parameters<typeof buscar>[1], nombre: string, vacio: string): Promise<{ id: string; nombre: string } | Resultado> {
-  const r = await buscar(ctx, tipo, nombre);
-  if (r.length === 0) return falla(vacio);
-  if (r.length > 1) return falla(`Hay ${r.length} con ese nombre: ¿cuál?`, r.map((x) => x.nombre));
-  return r[0];
-}
-const esFallo = (x: { id: string } | Resultado): x is Resultado => "ok" in x;
 
 const tareaExtra: Accion = {
   tipo: "tarea_extra",
@@ -274,7 +249,6 @@ const nota: Accion = {
   },
 };
 
-/** La Tarea 4 agrega turno, semana y pedido y lo vuelve Record<Tipo, Accion>. */
 const conLectura = (a: Accion): Accion => ({
   ...a,
   proponer: (ctx, input) =>
@@ -283,6 +257,14 @@ const conLectura = (a: Accion): Accion => ({
       throw e;
     }),
 });
-export const ACCIONES: Partial<Record<Tipo, Accion>> = Object.fromEntries(
-  [tareaExtra, avisoArea, faltante, proveedor, vino, nota].map((a) => [a.tipo, conLectura(a)]),
-);
+export const ACCIONES: Record<Tipo, Accion> = {
+  tarea_extra: conLectura(tareaExtra),
+  aviso_area: conLectura(avisoArea),
+  turno: conLectura(TURNO),
+  semana: conLectura(SEMANA),
+  faltante: conLectura(faltante),
+  pedido: conLectura(PEDIDO),
+  proveedor: conLectura(proveedor),
+  vino: conLectura(vino),
+  nota: conLectura(nota),
+};

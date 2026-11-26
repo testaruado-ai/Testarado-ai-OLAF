@@ -1,0 +1,33 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { buscar } from "./nombres";
+import type { Ctx, Resultado } from "./tipos";
+
+export const encabezado = (nombre: string | null): string => (nombre ? `${nombre}, ¿está bien?` : "¿Está bien?");
+
+export const NOK = { ok: false } as const;
+export const falla = (mensaje: string, opciones?: string[]): Resultado => ({ ok: false, mensaje, ...(opciones && { opciones }) });
+export const sdb = (ctx: Ctx) => ctx.db as unknown as SupabaseClient; // tablas elegidas en tiempo de ejecución
+export const dueno = (ctx: Ctx) => ctx.tenant.membership.display_name;
+export const obj = (d: unknown): Record<string, unknown> | null => (d && typeof d === "object" && !Array.isArray(d) ? (d as Record<string, unknown>) : null);
+export const txt = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+export const opt = (v: unknown): string | null | undefined => (v == null ? null : (txt(v) ?? undefined)); // undefined = inválido
+export const esDia = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+export const cambio = (r: { data: unknown[] | null; error: unknown }) => ({ ok: !r.error && (r.data?.length ?? 0) > 0 });
+
+export const nulo = (type: string, extra: Record<string, unknown> = {}) => ({ type: [type, "null"], ...extra });
+export const schema = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+
+/** "vie 27 nov" */
+export const diaCorto = (iso: string) =>
+  new Intl.DateTimeFormat("es-MX", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
+    .format(new Date(`${iso}T00:00:00Z`))
+    .replace(/[.,]/g, "").replace(" de ", " ");
+
+/** Resuelve un nombre a un solo id, o regresa el fallo (sin coincidencias / ambiguo). */
+export async function uno(ctx: Ctx, tipo: Parameters<typeof buscar>[1], nombre: string, vacio: string): Promise<{ id: string; nombre: string } | Resultado> {
+  const r = await buscar(ctx, tipo, nombre);
+  if (r.length === 0) return falla(vacio);
+  if (r.length > 1) return falla(`Hay ${r.length} con ese nombre: ¿cuál?`, r.map((x) => x.nombre));
+  return r[0];
+}
+export const esFallo = (x: { id: string } | Resultado): x is Resultado => "ok" in x;
