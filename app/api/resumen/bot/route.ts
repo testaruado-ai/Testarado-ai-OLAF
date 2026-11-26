@@ -48,7 +48,7 @@ export async function POST(req: Request) {
     // Respuesta con contenido: queda en el historial del chat y lleva el saludo si es la primera del día.
     const dar = async (o: { linea?: string | null; revisar: string[]; bien: string[] }) => {
       const etiqueta = semana ? "Resumen de la semana" : dia === hoy ? "Resumen de hoy" : "Resumen de ayer";
-      const saludo = await guardarRapida({ tenant, db: supabase, hoy }, etiqueta, [...(o.linea ? [o.linea] : []), ...o.revisar, ...o.bien]);
+      const saludo = await guardarRapida(() => ({ tenant, db: supabase, hoy }), etiqueta, [...(o.linea ? [o.linea] : []), ...o.revisar, ...o.bien]);
       return Response.json(saludo ? { ...o, saludo } : o);
     };
     let f: { revisar: string[]; bien: string[] };

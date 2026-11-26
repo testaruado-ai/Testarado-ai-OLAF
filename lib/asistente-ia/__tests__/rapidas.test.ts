@@ -44,6 +44,13 @@ describe("pregunta rápida", () => {
     expect((await (await pedir()).json()).lineas).toEqual(["Hola, Andrés.", "Venta $1,000"]);
   });
 
+  it("vacío no se oculta tras el saludo", async () => {
+    const db = preparar();
+    vi.mocked(responder).mockResolvedValue({ lineas: [], vacio: "Mañana está cerrado.", link: { href: "/olaf/horarios", label: "Horarios" } });
+    expect((await (await pedir()).json()).lineas).toEqual(["Hola, Andrés.", "Mañana está cerrado."]);
+    expect(inserts(db)[1]).toMatchObject({ texto: "Hola, Andrés.\nMañana está cerrado." });
+  });
+
   it("sin saludo si ya hubo respuesta hoy", async () => {
     const db = preparar([{ de: "asistente", texto: "x", at: new Date().toISOString() }]);
     expect((await (await pedir()).json()).lineas).toEqual(["Venta $1,000"]);
@@ -59,9 +66,11 @@ describe("pregunta rápida", () => {
     expect(await llamadasHoy(ctx as never)).toBe(0);
   });
 
-  it("si falla el historial igual responde", async () => {
-    const db = preparar();
-    vi.mocked(createClient).mockResolvedValue({ ...db, from: () => { throw new Error("db"); } } as never);
+  it.each([
+    ["from", (db: object) => vi.mocked(createClient).mockResolvedValue({ ...db, from: () => { throw new Error("db"); } } as never)],
+    ["createClient", () => vi.mocked(createClient).mockRejectedValue(new Error("cookies"))],
+  ])("si falla el historial (%s) igual responde", async (_n, romper) => {
+    romper(preparar());
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const r = await pedir();
     expect(r.status).toBe(200);
