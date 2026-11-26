@@ -1,4 +1,4 @@
-import { APIError } from "@anthropic-ai/sdk";
+import { APIError, APIUserAbortError } from "@anthropic-ai/sdk";
 import { correrConClaude, FallaChat, responderChat } from "@/lib/asistente-ia/chat";
 import { cargarHoy, llamadasHoy } from "@/lib/asistente-ia/historial";
 import type { Ctx, Propuesta } from "@/lib/asistente-ia/tipos";
@@ -46,8 +46,10 @@ export async function POST(req: Request) {
   try {
     return Response.json(await responderChat(ctx, texto, correrConClaude()));
   } catch (e) {
-    // Solo el tipo: nunca el texto de Andrés, la key ni el cuerpo del error.
-    console.error("asistente", e instanceof FallaChat ? e.message : e instanceof APIError ? `api ${e.status ?? "red"}` : "error");
+    // Solo el tipo: nunca el texto de Andrés, la key ni el cuerpo del error. El único abort es el tiempo límite.
+    const tipo =
+      e instanceof FallaChat ? e.message : e instanceof APIUserAbortError ? "tiempo" : e instanceof APIError ? `api ${e.status ?? "red"}` : "error";
+    console.error("asistente", tipo);
     return err("No pude contestar. Intenta de nuevo.", 502);
   }
 }

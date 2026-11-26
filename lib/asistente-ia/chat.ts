@@ -23,7 +23,7 @@ export class FallaChat extends Error {}
 const FORMATO = {
   type: "object",
   properties: {
-    lineas: { type: "array", items: { type: "string" }, maxItems: 6, description: "Un punto corto por línea." },
+    lineas: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 6, description: "Un punto corto por línea." },
     modulo: { type: ["string", "null"], enum: [...MODULES.map((m) => m.key), null], description: "Pantalla que corresponde, o null." },
   },
   required: ["lineas", "modulo"],
@@ -41,15 +41,19 @@ const ETIQUETAS: Record<string, string> = {
 export function correrConClaude(): Correr {
   const client = new Anthropic();
   return async ({ system, messages, tools }) => {
-    const runner = client.beta.messages.toolRunner({
-      model: "claude-haiku-5-5",
-      max_tokens: 2000,
-      output_config: { effort: "low", format: betaJSONSchemaOutputFormat(FORMATO) },
-      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-      tools: tools as BetaRunnableTool[],
-      messages,
-      max_iterations: 6,
-    });
+    const runner = client.beta.messages.toolRunner(
+      {
+        model: "claude-haiku-5-5",
+        max_tokens: 2000,
+        output_config: { effort: "low", format: betaJSONSchemaOutputFormat(FORMATO) },
+        system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+        tools: tools as BetaRunnableTool[],
+        messages,
+        max_iterations: 6,
+      },
+      // Antes del maxDuration de 60 s de la ruta; al vencer, el SDK lanza APIUserAbortError.
+      { signal: AbortSignal.timeout(50_000) },
+    );
     // Cada vuelta del runner es una petición: se suman todas.
     const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0 };
     let final: Anthropic.Beta.BetaMessage | undefined;
@@ -119,7 +123,10 @@ export async function responderChat(
   } catch {}
   if (!Array.isArray(salida?.lineas)) throw new FallaChat("formato");
   // maxItems no lo hace cumplir la API (el SDK lo pasa a la descripción): se corta aquí.
-  const lineas = conSaludo(salida.lineas.map(String).slice(0, 6), dueno(ctx), hoy);
+  const puntos = salida.lineas.map((l) => String(l).trim()).filter(Boolean).slice(0, 6);
+  // Una fila vacía iría como mensaje assistant vacío y la API rechazaría el resto del día.
+  if (!puntos.length) throw new FallaChat("vacio");
+  const lineas = conSaludo(puntos, dueno(ctx), hoy);
   const { input_tokens, output_tokens, cache_read_input_tokens } = r.usage;
   await guardar(ctx, { de: "asistente", texto: lineas.join("\n"), tokens: { in: input_tokens, out: output_tokens, cache: cache_read_input_tokens } });
   const m = MODULES.find((x) => x.key === salida.modulo);

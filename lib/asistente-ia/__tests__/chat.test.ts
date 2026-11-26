@@ -1,3 +1,4 @@
+import { APIUserAbortError } from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dbFalsa } from "./db-falsa";
 import type { Fila } from "../historial";
@@ -131,6 +132,28 @@ describe("ruta del chat", () => {
     expect(r.status).toBe(502);
     expect(await r.json()).toEqual({ error: "No pude contestar. Intenta de nuevo." });
     expect(log.mock.calls).toEqual([["asistente", "error"]]);
+    expect(inserts(db).map((f) => f.de)).toEqual(["andres"]);
+  });
+
+  it("respuesta vacía da 502 y no guarda fila", async () => {
+    const db = conDb();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    correrMock.fn.mockResolvedValue({ texto: JSON.stringify({ lineas: ["", "  "], modulo: null }), usage });
+    const r = await post({ slug: "olaf", texto: "Hola" });
+    expect(r.status).toBe(502);
+    expect(await r.json()).toEqual({ error: "No pude contestar. Intenta de nuevo." });
+    expect(log.mock.calls).toEqual([["asistente", "vacio"]]);
+    expect(inserts(db).map((f) => f.de)).toEqual(["andres"]);
+  });
+
+  it("se acaba el tiempo da 502", async () => {
+    const db = conDb();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    correrMock.fn.mockRejectedValue(new APIUserAbortError());
+    const r = await post({ slug: "olaf", texto: "Hola" });
+    expect(r.status).toBe(502);
+    expect(await r.json()).toEqual({ error: "No pude contestar. Intenta de nuevo." });
+    expect(log.mock.calls).toEqual([["asistente", "tiempo"]]);
     expect(inserts(db).map((f) => f.de)).toEqual(["andres"]);
   });
 
