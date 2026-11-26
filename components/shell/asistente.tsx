@@ -40,11 +40,24 @@ export function ultimoAbierto(dia: string, cerrados: number[]): string {
 
 /** Plática de hoy del servidor → mensajes. Las filas "accion" sin tarjeta (Andrés confirmó/canceló…) no se pintan: la tarjeta ya muestra su estado. */
 export function aMensajes(filas: Fila[]): Msg[] {
-  return filas.flatMap((f): Msg[] =>
-    f.de === "andres" ? [{ de: "yo", texto: f.lineas.join("\n") }]
-    : f.accion ? [{ de: "bot", tarjeta: { id: f.id, ...f.accion } }]
-    : f.de === "asistente" ? [{ de: "bot", lineas: f.lineas }]
-    : []);
+  const out: Msg[] = [];
+  let tarjetas: Msg[] = []; // la propuesta se guarda antes que la respuesta a la que pertenece: va justo después de ella
+  const soltar = () => {
+    out.push(...tarjetas);
+    tarjetas = [];
+  };
+  for (const f of filas) {
+    if (f.accion) tarjetas.push({ de: "bot", tarjeta: { id: f.id, ...f.accion } });
+    else if (f.de === "andres") {
+      soltar();
+      out.push({ de: "yo", texto: f.lineas.join("\n") });
+    } else if (f.de === "asistente") {
+      out.push({ de: "bot", lineas: f.lineas });
+      soltar();
+    }
+  }
+  soltar();
+  return out;
 }
 
 const pedirResumen = (slug: string, dia: string, semana = false): Promise<Bot | null> =>
@@ -146,7 +159,7 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
         const d = await r.json();
         if (!r.ok || d.error) return [{ de: "bot", texto: d.error ?? SIN_RESPUESTA }];
         return [
-          { de: "bot", lineas: d.lineas, link: d.link ?? undefined },
+          ...(d.lineas.length || d.link ? [{ de: "bot", lineas: d.lineas, link: d.link ?? undefined } as Msg] : []),
           ...(d.propuestas as { id: string; texto: string; detalle?: string[] }[]).map((p): Msg => ({ de: "bot", tarjeta: { ...p, estado: "pendiente" } })),
         ];
       })
@@ -155,7 +168,10 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
 
   async function confirmar(id: string, si: boolean) {
     const estado = await fetch("/api/asistente/confirmar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, id, si }) })
-      .then(async (r) => ((await r.json()) as { estado?: EstadoAccion }).estado ?? "fallo")
+      .then(async (r): Promise<EstadoAccion> => {
+        const e = ((await r.json()) as { estado?: string }).estado;
+        return e === "hecha" || e === "rechazada" ? e : "fallo"; // "pendiente", error o desconocido: se ve como fallo
+      })
       .catch((): EstadoAccion => "fallo");
     setMsgs((ms) => ms.map((m) => (m.tarjeta?.id === id ? { ...m, tarjeta: { ...m.tarjeta, estado } } : m)));
   }

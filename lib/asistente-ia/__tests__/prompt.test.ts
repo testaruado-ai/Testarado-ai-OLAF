@@ -12,6 +12,7 @@ describe("sistema", () => {
     expect(sistema("Olaf")).not.toMatch(/2026|\d{1,2}:\d{2}/);
   });
   it("prohíbe saludar", () => expect(sistema("Olaf")).toContain("Nunca saludes"));
+  it("explica los avisos del sistema", () => expect(sistema("Olaf")).toContain('empiezan con "Aviso del sistema"'));
 });
 
 describe("armarMensajes", () => {
@@ -23,10 +24,16 @@ describe("armarMensajes", () => {
     expect(m[0].content).not.toContain("m4");
     expect(m.at(-1)!.content).toContain("nuevo");
   });
-  it("filas accion van como user y los turnos seguidos se juntan", () => {
+  it("resultado de tarjeta (accion sin datos) va como user con aviso y los turnos seguidos se juntan", () => {
     const m = armarMensajes({ ...base, hoy: [fila(0, "andres"), fila(1, "accion"), fila(2, "asistente")] });
     expect(m.map((x) => x.role)).toEqual(["user", "assistant", "user"]);
-    expect(m[0].content).toContain("m0\n\nm1");
+    expect(m[0].content).toContain("m0\n\n(Aviso del sistema: m1)");
+  });
+  it("propuesta (accion con datos) va como assistant con su prefijo", () => {
+    const p = { ...fila(1, "accion"), accion: { texto: "x" } } as unknown as Fila;
+    const m = armarMensajes({ ...base, hoy: [fila(0, "andres"), p] });
+    expect(m.map((x) => x.role)).toEqual(["user", "assistant", "user"]);
+    expect(m[1].content).toBe("(Propuesta para confirmar: m1)");
   });
   it("fecha en el mensaje nuevo, zona del restaurante", () => {
     const m = armarMensajes({ ...base, hoy: [] });

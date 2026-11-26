@@ -25,6 +25,26 @@ describe("ultimoAbierto", () => {
 });
 
 describe("aMensajes", () => {
+  it("la tarjeta sale después de la respuesta a la que pertenece", () => {
+    const accion = { texto: "¿Está bien?", estado: "pendiente" as const };
+    expect(
+      aMensajes([
+        { id: "1", de: "andres", lineas: ["pon turno"] },
+        { id: "2", de: "accion", lineas: ["propuesta"], accion },
+        { id: "3", de: "asistente", lineas: ["Te dejé la propuesta"] },
+      ]).map((m) => (m.tarjeta ? "tarjeta" : m.de)),
+    ).toEqual(["yo", "bot", "tarjeta"]);
+  });
+  it("si llega Andrés antes que la respuesta, suelta la tarjeta ahí", () => {
+    const accion = { texto: "x", estado: "pendiente" as const };
+    expect(
+      aMensajes([
+        { id: "2", de: "accion", lineas: ["p"], accion },
+        { id: "4", de: "andres", lineas: ["hola"] },
+      ]).map((m) => (m.tarjeta ? "tarjeta" : m.de)),
+    ).toEqual(["tarjeta", "yo"]);
+  });
+
   it("pinta Andrés, el asistente y las tarjetas; omite los resultados sin tarjeta", () => {
     const accion = { texto: "¿Está bien?", estado: "hecha" as const };
     expect(
