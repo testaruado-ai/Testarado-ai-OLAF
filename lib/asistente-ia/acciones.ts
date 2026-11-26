@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { AREAS as AREAS_FALTANTES } from "@/components/faltantes/types";
 import { AREAS_TAREAS } from "@/components/tareas/types";
 import { validarVino } from "@/components/vinos/vino";
-import { buscar, normalizar } from "./nombres";
+import { buscar, ErrorLectura, leer, normalizar } from "./nombres";
 import type { Accion, Ctx, Resultado, Tipo } from "./tipos";
 
 export const encabezado = (nombre: string | null): string => (nombre ? `${nombre}, ¿está bien?` : "¿Está bien?");
@@ -87,7 +88,7 @@ const ANTERIOR: Record<string, string> = { aprobado: "capturado", pedido: "aprob
 const faltante: Accion = {
   tipo: "faltante",
   descripcion: "Pasar faltantes al siguiente estado: por descripción, o todos los de un área.",
-  schema: schema({ descripcion: nulo("string"), area: nulo("string", { enum: [...AREAS, null] }), estado: { type: "string", enum: Object.keys(ANTERIOR) } }),
+  schema: schema({ descripcion: nulo("string"), area: nulo("string", { enum: [...AREAS_FALTANTES.map((a) => a.key as string), null] }), estado: { type: "string", enum: Object.keys(ANTERIOR) } }),
   async proponer(ctx, input) {
     const i = obj(input);
     const estado = typeof i?.estado === "string" ? i.estado : "";
@@ -96,7 +97,7 @@ const faltante: Accion = {
     if (!ANTERIOR[estado] || (!desc && !area)) return falla("Dime qué faltante y a qué estado.");
     let q = sdb(ctx).from("shortages").select("id, description, area").eq("restaurant_id", ctx.tenant.restaurant.id).eq("status", ANTERIOR[estado]);
     if (area) q = q.eq("area", area);
-    const { data } = await q;
+    const { data } = leer(await q);
     let filas = (data ?? []) as { id: string; description: string }[];
     if (desc) {
       const n = normalizar(desc);
@@ -140,7 +141,7 @@ const proveedor: Accion = {
     const p = await uno(ctx, "proveedor", nombre, "No encontré ese proveedor.");
     if (esFallo(p)) return p;
     if (i.operacion === "borrar") {
-      const cuenta = async (t: string) => (await sdb(ctx).from(t).select("id", { count: "exact", head: true }).eq("supplier_id", p.id)).count ?? 0;
+      const cuenta = async (t: string) => leer(await sdb(ctx).from(t).select("id", { count: "exact", head: true }).eq("supplier_id", p.id)).count ?? 0;
       const [prods, vinos] = [await cuenta("products"), await cuenta("wines")];
       const aviso = prods + vinos > 0 ? `: ${prods} productos y ${vinos} vinos se quedan sin proveedor` : "";
       return { ok: true, propuesta: { tipo: "proveedor", texto: `${enc} Borrar proveedor ${p.nombre}${aviso}`, datos: { operacion: "borrar", id: p.id } } };
@@ -190,7 +191,7 @@ const vino: Accion = {
     if (!i || !nombre || [nuevo, bodega, uva, color].includes(undefined)) return falla("Dime el nombre del vino.");
     const enCarta = typeof i.en_carta === "boolean" ? i.en_carta : null;
     const enc = encabezado(dueno(ctx));
-    const { data } = await sdb(ctx).from("wines").select("id, name, winery, grape, color").eq("restaurant_id", ctx.tenant.restaurant.id);
+    const { data } = leer(await sdb(ctx).from("wines").select("id, name, winery, grape, color").eq("restaurant_id", ctx.tenant.restaurant.id));
     const todos = (data ?? []) as FilaVino[];
     const form = (base: Partial<FilaVino>, otros: FilaVino[]) =>
       validarVino({ color: color ?? base.color ?? "", name: nuevo ?? base.name ?? nombre, winery: bodega ?? base.winery ?? "", grape: uva ?? base.grape ?? "" }, otros);
@@ -204,7 +205,7 @@ const vino: Accion = {
     if (esFallo(p)) return p;
     const actual = todos.find((w) => w.id === p.id) ?? { id: p.id, name: p.nombre };
     if (i.operacion === "borrar") {
-      const { count } = await sdb(ctx).from("wine_order_lines").select("id", { count: "exact", head: true }).eq("wine_id", p.id);
+      const { count } = leer(await sdb(ctx).from("wine_order_lines").select("id", { count: "exact", head: true }).eq("wine_id", p.id));
       if (!count) return { ok: true, propuesta: { tipo: "vino", texto: `${enc} Borrar el vino ${p.nombre}`, datos: { operacion: "borrar", id: p.id } } };
       return {
         ok: true,
@@ -254,7 +255,7 @@ const nota: Accion = {
       return { ok: true, propuesta: { tipo: "nota", texto: `${enc} Guardar nota: ${texto}`, datos: { operacion: "recordar", texto } } };
     }
     if (i?.operacion !== "olvidar") return falla("Operación no válida.");
-    const { data } = await sdb(ctx).from("asistente_notas").select("id, texto").eq("restaurant_id", ctx.tenant.restaurant.id);
+    const { data } = leer(await sdb(ctx).from("asistente_notas").select("id, texto").eq("restaurant_id", ctx.tenant.restaurant.id));
     const n = normalizar(texto);
     const todas = (data ?? []) as { id: string; texto: string }[];
     const exactas = todas.filter((x) => normalizar(x.texto) === n);
@@ -274,11 +275,14 @@ const nota: Accion = {
 };
 
 /** La Tarea 4 agrega turno, semana y pedido y lo vuelve Record<Tipo, Accion>. */
-export const ACCIONES: Partial<Record<Tipo, Accion>> = {
-  tarea_extra: tareaExtra,
-  aviso_area: avisoArea,
-  faltante,
-  proveedor,
-  vino,
-  nota,
-};
+const conLectura = (a: Accion): Accion => ({
+  ...a,
+  proponer: (ctx, input) =>
+    a.proponer(ctx, input).catch((e) => {
+      if (e instanceof ErrorLectura) return falla("No pude revisar eso. Intenta de nuevo.");
+      throw e;
+    }),
+});
+export const ACCIONES: Partial<Record<Tipo, Accion>> = Object.fromEntries(
+  [tareaExtra, avisoArea, faltante, proveedor, vino, nota].map((a) => [a.tipo, conLectura(a)]),
+);

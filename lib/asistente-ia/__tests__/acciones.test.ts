@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACCIONES, encabezado } from "../acciones";
+import { AREAS as AREAS_FALTANTES } from "@/components/faltantes/types";
 import { normalizar } from "../nombres";
 import type { Ctx } from "../tipos";
 import { dbFalsa } from "./db-falsa";
@@ -104,5 +105,21 @@ describe("acciones del asistente", () => {
   it("nota de más de 200 se rechaza", async () => {
     const { ctx } = armar({});
     expect((await acc("nota").proponer(ctx, { operacion: "recordar", texto: "x".repeat(201) })).ok).toBe(false);
+  });
+
+  it("faltantes de limpieza y enum de áreas de faltantes", async () => {
+    const { ctx } = armar({ shortages: { data: [{ id: "f1", description: "Cloro", area: "limpieza" }, { id: "f2", description: "Jabón", area: "limpieza" }] } });
+    const r = await acc("faltante").proponer(ctx, { descripcion: null, area: "limpieza", estado: "aprobado" });
+    expect(r.ok && r.propuesta.detalle).toHaveLength(2);
+    const enumArea = (acc("faltante").schema as { properties: { area: { enum: unknown[] } } }).properties.area.enum;
+    expect(enumArea).toEqual([...AREAS_FALTANTES.map((a) => a.key), null]);
+  });
+
+  it("error de lectura no se disfraza de no encontrado", async () => {
+    const { ctx } = armar({ suppliers: { data: [{ id: "p1", name: "Distribuidora" }] }, products: { data: null, error: { message: "x" } }, wines: { data: null, count: 3 } });
+    expect(await acc("proveedor").proponer(ctx, { operacion: "borrar", nombre: "Distribuidora", nuevo_nombre: null, telefono: null, email: null })).toEqual({
+      ok: false,
+      mensaje: "No pude revisar eso. Intenta de nuevo.",
+    });
   });
 });
