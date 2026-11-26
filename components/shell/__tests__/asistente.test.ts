@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ultimoAbierto } from "../asistente";
+import { aMensajes, ultimoAbierto } from "../asistente";
 
 // 2026-11-22 domingo, 23 lunes, 24 martes. closed_weekdays usa isodow (1 = lunes … 7 = domingo).
 describe("ultimoAbierto", () => {
@@ -21,5 +21,23 @@ describe("ultimoAbierto", () => {
 
   it("no busca más de 7 días atrás", () => {
     expect(ultimoAbierto("2026-11-23", [1, 2, 3, 4, 5, 6, 7])).toBe("2026-11-16");
+  });
+});
+
+describe("aMensajes", () => {
+  it("pinta Andrés, el asistente y las tarjetas; omite los resultados sin tarjeta", () => {
+    const accion = { texto: "¿Está bien?", estado: "hecha" as const };
+    expect(
+      aMensajes([
+        { id: "1", de: "andres", lineas: ["hola", "qué tal"] },
+        { id: "2", de: "asistente", lineas: ["Hola, Andrés."] },
+        { id: "3", de: "accion", lineas: ["propuesta"], accion },
+        { id: "4", de: "accion", lineas: ["Andrés confirmó: algo. Hecho."] },
+      ]),
+    ).toEqual([
+      { de: "yo", texto: "hola\nqué tal" },
+      { de: "bot", lineas: ["Hola, Andrés."] },
+      { de: "bot", tarjeta: { id: "3", ...accion } },
+    ]);
   });
 });
