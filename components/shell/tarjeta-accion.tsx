@@ -26,7 +26,8 @@ export function TarjetaAccion({ texto, detalle, estado, onResponder }: { texto: 
   }
 
   return (
-    <div className="grid max-w-[85%] gap-2 self-start rounded-2xl border border-border bg-card px-3 py-2 text-sm">
+    // grid-cols-1 (minmax(0, 1fr)): sin eso una palabra larga ensancha la columna y no se parte.
+    <div className="grid max-w-[85%] grid-cols-1 gap-2 self-start rounded-2xl border border-border bg-card px-3 py-2 text-sm wrap-break-word">
       <p>{texto}</p>
       {detalle?.length ? (
         <>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACCIONES, encabezado } from "../acciones";
 import { AREAS as AREAS_FALTANTES } from "@/components/faltantes/types";
+import { COLORS } from "@/components/vinos/order-text";
 import { normalizar } from "../nombres";
 import type { Ctx } from "../tipos";
 import { dbFalsa } from "./db-falsa";
@@ -85,9 +86,44 @@ describe("acciones del asistente", () => {
     for (const k of ["precio", "costo", "stock"]) expect(props).not.toContain(k);
   });
 
+  it("editar vino dice en español qué cambia", async () => {
+    const { ctx } = armar({ wines: { data: [{ id: "w1", name: "Malbec", winery: "Catena", grape: null, color: "tinto" }] } });
+    const r = await acc("vino").proponer(ctx, { operacion: "editar", nombre: "Malbec", nuevo_nombre: "Malbec Reserva", bodega: null, uva: "Malbec", color: null, en_carta: false });
+    expect(r.ok && r.propuesta.detalle).toEqual(["Nombre: Malbec Reserva", "Uva: Malbec", "En carta: no"]);
+  });
+
+  it("editar vino sin cambios no propone", async () => {
+    const { ctx } = armar({ wines: { data: [{ id: "w1", name: "Malbec", winery: null, grape: null, color: "tinto" }] } });
+    const r = await acc("vino").proponer(ctx, { operacion: "editar", nombre: "Malbec", nuevo_nombre: null, bodega: null, uva: null, color: "tinto", en_carta: null });
+    expect(r).toEqual({ ok: false, mensaje: "No hay nada que cambiar." });
+  });
+
+  it("color del vino es la lista de tipos", () => {
+    const color = (acc("vino").schema as { properties: { color: { anyOf: { enum?: unknown[] }[] } } }).properties.color.anyOf[0].enum;
+    expect(color).toEqual(COLORS.map((c) => c.key));
+  });
+
+  it("alta de proveedor muestra teléfono y correo", async () => {
+    const { ctx } = armar({});
+    const r = await acc("proveedor").proponer(ctx, { operacion: "alta", nombre: "Pescados Lupita", nuevo_nombre: null, telefono: "5512345678", email: null });
+    expect(r.ok && r.propuesta.detalle).toEqual(["Teléfono: 5512345678"]);
+  });
+
+  it("editar proveedor dice los cambios en español", async () => {
+    const { ctx } = armar({ suppliers: { data: [{ id: "p1", name: "Lupita" }] } });
+    const r = await acc("proveedor").proponer(ctx, { operacion: "editar", nombre: "Lupita", nuevo_nombre: "Pescados Lupita", telefono: "55", email: "a@b.mx" });
+    expect(r.ok && r.propuesta.detalle).toEqual(["Nombre: Pescados Lupita", "Teléfono: 55", "Email: a@b.mx"]);
+  });
+
   it("0 filas es fallo", async () => {
     const { ctx } = armar({ shortages: { data: [] } });
     expect(await acc("faltante").ejecutar(ctx, { ids: ["a"], estado: "aprobado" })).toEqual({ ok: false });
+  });
+
+  it("faltante que ya cambió de estado no se regresa", async () => {
+    const { db, ctx } = armar({ shortages: { data: [] } }); // 0 filas: ya no estaba en "aprobado"
+    expect(await acc("faltante").ejecutar(ctx, { ids: ["a"], estado: "pedido" })).toEqual({ ok: false });
+    expect(llamo(db, "eq").map((l) => l.args)).toContainEqual(["status", "aprobado"]);
   });
 
   it("faltantes de un área en una tarjeta", async () => {

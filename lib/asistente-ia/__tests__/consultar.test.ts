@@ -68,6 +68,23 @@ describe("consultar", () => {
     });
   });
 
+  it("actividad da el nombre de quien lo hizo; sin nombre conocido es Sistema", async () => {
+    const { db, ctx } = armar({
+      actividad: { data: [{ tipo: "a", actor: "u1" }, { tipo: "b", actor: null }, { tipo: "c", actor: "u9" }], count: 3 },
+      nombres_equipo: { data: [{ user_id: "u1", nombre: "Andrés" }] },
+    });
+    expect(await consultar(ctx, { tabla: "actividad" })).toEqual({
+      filas: [{ tipo: "a", actor: "Andrés" }, { tipo: "b", actor: "Sistema" }, { tipo: "c", actor: "Sistema" }],
+      total: 3,
+    });
+    expect(llamo(db, "rpc")[0].args).toEqual(["nombres_equipo", { rid: "r1" }]);
+  });
+
+  it("actividad sin poder leer los nombres no los inventa", async () => {
+    const { ctx } = armar({ actividad: { data: [{ actor: "u1" }], count: 1 }, nombres_equipo: { data: null, error: { message: "x" } } });
+    expect(await consultar(ctx, { tabla: "actividad" })).toEqual({ error: "No se pudo consultar." });
+  });
+
   it("error de la base no lanza", async () => {
     const { ctx } = armar({ staff: { data: null, error: { message: "x" } } });
     expect(await consultar(ctx, { tabla: "staff" })).toEqual({ error: "No se pudo consultar." });

@@ -28,7 +28,8 @@ export const TABLAS = {
   gastos: { select: "day, categoria, concepto, monto, origen", columnas: ["day", "categoria", "concepto", "monto", "origen"], descripcion: "Gastos de caja por día, categoría y origen." },
   week_payments: { select: "week, dias, puntos, puntos_total, bolsa, propina, nomina, pago_fijo, sueldo_mensual, paid_at, propina_paid_at, signed_at, staff(name)", columnas: ["week", "dias", "puntos", "puntos_total", "bolsa", "propina", "nomina", "pago_fijo", "sueldo_mensual", "paid_at", "propina_paid_at", "signed_at"], descripcion: "Pago semanal por persona: nómina, propina y firma." },
   tip_deductions: { select: "week, amount, note", columnas: ["week", "amount", "note"], descripcion: "Descuentos de la bolsa de propinas por semana." },
-  actividad: { select: "at, area, tipo, objeto, detalle, actor", columnas: ["at", "area", "tipo", "objeto", "detalle", "actor"], descripcion: "Bitácora de actividad; `actor` es un id de usuario, no un nombre." },
+  // `actor` no se filtra: llega como id y el código lo cambia por el nombre después del select.
+  actividad: { select: "at, area, tipo, objeto, detalle, actor", columnas: ["at", "area", "tipo", "objeto", "detalle"], descripcion: "Bitácora de actividad; `actor` es el nombre de quien lo hizo (Sistema si fue automático)." },
 } as const satisfies Record<string, Def>;
 
 export type TablaId = keyof typeof TABLAS;
@@ -72,7 +73,14 @@ export async function consultar(
     return { error: "No se pudo consultar." };
   }
   if (error) return { error: "No se pudo consultar." };
-  const filas = ((data as unknown[] | null) ?? []) as unknown[];
+  let filas = ((data as unknown[] | null) ?? []) as unknown[];
+  if (input.tabla === "actividad") {
+    // Mismo camino que la pantalla de Actividad; sin nombres no se inventan.
+    const { data: miembros, error: e } = await ctx.db.rpc("nombres_equipo", { rid: ctx.tenant.restaurant.id });
+    if (e) return { error: "No se pudo consultar." };
+    const nombres = new Map((miembros ?? []).map((m) => [m.user_id, m.nombre]));
+    filas = (filas as { actor: string | null }[]).map((f) => ({ ...f, actor: (f.actor && nombres.get(f.actor)) || "Sistema" }));
+  }
   return { filas, total: count ?? filas.length };
 }
 

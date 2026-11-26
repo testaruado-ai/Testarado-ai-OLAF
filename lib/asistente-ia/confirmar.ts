@@ -27,7 +27,9 @@ export async function confirmar(ctx: Ctx, id: string, si: boolean): Promise<Sali
   if (fila.estado !== "pendiente") return salida((fila.estado as Estado | null) ?? "fallo");
 
   const nombre = dueno(ctx) ?? "Se";
-  const dijo = (verbo: string, resto: string) => guardar(ctx, { de: "accion", texto: `${nombre} ${verbo}: ${resto}` });
+  // El mensaje del resultado es solo para el historial: si no se guarda, el estado real sigue siendo la respuesta.
+  const dijo = (verbo: string, resto: string) =>
+    guardar(ctx, { de: "accion", texto: `${nombre} ${verbo}: ${resto}` }).catch(() => console.error("asistente", "historial"));
   // Update condicionado a 'pendiente': solo uno gana. Quien pierde regresa el estado que dejó el ganador.
   const apartar = async (estado: Estado) => {
     if ((await tabla().update({ estado }).eq("id", id).eq("estado", "pendiente").select("id")).data?.length === 1) return null;
@@ -52,7 +54,8 @@ export async function confirmar(ctx: Ctx, id: string, si: boolean): Promise<Sali
     await dijo("confirmó", `${prop.texto}. Hecho.`);
     return salida("hecha");
   }
-  await tabla().update({ estado: "fallo" }).eq("id", id);
+  const { error } = await tabla().update({ estado: "fallo" }).eq("id", id);
+  if (error) console.error("asistente", "historial");
   await dijo("confirmó", `${prop.texto}. No se pudo.`);
   return salida("fallo");
 }

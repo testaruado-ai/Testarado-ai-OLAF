@@ -9,12 +9,13 @@ const HORAS_36 = 36 * 3600_000;
 /** Filas del día laboral de hoy (zona del restaurante), en orden. */
 export async function cargarHoy(ctx: Ctx): Promise<Fila[]> {
   const tz = ctx.tenant.restaurant.settings.timezone;
-  const { data } = await ctx.db
+  const { data, error } = await ctx.db
     .from("asistente_mensajes")
     .select("*")
     .eq("restaurant_id", ctx.tenant.restaurant.id)
     .gte("at", new Date(Date.now() - HORAS_36).toISOString())
     .order("at", { ascending: true });
+  if (error) throw error; // el tope de llamadas sale de aquí: si no se puede leer, no se contesta
   return (data ?? []).filter((f) => diaLaboral(Date.parse(f.at), tz) === ctx.hoy).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
@@ -51,11 +52,12 @@ export async function llamadasHoy(ctx: Ctx): Promise<number> {
 }
 
 export async function cargarNotas(ctx: Ctx): Promise<string[]> {
-  const { data } = await ctx.db
+  const { data, error } = await ctx.db
     .from("asistente_notas")
     .select("texto")
     .eq("restaurant_id", ctx.tenant.restaurant.id)
     .order("created_at", { ascending: true });
+  if (error) throw error;
   return (data ?? []).map((n) => n.texto);
 }
 

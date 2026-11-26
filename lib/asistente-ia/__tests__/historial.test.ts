@@ -32,6 +32,10 @@ describe("cargarHoy", () => {
     });
     expect((await cargarHoy(ctx(db))).map((f) => f.id)).toEqual(["a", "b"]);
   });
+  it("lanza si la base falla (el tope de llamadas no puede quedar en 0)", async () => {
+    const db = dbFalsa({ asistente_mensajes: { data: null, error: { message: "x" } } });
+    await expect(cargarHoy(ctx(db))).rejects.toBeTruthy();
+  });
 });
 
 describe("llamadasHoy", () => {
@@ -62,5 +66,9 @@ describe("cargarNotas", () => {
   it("regresa los textos", async () => {
     const db = dbFalsa({ asistente_notas: { data: [{ texto: "a" }, { texto: "b" }] } });
     expect(await cargarNotas(ctx(db))).toEqual(["a", "b"]);
+  });
+  it("lanza si la base falla (las notas no desaparecen calladas)", async () => {
+    const db = dbFalsa({ asistente_notas: { data: null, error: { message: "x" } } });
+    await expect(cargarNotas(ctx(db))).rejects.toBeTruthy();
   });
 });

@@ -77,6 +77,12 @@ describe("responderChat", () => {
     const r = await responderChat(ctx, "¿Quién trabaja mañana?", falso({ lineas: ["Edras 14:00"], modulo: "horarios" }));
     expect(r.link).toEqual({ href: "/olaf/horarios", label: "Horarios" });
   });
+
+  it("sin link a un módulo que el dueño no abre", async () => {
+    const { ctx } = armar();
+    const r = await responderChat(ctx, "¿Quién marcó?", falso({ lineas: ["Edras 14:00"], modulo: "asistencia" }));
+    expect(r.link).toBeNull();
+  });
 });
 
 describe("ruta del chat", () => {
@@ -121,6 +127,17 @@ describe("ruta del chat", () => {
     const r = await post({ slug: "olaf", texto: "Hola" });
     expect(r.status).toBe(429);
     expect(await r.json()).toEqual({ error: "Ya se usó el asistente 200 veces hoy. Sigue mañana." });
+    expect(correrMock.fn).not.toHaveBeenCalled();
+  });
+
+  it("si no se puede leer el historial da 502 sin guardar ni llamar al modelo", async () => {
+    const db = conDb({ asistente_mensajes: { data: null, error: { message: "x" } } });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await post({ slug: "olaf", texto: "Hola" });
+    expect(r.status).toBe(502);
+    expect(await r.json()).toEqual({ error: "No pude contestar. Intenta de nuevo." });
+    expect(log.mock.calls).toEqual([["asistente", "error"]]);
+    expect(inserts(db)).toEqual([]);
     expect(correrMock.fn).not.toHaveBeenCalled();
   });
 

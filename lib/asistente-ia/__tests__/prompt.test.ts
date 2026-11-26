@@ -13,6 +13,8 @@ describe("sistema", () => {
   });
   it("prohíbe saludar", () => expect(sistema("Olaf")).toContain("Nunca saludes"));
   it("explica los avisos del sistema", () => expect(sistema("Olaf")).toContain('empiezan con "Aviso del sistema"'));
+  it("avisa que las horas de la base vienen en UTC", () =>
+    expect(sistema("Olaf")).toContain("Las horas que vienen de la base están en UTC; conviértelas a la hora del encabezado antes de contestar o de filtrar por día."));
 });
 
 describe("armarMensajes", () => {
@@ -35,9 +37,18 @@ describe("armarMensajes", () => {
     expect(m.map((x) => x.role)).toEqual(["user", "assistant", "user"]);
     expect(m[1].content).toBe("(Propuesta para confirmar: m1)");
   });
-  it("fecha en el mensaje nuevo, zona del restaurante", () => {
+  it("fecha en el mensaje nuevo, zona del restaurante con su desfase", () => {
     const m = armarMensajes({ ...base, hoy: [] });
-    expect(m.at(-1)!.content.startsWith("[Hoy: jueves 26 nov 2026, 23:30]")).toBe(true);
+    expect(m.at(-1)!.content.startsWith("[Hoy: jueves 26 nov 2026, 23:30 (GMT-6)]")).toBe(true);
+  });
+  it("quita el saludo de las respuestas antes de mandarlas", () => {
+    const m = armarMensajes({ ...base, hoy: [fila(0, "andres"), { ...fila(1, "asistente"), texto: "Hola, Andrés.\nHoy…" }] });
+    expect(m[1].content).toBe("Hoy…");
+  });
+  it("una respuesta que solo era el saludo no se manda", () => {
+    const m = armarMensajes({ ...base, hoy: [fila(0, "andres"), { ...fila(1, "asistente"), texto: "Hola." }, fila(2, "andres")] });
+    expect(m.map((x) => x.role)).toEqual(["user"]);
+    expect(m[0].content).not.toContain("Hola");
   });
   it("notas al inicio", () => {
     const m = armarMensajes({ ...base, notas: ["El limón es de Lupita"], hoy: [fila(0, "andres")] });

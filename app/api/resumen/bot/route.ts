@@ -27,7 +27,7 @@ const deCache = (t: string) => {
 };
 
 export async function POST(req: Request) {
-  const body: { slug?: unknown; dia?: unknown; semana?: unknown } | null = await req.json().catch(() => null);
+  const body: { slug?: unknown; dia?: unknown; semana?: unknown; precarga?: unknown } | null = await req.json().catch(() => null);
 
   // Fuera de try/catch: redirect() y notFound() lanzan errores que Next debe ver.
   const tenant = await requireModule(String(body?.slug ?? ""), "actividad");
@@ -46,7 +46,9 @@ export async function POST(req: Request) {
   try {
     const supabase = await createClient();
     // Respuesta con contenido: queda en el historial del chat y lleva el saludo si es la primera del día.
+    // La precarga al abrir el chat solo calienta la caché: Andrés no la ve, así que no se guarda ni gasta el saludo.
     const dar = async (o: { linea?: string | null; revisar: string[]; bien: string[] }) => {
+      if (body?.precarga === true) return Response.json(o);
       const etiqueta = semana ? "Resumen de la semana" : dia === hoy ? "Resumen de hoy" : "Resumen de ayer";
       const saludo = await guardarRapida(() => ({ tenant, db: supabase, hoy }), etiqueta, [...(o.linea ? [o.linea] : []), ...o.revisar, ...o.bien]);
       return Response.json(saludo ? { ...o, saludo } : o);

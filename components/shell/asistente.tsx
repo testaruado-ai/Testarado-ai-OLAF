@@ -15,7 +15,6 @@ type Resumen = { saludo?: string; linea: string | null; revisar: string[]; bien:
 type Bot = Resumen | { cerrado: true } | { vacio: true };
 type Tarjeta = { id: string; texto: string; detalle?: string[]; estado: EstadoAccion };
 type Msg = { de: "yo" | "bot"; texto?: string; lineas?: string[]; resumen?: Resumen; link?: Respuesta["link"]; otro?: string; tarjeta?: Tarjeta };
-type Previo = { dia: string; at: number; p: Promise<Bot | null> | null };
 type Fila = { id: string; de: "andres" | "asistente" | "accion"; lineas: string[]; accion?: Omit<Tarjeta, "id"> };
 
 const FALLO = "No pude revisar eso. Abre el módulo para verlo.";
@@ -60,8 +59,8 @@ export function aMensajes(filas: Fila[]): Msg[] {
   return out;
 }
 
-const pedirResumen = (slug: string, dia: string, semana = false): Promise<Bot | null> =>
-  fetch("/api/resumen/bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, dia, semana }) })
+const pedirResumen = (slug: string, dia: string, semana = false, precarga = false): Promise<Bot | null> =>
+  fetch("/api/resumen/bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, dia, semana, precarga }) })
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
 
@@ -72,8 +71,8 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
   const [cargando, setCargando] = useState<string | null>(null);
   const [tema, setTema] = useState<string | null>(null);
   const [borrador, setBorrador] = useState("");
-  // Resumen de hoy pedido al abrir por primera vez (solo si hoy no hay plática); se usa una sola vez.
-  const pre = useRef<Previo | null>(null);
+  // La plática de hoy se pide una sola vez, al primer abrir.
+  const abierto = useRef(false);
   const caja = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const devolverFoco = useRef(false);
@@ -97,11 +96,9 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
 
   function abrir(o: boolean) {
     setOpen(o);
-    if (!o || pre.current) return;
-    const at = new Date().getTime();
-    const hoy = diaLaboral(at, timezone);
-    const reg: Previo = { dia: hoy, at, p: null };
-    pre.current = reg;
+    if (!o || abierto.current) return;
+    abierto.current = true;
+    const hoy = diaLaboral(new Date().getTime(), timezone);
     fetch(`/api/asistente/chat?slug=${q}`)
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)
@@ -109,7 +106,8 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
         if (!d) return;
         const previos = aMensajes(d.mensajes);
         setMsgs((ms) => (ms.length ? ms : previos));
-        if (!d.mensajes.length && !cerrado(hoy, cerrados)) reg.p = pedirResumen(slug, hoy);
+        // Primera vez del día: calienta la caché del resumen para que el botón conteste rápido. No queda en el historial.
+        if (!d.mensajes.length && !cerrado(hoy, cerrados)) void pedirResumen(slug, hoy, false, true);
       });
   }
 
@@ -123,14 +121,11 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
   }
 
   function resumen(texto: string, dia: string, semana = false, siCerrado = "Ese día no abrió.") {
-    const p = pre.current;
-    // Solo si se pidió hace poco: el layout vive entre páginas y horas después ya no es "hoy".
-    const previo = !semana && p?.dia === dia && new Date().getTime() - p.at < 5 * 60_000 ? p.p : null;
-    if (p && previo) p.p = null; // después pide de nuevo: la caché del servidor lo hace barato
     // Actividad de ese día: ahí está la lista completa de "Lo que hay que revisar".
     const link = { ...actividad, href: `${actividad.href}?dia=${dia}` };
     preguntar(texto, "Preparando tu resumen…", (async (): Promise<Msg[]> => {
-      const d = (await previo) ?? (await pedirResumen(slug, dia, semana));
+      // Siempre pide de nuevo (sin precarga) para que quede en el historial; la caché del servidor lo hace barato.
+      const d = await pedirResumen(slug, dia, semana);
       if (!d) return [{ de: "bot", texto: FALLO, link }];
       if ("cerrado" in d) return [{ de: "bot", texto: siCerrado, link, otro: ultimoAbierto(dia, cerrados) }];
       if ("vacio" in d) return [{ de: "bot", texto: "Ese día no hay datos para resumir.", link }];
@@ -293,8 +288,8 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
             placeholder="Escribe aquí…"
             maxLength={1000}
             rows={1}
-            disabled={!!cargando}
-            className="max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-input bg-background px-3 py-2.5 text-base [field-sizing:content] outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 md:text-sm"
+            // Sin disabled mientras espera: en el celular cerraría el teclado. enviar() ya no manda si está cargando.
+            className="max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-input bg-background px-3 py-2.5 text-base [field-sizing:content] outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
           />
           <Button type="submit" size="icon" className="size-11 shrink-0" aria-label="Enviar" disabled={!borrador.trim() || !!cargando}>
             <Send strokeWidth={1.75} aria-hidden />

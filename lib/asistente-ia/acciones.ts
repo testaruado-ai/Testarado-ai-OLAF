@@ -1,5 +1,6 @@
 import { AREAS as AREAS_FALTANTES } from "@/components/faltantes/types";
 import { AREAS_TAREAS } from "@/components/tareas/types";
+import { COLORS } from "@/components/vinos/order-text";
 import { validarVino } from "@/components/vinos/vino";
 import { cambio, diaCorto, dueno, encabezado, esDia, esFallo, falla, nulo, nuloEnum, NOK, obj, opt, schema, sdb, txt, uno } from "./ayudas";
 import { ErrorLectura, leer, normalizar } from "./nombres";
@@ -10,6 +11,11 @@ export { encabezado };
 
 const OPERACIONES = ["alta", "editar", "borrar"];
 
+/** "Etiqueta: valor" por cada valor que se va a escribir; la tarjeta es lo único que Andrés revisa antes del Sí. */
+const conDetalle = (campos: [string, unknown][]): { detalle?: string[] } => {
+  const detalle = campos.filter(([, v]) => v != null).map(([k, v]) => `${k}: ${v === true ? "sí" : v === false ? "no" : v}`);
+  return detalle.length ? { detalle } : {};
+};
 
 const tareaExtra: Accion = {
   tipo: "tarea_extra",
@@ -95,7 +101,9 @@ const faltante: Accion = {
     const d = obj(datos);
     const ids = d?.ids;
     if (!d || !ANTERIOR[d.estado as string] || !Array.isArray(ids) || ids.length === 0 || !ids.every((x) => typeof x === "string")) return NOK;
-    return cambio(await sdb(ctx).from("shortages").update({ status: d.estado }).in("id", ids).eq("restaurant_id", ctx.tenant.restaurant.id).select("id"));
+    // Solo desde el estado anterior: una tarjeta vieja no regresa un faltante que ya avanzó.
+    const t = sdb(ctx).from("shortages").update({ status: d.estado }).in("id", ids).eq("restaurant_id", ctx.tenant.restaurant.id);
+    return cambio(await t.eq("status", ANTERIOR[d.estado as string]).select("id"));
   },
 };
 
@@ -110,7 +118,10 @@ const proveedor: Accion = {
     if (!i || !nombre || nuevo === undefined || phone === undefined || email === undefined) return falla("Dime el nombre del proveedor.");
     const enc = encabezado(dueno(ctx));
     if (i.operacion === "alta") {
-      return { ok: true, propuesta: { tipo: "proveedor", texto: `${enc} Agregar proveedor ${nombre}`, datos: { operacion: "alta", name: nombre, phone, email } } };
+      return {
+        ok: true,
+        propuesta: { tipo: "proveedor", texto: `${enc} Agregar proveedor ${nombre}`, datos: { operacion: "alta", name: nombre, phone, email }, ...conDetalle([["Teléfono", phone], ["Email", email]]) },
+      };
     }
     if (i.operacion !== "editar" && i.operacion !== "borrar") return falla("Operación no válida.");
     const p = await uno(ctx, "proveedor", nombre, "No encontré ese proveedor.");
@@ -125,7 +136,7 @@ const proveedor: Accion = {
     if (!Object.keys(cambios).length) return falla("No hay nada que cambiar.");
     return {
       ok: true,
-      propuesta: { tipo: "proveedor", texto: `${enc} Editar proveedor ${p.nombre}`, datos: { operacion: "editar", id: p.id, cambios }, detalle: Object.entries(cambios).map(([k, v]) => `${k}: ${v}`) },
+      propuesta: { tipo: "proveedor", texto: `${enc} Editar proveedor ${p.nombre}`, datos: { operacion: "editar", id: p.id, cambios }, ...conDetalle([["Nombre", nuevo], ["Teléfono", phone], ["Email", email]]) },
     };
   },
   async ejecutar(ctx, datos) {
@@ -147,6 +158,9 @@ const proveedor: Accion = {
 };
 
 type FilaVino = { id: string; name: string; winery: string | null; grape: string | null; color: string | null };
+/** Campos del vino que quedan distintos de `antes`, con su etiqueta (null = no cambia). */
+const camposVino = (v: Omit<FilaVino, "id">, antes: Partial<FilaVino>): [string, unknown][] =>
+  ([["Nombre", "name"], ["Bodega", "winery"], ["Uva", "grape"], ["Color", "color"]] as const).map(([e, k]) => [e, v[k] !== (antes[k] ?? null) ? v[k] : null]);
 const vino: Accion = {
   tipo: "vino",
   descripcion: "Dar de alta, editar o borrar un vino (sin precios ni existencias).",
@@ -156,7 +170,7 @@ const vino: Accion = {
     nuevo_nombre: nulo("string"),
     bodega: nulo("string"),
     uva: nulo("string"),
-    color: nulo("string"),
+    color: nuloEnum(COLORS.map((c) => c.key)),
     en_carta: nulo("boolean"),
   }),
   async proponer(ctx, input) {
@@ -173,7 +187,10 @@ const vino: Accion = {
     if (i.operacion === "alta") {
       const v = form({ name: nombre }, todos);
       if (!v.ok) return falla(v.error);
-      return { ok: true, propuesta: { tipo: "vino", texto: `${enc} Agregar el vino ${v.value.name}`, datos: { operacion: "alta", valores: v.value } } };
+      return {
+        ok: true,
+        propuesta: { tipo: "vino", texto: `${enc} Agregar el vino ${v.value.name}`, datos: { operacion: "alta", valores: v.value }, ...conDetalle(camposVino(v.value, { name: v.value.name })) },
+      };
     }
     if (i.operacion !== "editar" && i.operacion !== "borrar") return falla("Operación no válida.");
     const p = await uno(ctx, "vino", nombre, "No encontré ese vino.");
@@ -189,9 +206,11 @@ const vino: Accion = {
     }
     const v = form(actual, todos.filter((w) => w.id !== p.id));
     if (!v.ok) return falla(v.error);
+    const det = conDetalle([...camposVino(v.value, actual), ["En carta", enCarta]]);
+    if (!det.detalle) return falla("No hay nada que cambiar.");
     return {
       ok: true,
-      propuesta: { tipo: "vino", texto: `${enc} Editar el vino ${p.nombre}`, datos: { operacion: "editar", id: p.id, valores: v.value, ...(enCarta !== null && { on_list: enCarta }) } },
+      propuesta: { tipo: "vino", texto: `${enc} Editar el vino ${p.nombre}`, datos: { operacion: "editar", id: p.id, valores: v.value, ...(enCarta !== null && { on_list: enCarta }) }, ...det },
     };
   },
   async ejecutar(ctx, datos) {

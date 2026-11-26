@@ -20,11 +20,14 @@ export type Correr = (params: {
 /** Falla del modelo; `message` es un tipo fijo, lo único que se registra. */
 export class FallaChat extends Error {}
 
+// Solo pantallas que el dueño puede abrir: el link no puede llevarlo a una que no ve.
+const DEL_DUENO = MODULES.filter((m) => m.roles.includes("dueno"));
+
 const FORMATO = {
   type: "object",
   properties: {
     lineas: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 6, description: "Un punto corto por línea." },
-    modulo: { anyOf: [{ type: "string", enum: MODULES.map((m) => m.key) }, { type: "null" }], description: "Pantalla que corresponde, o null." },
+    modulo: { anyOf: [{ type: "string", enum: DEL_DUENO.map((m) => m.key) }, { type: "null" }], description: "Pantalla que corresponde, o null." },
   },
   required: ["lineas", "modulo"],
   additionalProperties: false,
@@ -129,6 +132,6 @@ export async function responderChat(
   const lineas = conSaludo(puntos, dueno(ctx), hoy);
   const { input_tokens, output_tokens, cache_read_input_tokens } = r.usage;
   await guardar(ctx, { de: "asistente", texto: lineas.join("\n"), tokens: { in: input_tokens, out: output_tokens, cache: cache_read_input_tokens } });
-  const m = MODULES.find((x) => x.key === salida.modulo);
+  const m = DEL_DUENO.find((x) => x.key === salida.modulo);
   return { lineas, link: m ? { href: `/${ctx.tenant.restaurant.slug}/${m.key}`, label: m.label } : null, propuestas };
 }

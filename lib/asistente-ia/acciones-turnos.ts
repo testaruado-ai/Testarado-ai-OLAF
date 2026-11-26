@@ -1,6 +1,6 @@
 import { isoWeekday } from "@/components/finanzas/types";
 import { defaultEnd, fmtTime, type Shift } from "@/components/horarios/horario";
-import { suggestWeeks } from "@/components/horarios/sugerir";
+import { avisoText, suggestWeeks } from "@/components/horarios/sugerir";
 import { addToOrder, ensureOrder } from "@/components/pedido/orden";
 import { num } from "@/lib/format";
 import { HIST_WEEKS, learn, MIN_WEEKS, suggest, type HistRow } from "@/lib/reglas/pedido";
@@ -87,15 +87,20 @@ export const SEMANA: Accion = {
     const nombre = new Map((people ?? []).map((p) => [p.id, p.name]));
     const porDia = new Map<string, string[]>();
     for (const r of res.rows) porDia.set(r.day, [...(porDia.get(r.day) ?? []), `${nombre.get(r.staff_id) ?? "?"} ${r.starts_at}–${fin(r.ends_at)}`]);
-    const detalle = [...porDia].map(([dia, l]) => {
-      const [sem, n] = diaCorto(dia).split(" ");
-      return `${sem[0].toUpperCase()}${sem.slice(1)} ${n}: ${l.join(", ")}`;
-    });
+    // Los avisos (días con menos gente que de costumbre) van primero, como en el diálogo de Horarios.
+    const detalle = [
+      ...res.avisos.map(avisoText),
+      ...[...porDia].map(([dia, l]) => {
+        const [sem, n] = diaCorto(dia).split(" ");
+        return `${sem[0].toUpperCase()}${sem.slice(1)} ${n}: ${l.join(", ")}`;
+      }),
+    ];
+    const avisos = res.avisos.length ? `, ${plural(res.avisos.length, "aviso", "avisos")}` : "";
     return {
       ok: true,
       propuesta: {
         tipo: "semana",
-        texto: `${encabezado(dueno(ctx))} Guardar ${plural(res.rows.length, "turno", "turnos")} del ${diaMes(res.days[0])} al ${diaMes(res.days[res.days.length - 1])}`,
+        texto: `${encabezado(dueno(ctx))} Guardar ${plural(res.rows.length, "turno", "turnos")} del ${diaMes(res.days[0])} al ${diaMes(res.days[res.days.length - 1])}${avisos}`,
         datos: { rows: res.rows },
         detalle,
       },
@@ -156,7 +161,10 @@ export const PEDIDO: Accion = {
         if (!o || !txt(o.nombre) || typeof o.cantidad !== "number" || !(o.cantidad > 0) || !Number.isFinite(o.cantidad)) return falla("Dime el nombre y la cantidad de cada producto.");
         const p = await uno(ctx, "producto", String(o.nombre), "No está en el catálogo; dalo de alta en Pedido.");
         if (esFallo(p)) return p;
-        pedidos.push({ id: p.id, qty: o.cantidad });
+        // El mismo producto dos veces es una sola línea: addToOrder guardaría solo una.
+        const mismo = pedidos.find((x) => x.id === p.id);
+        if (mismo) mismo.qty += o.cantidad;
+        else pedidos.push({ id: p.id, qty: o.cantidad });
       }
       nombres = await productos(ctx, pedidos.map((p) => p.id));
       for (const p of pedidos) {

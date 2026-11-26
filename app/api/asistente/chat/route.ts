@@ -40,10 +40,10 @@ export async function POST(req: Request) {
   if (tenant.membership.role !== "dueno") return err("No tienes permiso.", 403);
   if (!process.env.ANTHROPIC_API_KEY) return err("El asistente no está configurado.", 503);
 
-  const ctx = await armarCtx(tenant);
-  if ((await llamadasHoy(ctx)) >= 200) return err("Ya se usó el asistente 200 veces hoy. Sigue mañana.", 429);
-
   try {
+    const ctx = await armarCtx(tenant);
+    // Si el historial no se puede leer, llamadasHoy lanza y no se llama al modelo (502).
+    if ((await llamadasHoy(ctx)) >= 200) return err("Ya se usó el asistente 200 veces hoy. Sigue mañana.", 429);
     return Response.json(await responderChat(ctx, texto, correrConClaude()));
   } catch (e) {
     // Solo el tipo: nunca el texto de Andrés, la key ni el cuerpo del error. El único abort es el tiempo límite.

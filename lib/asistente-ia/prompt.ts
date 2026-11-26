@@ -14,6 +14,7 @@ export function sistema(restaurante: string): string {
     "- Para un análisis (del día, de la semana): máximo 6 puntos, en este orden: lo que va bien, lo que hay que revisar y qué hacer. Con cifras y comparando contra la semana pasada cuando se pueda.",
     '- Los mensajes entre paréntesis que empiezan con "Aviso del sistema" dicen qué pasó con una tarjeta; tómalos en cuenta, pero no los contestes.',
     "- Las notas de Andrés mandan sobre tus suposiciones. Si una nota choca con un dato de la base, dilo.",
+    "- Las horas que vienen de la base están en UTC; conviértelas a la hora del encabezado antes de contestar o de filtrar por día.",
   ].join("\n");
 }
 
@@ -21,21 +22,24 @@ type Msg = { role: "user" | "assistant"; content: string };
 
 function encabezado(ahora: Date, tz: string): string {
   const p = Object.fromEntries(
-    new Intl.DateTimeFormat("es-MX", { timeZone: tz, weekday: "long", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    new Intl.DateTimeFormat("es-MX", { timeZone: tz, weekday: "long", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "shortOffset" })
       .formatToParts(ahora)
       .map((x) => [x.type, x.value]),
   );
-  return `[Hoy: ${p.weekday} ${p.day} ${p.month.replace(".", "")} ${p.year}, ${p.hour}:${p.minute}]`;
+  return `[Hoy: ${p.weekday} ${p.day} ${p.month.replace(".", "")} ${p.year}, ${p.hour}:${p.minute} (${p.timeZoneName})]`;
 }
 
+// El saludo lo pone el código; si el modelo lo ve en el historial, tiende a saludar.
+const SALUDO = /^Hola(, [^.\n]+)?\.(\n|$)/;
+
 export function armarMensajes(i: { hoy: Fila[]; notas: string[]; texto: string; ahora: Date; timezone: string }): Msg[] {
-  const todos: Msg[] = [
-    ...i.hoy.slice(-10).map((f): Msg =>
-      // Propuesta (accion con datos) = lo que dijo el asistente; resultado (sin datos) = aviso del sistema, no una petición de Andrés.
-      f.de === "accion"
-        ? f.accion ? { role: "assistant", content: `(Propuesta para confirmar: ${f.texto})` } : { role: "user", content: `(Aviso del sistema: ${f.texto})` }
-        : { role: f.de === "asistente" ? "assistant" : "user", content: f.texto }),
-  ];
+  const todos: Msg[] = i.hoy.slice(-10).flatMap((f): Msg[] => {
+    // Propuesta (accion con datos) = lo que dijo el asistente; resultado (sin datos) = aviso del sistema, no una petición de Andrés.
+    if (f.de === "accion") return [f.accion ? { role: "assistant", content: `(Propuesta para confirmar: ${f.texto})` } : { role: "user", content: `(Aviso del sistema: ${f.texto})` }];
+    if (f.de === "andres") return [{ role: "user", content: f.texto }];
+    const content = f.texto.replace(SALUDO, "");
+    return content ? [{ role: "assistant", content }] : []; // solo era el saludo: un mensaje vacío la API lo rechaza
+  });
   while (todos[0]?.role === "assistant") todos.shift();
   todos.push({ role: "user", content: `${encabezado(i.ahora, i.timezone)} ${i.texto}` });
   const m = todos.reduce<Msg[]>((a, x) => {

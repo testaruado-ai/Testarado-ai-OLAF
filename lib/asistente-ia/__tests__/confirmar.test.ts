@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Ctx } from "../tipos";
 
 const ejecutar = vi.hoisted(() => vi.fn());
@@ -13,8 +13,8 @@ const fila = (p: Partial<F> = {}): F => ({
   accion: { tipo: "nota", texto: "Andrés, ¿está bien? Nota", datos: { x: 1 } }, texto: "Andrés, ¿está bien? Nota", ...p,
 });
 
-/** Tabla en memoria: select/update filtran por eq; insert agrega. */
-function armar(filas: F[]) {
+/** Tabla en memoria: select/update filtran por eq; insert agrega. `falla`: el insert del resultado o el update a fallo dan error. */
+function armar(filas: F[], falla: { guardar?: boolean; aFallo?: boolean } = {}) {
   const insertados: Record<string, unknown>[] = [];
   const from = () => {
     let modo = "select";
@@ -26,8 +26,9 @@ function armar(filas: F[]) {
       insert: (r: Record<string, unknown>) => (insertados.push(r), (modo = "insert"), b),
       eq: (k: string, v: unknown) => (filtros.push([k, v]), b),
       maybeSingle: () => Promise.resolve({ data: filas.find((f) => filtros.every(([k, v]) => f[k as keyof F] === v)) ?? null }),
-      single: () => Promise.resolve({ data: { id: "m" }, error: null }),
+      single: () => Promise.resolve(falla.guardar ? { data: null, error: { code: "x" } } : { data: { id: "m" }, error: null }),
       then: (ok: (r: unknown) => unknown) => {
+        if (modo === "update" && cambios.estado === "fallo" && falla.aFallo) return Promise.resolve({ data: null, error: { code: "x" } }).then(ok);
         const hit = filas.filter((f) => filtros.every(([k, v]) => f[k as keyof F] === v));
         if (modo === "update") hit.forEach((f) => Object.assign(f, cambios));
         return Promise.resolve({ data: hit.map((f) => ({ id: f.id })), error: null }).then(ok);
@@ -44,6 +45,7 @@ function armar(filas: F[]) {
 }
 
 beforeEach(() => ejecutar.mockReset().mockResolvedValue({ ok: true }));
+afterEach(() => vi.restoreAllMocks());
 
 describe("confirmar", () => {
   it("Sí ejecuta una vez", async () => {
@@ -83,6 +85,23 @@ describe("confirmar", () => {
     expect(await confirmar(ctx, "a1", true)).toEqual({ estado: "fallo", mensaje: "No se pudo. Ábrelo en la pantalla." });
     expect(filas[0].estado).toBe("fallo");
     expect(insertados[0]).toMatchObject({ texto: "Andrés confirmó: Andrés, ¿está bien? Nota. No se pudo." });
+  });
+
+  it("si ya se hizo pero no se guarda el mensaje del resultado, igual es hecha", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const filas = [fila()];
+    const { ctx } = armar(filas, { guardar: true });
+    expect(await confirmar(ctx, "a1", true)).toEqual({ estado: "hecha", mensaje: "Hecho." });
+    expect(filas[0].estado).toBe("hecha");
+    expect(log.mock.calls).toEqual([["asistente", "historial"]]);
+  });
+
+  it("si no se puede marcar fallo, igual regresa fallo y lo registra", async () => {
+    ejecutar.mockResolvedValue({ ok: false });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { ctx } = armar([fila()], { aFallo: true, guardar: true });
+    expect((await confirmar(ctx, "a1", true)).estado).toBe("fallo");
+    expect(log.mock.calls).toEqual([["asistente", "historial"], ["asistente", "historial"]]);
   });
 
   it("tipo desconocido es fallo", async () => {

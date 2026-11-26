@@ -5,7 +5,7 @@ import { ACCIONES } from "../acciones";
 import type { Ctx } from "../tipos";
 import { dbFalsa } from "./db-falsa";
 
-vi.mock("@/components/horarios/sugerir", () => ({ suggestWeeks: vi.fn() }));
+vi.mock("@/components/horarios/sugerir", async (o) => ({ ...(await o<typeof import("@/components/horarios/sugerir")>()), suggestWeeks: vi.fn() }));
 vi.mock("@/components/pedido/orden", () => ({ ensureOrder: vi.fn(), addToOrder: vi.fn() }));
 
 const armar = (resp: Parameters<typeof dbFalsa>[0]) => {
@@ -102,6 +102,20 @@ describe("semana", () => {
     expect(r.propuesta.datos.rows).toHaveLength(3);
   });
 
+  it("semana con avisos los cuenta y los pone en el detalle", async () => {
+    sug.mockReturnValue({
+      days: DIAS,
+      rows: [{ staff_id: "s1", day: "2026-11-30", starts_at: "08:00", ends_at: "16:00" }],
+      avisos: [{ day: "2026-12-03", area: "cocina", kind: "cierre", n: 1, usual: 2 }],
+    });
+    const { ctx } = armar({ staff_roster: roster, shifts: { data: [] } });
+    const r = await ACCIONES.semana.proponer(ctx, {});
+    expect(r).toMatchObject({ ok: true });
+    if (!r.ok) return;
+    expect(r.propuesta.texto).toMatch(/1 turno del 30 nov al 6 dic, 1 aviso$/);
+    expect(r.propuesta.detalle).toContain("Jue 3 · Cocina: 1 al cierre (normalmente 2)");
+  });
+
   it("semana lee los turnos igual que el diálogo (desde 8 semanas atrás, con tope)", async () => {
     sug.mockReturnValue({ days: DIAS, rows: [], avisos: [] });
     const a = armar({ staff_roster: roster, shifts: { data: [] } });
@@ -157,6 +171,16 @@ describe("pedido", () => {
     if (!r.ok) return;
     expect(r.propuesta.detalle).toEqual(["Aceite — 2 caja", "Harina — 3 costal"]);
     expect(r.propuesta.datos.items).toEqual([{ product_id: "p1", qty: 2, unit: "caja" }, { product_id: "p2", qty: 3, unit: "costal" }]);
+  });
+
+  it("pedido con el mismo producto dos veces junta en una línea", async () => {
+    const { ctx } = armar({ products: { data: [aceite] }, orders: { data: [] } });
+    const r = await ACCIONES.pedido.proponer(ctx, { modo: "productos", productos: [{ nombre: "Aceite", cantidad: 2 }, { nombre: "aceite", cantidad: 1 }] });
+    expect(r).toMatchObject({ ok: true });
+    if (!r.ok) return;
+    expect(r.propuesta.detalle).toEqual(["Aceite — 3 caja"]);
+    expect(r.propuesta.datos.items).toEqual([{ product_id: "p1", qty: 3, unit: "caja" }]);
+    expect(r.propuesta.texto).toContain("Agregar 1 producto al pedido");
   });
 
   const hist = (semanas: string[]) =>
