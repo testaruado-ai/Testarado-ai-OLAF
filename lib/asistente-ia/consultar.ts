@@ -37,6 +37,7 @@ const IDS = Object.keys(TABLAS) as TablaId[];
 export type Filtro = { columna: string; op: "eq" | "gte" | "lte" | "ilike" | "in"; valor: string | number | boolean | (string | number)[] };
 
 const TOPE = 50;
+const OPS: unknown[] = ["eq", "gte", "lte", "ilike", "in"];
 
 export async function consultar(
   ctx: Ctx,
@@ -45,22 +46,33 @@ export async function consultar(
   if (!Object.hasOwn(TABLAS, input.tabla)) return { error: "Tabla no permitida." };
   const def: Def = TABLAS[input.tabla as TablaId];
   const filtros = input.filtros ?? [];
+  const obj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null;
+  if (!Array.isArray(filtros) || !filtros.every((f) => obj(f) && typeof f.columna === "string")) return { error: "Consulta mal formada." };
+  if (input.orden !== undefined && !(obj(input.orden) && typeof input.orden.columna === "string" && typeof input.orden.asc === "boolean")) {
+    return { error: "Consulta mal formada." };
+  }
+  for (const f of filtros) if (!OPS.includes(f.op)) return { error: `Operador no permitido: ${String(f.op)}.` };
   for (const c of [...filtros.map((f) => f.columna), ...(input.orden ? [input.orden.columna] : [])]) {
     if (!def.columnas.includes(c)) return { error: `Columna no permitida: ${c}.` };
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- la tabla se elige en tiempo de ejecución
-  let q: any = ctx.db.from(input.tabla as never).select(def.select, { count: "exact" }).eq("restaurant_id", ctx.tenant.restaurant.id);
-  for (const f of filtros) {
-    if (f.op === "ilike") q = q.ilike(f.columna, `%${String(f.valor).replace(/[\\%_]/g, "\\$&")}%`);
-    else if (f.op === "in") q = q.in(f.columna, Array.isArray(f.valor) ? f.valor : [f.valor]);
-    else q = q[f.op](f.columna, f.valor);
+  let data: unknown, error: unknown, count: number | null | undefined;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- la tabla se elige en tiempo de ejecución
+    let q: any = ctx.db.from(input.tabla as never).select(def.select, { count: "exact" }).eq("restaurant_id", ctx.tenant.restaurant.id);
+    for (const f of filtros) {
+      if (f.op === "ilike") q = q.ilike(f.columna, `%${String(f.valor).replace(/[\\%_]/g, "\\$&")}%`);
+      else if (f.op === "in") q = q.in(f.columna, Array.isArray(f.valor) ? f.valor : [f.valor]);
+      else q = q[f.op](f.columna, f.valor);
+    }
+    if (input.orden) q = q.order(input.orden.columna, { ascending: input.orden.asc });
+    const limite = Math.min(Math.max(Math.floor(input.limite ?? TOPE) || TOPE, 1), TOPE);
+    ({ data, error, count } = await q.limit(limite));
+  } catch {
+    return { error: "No se pudo consultar." };
   }
-  if (input.orden) q = q.order(input.orden.columna, { ascending: input.orden.asc });
-  const limite = Math.min(Math.max(Math.floor(input.limite ?? TOPE) || TOPE, 1), TOPE);
-  const { data, error, count } = await q.limit(limite);
   if (error) return { error: "No se pudo consultar." };
-  const filas = (data ?? []) as unknown[];
+  const filas = ((data as unknown[] | null) ?? []) as unknown[];
   return { filas, total: count ?? filas.length };
 }
 

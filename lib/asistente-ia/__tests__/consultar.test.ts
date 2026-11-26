@@ -52,4 +52,24 @@ describe("consultar", () => {
     await consultar(ctx, { tabla: "staff", filtros: [{ columna: "name", op: "ilike", valor: "50%" }] });
     expect(llamo(db, "ilike")[0].args).toEqual(["name", "%50\\%%"]);
   });
+
+  it("rechaza operador no permitido", async () => {
+    const { ctx } = armar();
+    const f = [{ columna: "name", op: "neq", valor: "x" }] as never;
+    expect(await consultar(ctx, { tabla: "staff", filtros: f })).toEqual({ error: "Operador no permitido: neq." });
+  });
+
+  it("rechaza forma mal formada", async () => {
+    const { ctx } = armar();
+    expect(await consultar(ctx, { tabla: "staff", filtros: "x" as never })).toEqual({ error: "Consulta mal formada." });
+    expect(await consultar(ctx, { tabla: "staff", orden: { asc: true } as never })).toEqual({ error: "Consulta mal formada." });
+    expect(await consultar(ctx, { tabla: "staff", orden: { columna: "monthly_salary", asc: true } })).toEqual({
+      error: "Columna no permitida: monthly_salary.",
+    });
+  });
+
+  it("error de la base no lanza", async () => {
+    const { ctx } = armar({ staff: { data: null, error: { message: "x" } } });
+    expect(await consultar(ctx, { tabla: "staff" })).toEqual({ error: "No se pudo consultar." });
+  });
 });
