@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { armarMensajes, sistema } from "../prompt";
+import type { Fila } from "../historial";
+
+const fila = (i: number, de: Fila["de"] = i % 2 ? "asistente" : "andres"): Fila =>
+  ({ id: String(i), restaurant_id: "r", user_id: "u", at: "2026-11-26T20:00:00Z", de, texto: `m${i}`, accion: null, estado: null, tokens_in: null, tokens_out: null, tokens_cache: null });
+const base = { notas: [], texto: "nuevo", ahora: new Date("2026-11-27T05:30:00Z"), timezone: "America/Mexico_City" };
+
+describe("sistema", () => {
+  it("no cambia entre llamadas ni lleva fecha", () => {
+    expect(sistema("Olaf")).toBe(sistema("Olaf"));
+    expect(sistema("Olaf")).not.toMatch(/2026|\d{1,2}:\d{2}/);
+  });
+  it("prohíbe saludar", () => expect(sistema("Olaf")).toContain("Nunca saludes"));
+});
+
+describe("armarMensajes", () => {
+  it("solo los últimos 10 mas la nueva", () => {
+    const hoy = Array.from({ length: 14 }, (_, i) => fila(i + 1, i % 2 ? "asistente" : "andres"));
+    const m = armarMensajes({ ...base, hoy });
+    expect(m.length).toBe(11);
+    expect(m[0].content).toContain("m5");
+    expect(m[0].content).not.toContain("m4");
+    expect(m.at(-1)!.content).toContain("nuevo");
+  });
+  it("filas accion van como user y los turnos seguidos se juntan", () => {
+    const m = armarMensajes({ ...base, hoy: [fila(0, "andres"), fila(1, "accion"), fila(2, "asistente")] });
+    expect(m.map((x) => x.role)).toEqual(["user", "assistant", "user"]);
+    expect(m[0].content).toContain("m0\n\nm1");
+  });
+  it("fecha en el mensaje nuevo, zona del restaurante", () => {
+    const m = armarMensajes({ ...base, hoy: [] });
+    expect(m.at(-1)!.content.startsWith("[Hoy: jueves 26 nov 2026, 23:30]")).toBe(true);
+  });
+  it("notas al inicio", () => {
+    const m = armarMensajes({ ...base, notas: ["El limón es de Lupita"], hoy: [fila(0, "andres")] });
+    expect(m[0].content.startsWith("Notas de Andrés:\n- El limón es de Lupita")).toBe(true);
+  });
+});
