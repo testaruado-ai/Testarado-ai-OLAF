@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { ACCIONES, encabezado } from "../acciones";
+import { normalizar } from "../nombres";
+import type { Ctx } from "../tipos";
+import { dbFalsa } from "./db-falsa";
+
+const armar = (resp: Parameters<typeof dbFalsa>[0]) => {
+  const db = dbFalsa(resp);
+  const ctx = { tenant: { restaurant: { id: "r1" }, membership: { display_name: "Andrés" } }, db, hoy: "2026-11-26" } as unknown as Ctx;
+  return { db, ctx };
+};
+const llamo = (db: ReturnType<typeof dbFalsa>, m: string) => db.llamadas.filter((l) => l.metodo === m);
+const acc = (t: keyof typeof ACCIONES) => ACCIONES[t]!;
+
+describe("acciones del asistente", () => {
+  it("normalizar quita acentos", () => {
+    expect(normalizar(" José ")).toBe("jose");
+  });
+
+  it("encabezado con y sin nombre", () => {
+    expect(encabezado("Andrés")).toBe("Andrés, ¿está bien?");
+    expect(encabezado(null)).toBe("¿Está bien?");
+  });
+
+  it("persona ambigua regresa opciones", async () => {
+    const { ctx } = armar({ staff: { data: [{ id: "1", name: "Luis Pérez" }, { id: "2", name: "Luis Mora" }] } });
+    expect(await acc("tarea_extra").proponer(ctx, { persona: "Luis", dia: "2026-11-27", texto: "X" })).toEqual({
+      ok: false,
+      mensaje: "Hay 2 con ese nombre: ¿cuál?",
+      opciones: ["Luis Pérez", "Luis Mora"],
+    });
+  });
+
+  it("no asigna a quien ya no trabaja", async () => {
+    const { db, ctx } = armar({ staff: { data: [] } });
+    expect(await acc("tarea_extra").proponer(ctx, { persona: "Edras", dia: "2026-11-27", texto: "X" })).toEqual({
+      ok: false,
+      mensaje: "No encontré a nadie activo con ese nombre.",
+    });
+    expect(llamo(db, "eq").some((l) => l.args[0] === "active" && l.args[1] === true)).toBe(true);
+  });
+
+  it("tarea extra arma texto y datos", async () => {
+    const { ctx } = armar({ staff: { data: [{ id: "s1", name: "Edras" }] } });
+    const r = await acc("tarea_extra").proponer(ctx, { persona: "edras", dia: "2026-11-27", texto: "Limpiar cámara" });
+    expect(r).toMatchObject({ ok: true });
+    if (!r.ok) return;
+    expect(r.propuesta.texto).toBe("Andrés, ¿está bien? Tarea extra para Edras, vie 27 nov: Limpiar cámara");
+    expect(r.propuesta.datos).toEqual({ staff_id: "s1", day: "2026-11-27", texto: "Limpiar cámara" });
+  });
+
+  it("ejecutar tarea extra llama asignar_extra", async () => {
+    const a = armar({ asignar_extra: { data: "id" } });
+    const datos = { staff_id: "s1", day: "2026-11-27", texto: "Limpiar cámara" };
+    expect(await acc("tarea_extra").ejecutar(a.ctx, datos)).toEqual({ ok: true });
+    expect(llamo(a.db, "rpc")[0].args).toEqual(["asignar_extra", { p_restaurant: "r1", p_staff: "s1", p_day: "2026-11-27", p_texto: "Limpiar cámara" }]);
+    const b = armar({ asignar_extra: { data: null, error: { message: "no" } } });
+    expect(await acc("tarea_extra").ejecutar(b.ctx, datos)).toEqual({ ok: false });
+  });
+
+  it("datos inventados no ejecutan", async () => {
+    const { db, ctx } = armar({});
+    expect(await acc("tarea_extra").ejecutar(ctx, { staff_id: 5 })).toEqual({ ok: false });
+    expect(llamo(db, "rpc")).toHaveLength(0);
+  });
+
+  it("proveedor borrar avisa lo afectado", async () => {
+    const { ctx } = armar({ suppliers: { data: [{ id: "p1", name: "Distribuidora" }] }, products: { data: null, count: 12 }, wines: { data: null, count: 3 } });
+    const r = await acc("proveedor").proponer(ctx, { operacion: "borrar", nombre: "Distribuidora", nuevo_nombre: null, telefono: null, email: null });
+    expect(r.ok && r.propuesta.texto).toContain("12 productos y 3 vinos se quedan sin proveedor");
+  });
+
+  it("vino con pedidos no ofrece borrar", async () => {
+    const { ctx } = armar({ wines: { data: [{ id: "w1", name: "Malbec", winery: null, grape: null, color: "tinto" }] }, wine_order_lines: { data: null, count: 2 } });
+    const r = await acc("vino").proponer(ctx, { operacion: "borrar", nombre: "Malbec" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.propuesta.datos).toMatchObject({ operacion: "editar", id: "w1", on_list: false });
+    expect(r.propuesta.texto).toContain("Ya tiene pedidos");
+  });
+
+  it("vino rechaza precio", () => {
+    const props = Object.keys((acc("vino").schema as { properties: object }).properties);
+    for (const k of ["precio", "costo", "stock"]) expect(props).not.toContain(k);
+  });
+
+  it("0 filas es fallo", async () => {
+    const { ctx } = armar({ shortages: { data: [] } });
+    expect(await acc("faltante").ejecutar(ctx, { ids: ["a"], estado: "aprobado" })).toEqual({ ok: false });
+  });
+
+  it("faltantes de un área en una tarjeta", async () => {
+    const filas = [1, 2, 3].map((n) => ({ id: `f${n}`, description: `Limón ${n}`, area: "barra" }));
+    const { db, ctx } = armar({ shortages: { data: filas } });
+    const r = await acc("faltante").proponer(ctx, { descripcion: null, area: "barra", estado: "aprobado" });
+    expect(r.ok && r.propuesta.detalle).toHaveLength(3);
+    if (!r.ok) return;
+    const ej = armar({ shortages: { data: [{ id: "f1" }, { id: "f2" }, { id: "f3" }] } });
+    expect(await acc("faltante").ejecutar(ej.ctx, r.propuesta.datos)).toEqual({ ok: true });
+    expect(llamo(ej.db, "in")[0].args).toEqual(["id", ["f1", "f2", "f3"]]);
+    expect(llamo(db, "update")).toHaveLength(0);
+  });
+
+  it("nota de más de 200 se rechaza", async () => {
+    const { ctx } = armar({});
+    expect((await acc("nota").proponer(ctx, { operacion: "recordar", texto: "x".repeat(201) })).ok).toBe(false);
+  });
+});
