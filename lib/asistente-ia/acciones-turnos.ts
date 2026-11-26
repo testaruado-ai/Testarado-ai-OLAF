@@ -5,7 +5,7 @@ import { addToOrder, ensureOrder } from "@/components/pedido/orden";
 import { num } from "@/lib/format";
 import { HIST_WEEKS, learn, MIN_WEEKS, suggest, type HistRow } from "@/lib/reglas/pedido";
 import { parseWeek, shiftWeek, weekStart } from "@/lib/reglas/semana";
-import { cambio, diaCorto, dueno, encabezado, esDia, esFallo, falla, NOK, nulo, obj, schema, sdb, txt, uno } from "./ayudas";
+import { cambio, diaCorto, dueno, encabezado, esDia, esFallo, falla, NOK, nulo, nuloEnum, obj, schema, sdb, txt, uno } from "./ayudas";
 import { leer } from "./nombres";
 import type { Accion, Ctx } from "./tipos";
 
@@ -136,7 +136,7 @@ export const PEDIDO: Accion = {
     productos: nulo("array", {
       items: { type: "object", properties: { nombre: { type: "string" }, cantidad: { type: "number" } }, required: ["nombre", "cantidad"], additionalProperties: false },
     }),
-    area: nulo("string", { enum: ["cocina", "limpieza", null] }),
+    area: nuloEnum(["cocina", "limpieza"]),
   }),
   async proponer(ctx, input) {
     const i = obj(input);

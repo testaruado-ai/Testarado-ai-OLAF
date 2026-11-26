@@ -15,6 +15,7 @@ export const esDia = (v: unknown): v is string => typeof v === "string" && /^\d{
 export const cambio = (r: { data: unknown[] | null; error: unknown }) => ({ ok: !r.error && (r.data?.length ?? 0) > 0 });
 
 export const nulo = (type: string, extra: Record<string, unknown> = {}) => ({ type: [type, "null"], ...extra });
+export const nuloEnum = (values: string[], extra: Record<string, unknown> = {}) => ({ anyOf: [{ type: "string", enum: values }, { type: "null" }], ...extra });
 export const schema = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
 /** "vie 27 nov" */

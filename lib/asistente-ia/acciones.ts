@@ -1,7 +1,7 @@
 import { AREAS as AREAS_FALTANTES } from "@/components/faltantes/types";
 import { AREAS_TAREAS } from "@/components/tareas/types";
 import { validarVino } from "@/components/vinos/vino";
-import { cambio, diaCorto, dueno, encabezado, esDia, esFallo, falla, nulo, NOK, obj, opt, schema, sdb, txt, uno } from "./ayudas";
+import { cambio, diaCorto, dueno, encabezado, esDia, esFallo, falla, nulo, nuloEnum, NOK, obj, opt, schema, sdb, txt, uno } from "./ayudas";
 import { ErrorLectura, leer, normalizar } from "./nombres";
 import { PEDIDO, SEMANA, TURNO } from "./acciones-turnos";
 import type { Accion, Tipo } from "./tipos";
@@ -63,7 +63,7 @@ const ANTERIOR: Record<string, string> = { aprobado: "capturado", pedido: "aprob
 const faltante: Accion = {
   tipo: "faltante",
   descripcion: "Pasar faltantes al siguiente estado: por descripción, o todos los de un área.",
-  schema: schema({ descripcion: nulo("string"), area: nulo("string", { enum: [...AREAS_FALTANTES.map((a) => a.key as string), null] }), estado: { type: "string", enum: Object.keys(ANTERIOR) } }),
+  schema: schema({ descripcion: nulo("string"), area: nuloEnum(AREAS_FALTANTES.map((a) => a.key as string)), estado: { type: "string", enum: Object.keys(ANTERIOR) } }),
   async proponer(ctx, input) {
     const i = obj(input);
     const estado = typeof i?.estado === "string" ? i.estado : "";

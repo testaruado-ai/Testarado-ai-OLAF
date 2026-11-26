@@ -111,8 +111,22 @@ describe("acciones del asistente", () => {
     const { ctx } = armar({ shortages: { data: [{ id: "f1", description: "Cloro", area: "limpieza" }, { id: "f2", description: "Jabón", area: "limpieza" }] } });
     const r = await acc("faltante").proponer(ctx, { descripcion: null, area: "limpieza", estado: "aprobado" });
     expect(r.ok && r.propuesta.detalle).toHaveLength(2);
-    const enumArea = (acc("faltante").schema as { properties: { area: { enum: unknown[] } } }).properties.area.enum;
-    expect(enumArea).toEqual([...AREAS_FALTANTES.map((a) => a.key), null]);
+    const enumArea = (acc("faltante").schema as { properties: { area: { anyOf: { enum?: unknown[] }[] } } }).properties.area.anyOf[0].enum;
+    expect(enumArea).toEqual(AREAS_FALTANTES.map((a) => a.key));
+  });
+
+  it("ningún schema mezcla enum con type arreglo", () => {
+    const malos: string[] = [];
+    const ver = (n: unknown, ruta: string): void => {
+      if (!n || typeof n !== "object") return;
+      const o = n as Record<string, unknown>;
+      if (o.enum && Array.isArray(o.type)) malos.push(ruta);
+      Object.entries((o.properties as object) ?? {}).forEach(([k, v]) => ver(v, `${ruta}.${k}`));
+      ver(o.items, `${ruta}[]`);
+      ((o.anyOf as unknown[]) ?? []).forEach((v, i) => ver(v, `${ruta}|${i}`));
+    };
+    Object.entries(ACCIONES).forEach(([k, a]) => ver(a!.schema, k));
+    expect(malos).toEqual([]);
   });
 
   it("error de lectura no se disfraza de no encontrado", async () => {

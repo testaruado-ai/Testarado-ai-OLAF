@@ -24,7 +24,7 @@ const FORMATO = {
   type: "object",
   properties: {
     lineas: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 6, description: "Un punto corto por línea." },
-    modulo: { type: ["string", "null"], enum: [...MODULES.map((m) => m.key), null], description: "Pantalla que corresponde, o null." },
+    modulo: { anyOf: [{ type: "string", enum: MODULES.map((m) => m.key) }, { type: "null" }], description: "Pantalla que corresponde, o null." },
   },
   required: ["lineas", "modulo"],
   additionalProperties: false,
