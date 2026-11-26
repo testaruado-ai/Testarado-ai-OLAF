@@ -58,3 +58,16 @@ export async function cargarNotas(ctx: Ctx): Promise<string[]> {
     .order("created_at", { ascending: true });
   return (data ?? []).map((n) => n.texto);
 }
+
+/** Deja una pregunta rápida (botón o resumen) en el historial. Devuelve el saludo si es la primera respuesta del día; nunca lanza. */
+export async function guardarRapida(ctx: Ctx, etiqueta: string, lineas: string[]): Promise<string | undefined> {
+  try {
+    const nombre = ctx.tenant.membership.display_name;
+    const saludo = conSaludo([], nombre, await cargarHoy(ctx))[0]; // antes de guardar: decide si es la primera
+    await guardar(ctx, { de: "andres", texto: etiqueta });
+    await guardar(ctx, { de: "asistente", texto: [saludo, ...lineas].filter(Boolean).join("\n") });
+    return saludo;
+  } catch {
+    console.error("asistente", "historial");
+  }
+}

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { ESQUEMA_BOT, hechos, limpio, paraIA, sistemaBot, validarBot } from "@/lib/ia/bot";
+import { guardarRapida } from "@/lib/asistente-ia/historial";
 import { generarJSON, IAError } from "@/lib/ia/gemini";
 import { diaLaboral } from "@/lib/reglas/asistencia";
 import { armarResumen, porRevisar } from "@/lib/resumen";
@@ -29,7 +30,8 @@ export async function POST(req: Request) {
   const body: { slug?: unknown; dia?: unknown; semana?: unknown } | null = await req.json().catch(() => null);
 
   // Fuera de try/catch: redirect() y notFound() lanzan errores que Next debe ver.
-  const { restaurant, membership } = await requireModule(String(body?.slug ?? ""), "actividad");
+  const tenant = await requireModule(String(body?.slug ?? ""), "actividad");
+  const { restaurant, membership } = tenant;
   if (membership.role !== "dueno") return err("No tienes permiso.", 403);
   // Solo los últimos 7 días laborales: cada otro día costaría una llamada más.
   const hoy = diaLaboral(Date.now(), restaurant.settings.timezone);
@@ -43,6 +45,12 @@ export async function POST(req: Request) {
 
   try {
     const supabase = await createClient();
+    // Respuesta con contenido: queda en el historial del chat y lleva el saludo si es la primera del día.
+    const dar = async (o: { linea?: string | null; revisar: string[]; bien: string[] }) => {
+      const etiqueta = semana ? "Resumen de la semana" : dia === hoy ? "Resumen de hoy" : "Resumen de ayer";
+      const saludo = await guardarRapida({ tenant, db: supabase, hoy }, etiqueta, [...(o.linea ? [o.linea] : []), ...o.revisar, ...o.bien]);
+      return Response.json(saludo ? { ...o, saludo } : o);
+    };
     let f: { revisar: string[]; bien: string[] };
     if (semana) {
       // La semana son días ya cerrados: si ya hay una guardada con esta versión, sale directo sin recalcular 7 días.
@@ -51,7 +59,7 @@ export async function POST(req: Request) {
         .like("huella", `${VERSION}semana:%`).gte("created_at", new Date(Date.now() - 3_600_000).toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (e0) throw e0;
       const ya = prev && deCache(prev.texto);
-      if (ya) return Response.json(ya);
+      if (ya) return dar(ya);
       const dias = Array.from({ length: 7 }, (_, i) => mueve(dia, i - 6)).filter(abierto);
       const rs = await Promise.all(dias.map((d) => armarResumen(supabase, restaurant, d)));
       // Solo días con venta de ambas semanas, para comparar lo mismo.
@@ -73,7 +81,7 @@ export async function POST(req: Request) {
     const { data: hit, error } = await supabase.from("resumen_bot").select("texto").eq("restaurant_id", restaurant.id).eq("dia", dia).eq("huella", huella).maybeSingle();
     if (error) throw error;
     const guardado = hit && deCache(hit.texto);
-    if (guardado) return Response.json(guardado);
+    if (guardado) return dar(guardado);
 
     // Hechos iguales del mismo día = una sola llamada a Gemini.
     const nombre = membership.display_name?.trim().split(/\s+/)[0];
@@ -97,7 +105,7 @@ export async function POST(req: Request) {
       // 23505: otra pestaña ya guardó la misma huella; no es error.
       if (e && e.code !== "23505") console.error("resumen_bot", e.code); // solo el código; sin caché la próxima vez vuelve a llamar
     }
-    return Response.json(out);
+    return dar(out);
   } catch {
     console.error("resumen_bot", "error");
     return err("No pude preparar el resumen.", 500);

@@ -1,5 +1,8 @@
 import { responder } from "@/lib/asistente";
-import { PREGUNTAS, type PreguntaId } from "@/lib/asistente-temas";
+import { guardarRapida } from "@/lib/asistente-ia/historial";
+import { PREGUNTAS, TEMAS, type PreguntaId } from "@/lib/asistente-temas";
+import { diaLaboral } from "@/lib/reglas/asistencia";
+import { createClient } from "@/lib/supabase/server";
 import { requireModule } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +21,11 @@ export async function GET(req: Request) {
   if (!PREGUNTAS.includes(id as PreguntaId) || esDeIA(id)) return err("Pregunta desconocida.", 400);
 
   try {
-    return Response.json(await responder(tenant, id as Parameters<typeof responder>[1]));
+    const r = await responder(tenant, id as Parameters<typeof responder>[1]);
+    const ctx = { tenant, db: await createClient(), hoy: diaLaboral(Date.now(), tenant.restaurant.settings.timezone) };
+    const etiqueta = TEMAS.flatMap((t) => t.preguntas).find((p) => p.id === id)?.label ?? id;
+    const saludo = await guardarRapida(ctx, etiqueta, r.lineas.length ? r.lineas : r.vacio ? [r.vacio] : []);
+    return Response.json(saludo ? { ...r, lineas: [saludo, ...r.lineas] } : r);
   } catch {
     console.error("asistente", "error");
     return err("No pude revisar eso.", 500);
