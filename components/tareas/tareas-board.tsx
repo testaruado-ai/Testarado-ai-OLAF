@@ -9,7 +9,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { createClient } from "@/lib/supabase/client";
 import { TONES } from "@/components/pedido/tones";
 import { reducirFoto, rutaFoto } from "./foto";
-import { avance, avancesDe, etiquetaArea, etiquetaDia, hhmm, SIN_RED, sumaDias, trabajanHoy, type Avance } from "./tareas";
+import { avance, avancesDe, etiquetaArea, etiquetaDia, hhmm, notaExtra, SIN_RED, sumaDias, trabajanHoy, type Avance } from "./tareas";
 import { AvisarDialog } from "./avisar-dialog";
 import { ExtraDialog } from "./extra-dialog";
 import { Historial } from "./historial";
@@ -78,6 +78,7 @@ export function TareasBoard({ restaurantId, inicial, avancesIniciales, areas, mi
   const peticion = useRef(0); // solo cuenta la respuesta de la ultima carga
   const supabase = createClient();
   const editable = d.day === d.hoy;
+  const verDias = d.dueno || d.cabeza;
 
   /** Sin day = hoy. Otro dia (u hoy de nuevo): todas las areas a la vez, para el avance de cada pestaña. */
   async function cargar(area: AreaTarea, day?: string) {
@@ -98,8 +99,13 @@ export function TareasBoard({ restaurantId, inicial, avancesIniciales, areas, mi
   }
 
   // La app se queda abierta de un dia para otro: al volver a verla, si mostraba hoy, se vuelve a leer hoy.
-  const alVolver = useEffectEvent(() => {
-    if (document.visibilityState === "visible" && d.day === d.hoy) void cargar(d.area);
+  // El personal en "Mañana": si el dia laboral ya cambio (6:00), Mañana pasa a ser Hoy.
+  const alVolver = useEffectEvent(async () => {
+    if (document.visibilityState !== "visible") return;
+    if (d.day === d.hoy) return void cargar(d.area);
+    if (verDias) return;
+    const { data } = await supabase.rpc("tareas_del_dia", { p_restaurant: restaurantId, p_area: d.area, p_day: undefined });
+    if ((data as unknown as DiaTareas | null)?.hoy !== d.hoy) void cargar(d.area);
   });
   useEffect(() => {
     const onVisible = () => alVolver();
@@ -179,7 +185,6 @@ export function TareasBoard({ restaurantId, inicial, avancesIniciales, areas, mi
   const { hechas, total } = avance(d);
   const paraTi = d.extras.filter((e) => e.para === miStaffId);
   const delArea = d.extras.filter((e) => e.para !== miStaffId);
-  const verDias = d.dueno || d.cabeza;
   const puedePasar = verDias && (d.day === d.hoy || d.day === sumaDias(d.hoy, 1));
   const extraRenglon = (e: Extra, nota?: string) => (
     <Renglon key={e.id} texto={e.texto} hecha={e.hecha} nota={nota} tz={timezone} editable={editable} ocupado={ocupado} onMarcar={() => marcarExtra(e)}>
@@ -225,11 +230,21 @@ export function TareasBoard({ restaurantId, inicial, avancesIniciales, areas, mi
             </Button>
           </div>
         ) : (
-          <span className="text-sm font-medium">{etiquetaDia(d)}</span>
+          <div className="flex gap-2" role="group" aria-label="Día">
+            {[{ dia: d.hoy, texto: "Hoy" }, { dia: sumaDias(d.hoy, 1), texto: "Mañana" }].map((b) => (
+              <Button key={b.texto} variant={d.day === b.dia ? "default" : "outline"} className="min-h-11 px-5" aria-pressed={d.day === b.dia} onClick={() => d.day !== b.dia && cargar(d.area, b.dia)}>
+                {b.texto}
+              </Button>
+            ))}
+          </div>
         )}
         <span className={`rounded-full px-3 py-1 text-xs font-medium ${total > 0 && hechas === total ? TONES.ok : TONES.ref}`}>{hechas} de {total}</span>
       </div>
-      {!editable && <p className="text-xs text-muted-foreground">Solo lectura: solo se marca el día de hoy.</p>}
+      {!editable && (
+        <p className="text-xs text-muted-foreground">
+          {!verDias && d.day === sumaDias(d.hoy, 1) ? "Solo para ver. Se activa mañana a las 6:00." : "Solo lectura: solo se marca el día de hoy."}
+        </p>
+      )}
 
       {paraTi.length > 0 && (
         <section className="surface p-4">
@@ -271,7 +286,7 @@ export function TareasBoard({ restaurantId, inicial, avancesIniciales, areas, mi
       {delArea.length > 0 && (
         <section className="surface p-4">
           <h2 className="text-sm font-semibold">Extras del área</h2>
-          <ul>{delArea.map((e) => extraRenglon(e, e.al_area ? `Era de ${e.para_nombre}` : `Para ${e.para_nombre}`))}</ul>
+          <ul>{delArea.map((e) => extraRenglon(e, notaExtra(e, timezone)))}</ul>
         </section>
       )}
 

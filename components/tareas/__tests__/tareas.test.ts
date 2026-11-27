@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dateEs } from "@/lib/format";
-import { avance, avancesDe, estadoPersona, etiquetaArea, etiquetaDia, moverEn, renglonHistorial, trabajanHoy } from "../tareas";
+import { avance, avancesDe, estadoPersona, etiquetaArea, etiquetaDia, diaPermitido, moverEn, notaExtra, renglonHistorial, trabajanHoy } from "../tareas";
 import type { DiaTareas, Movimiento, Persona } from "../types";
 
 const hecha = { por: "Ana", a_las: "2026-11-17T15:05:00Z", foto: null };
@@ -78,4 +78,22 @@ describe("renglonHistorial", () => {
   it("desmarcó sin foto", () => expect(renglonHistorial(m({ accion: "desmarco", quien: "Diana" }), tz)).toBe("10:42 · Diana desmarcó «Revisar tinacos»"));
   it("pasó", () => expect(renglonHistorial(m({ accion: "paso", quien: "Cristian", texto: "Bajar sillas", de: "Kelly", a: "Jenny" }), tz)).toBe("10:42 · Cristian pasó «Bajar sillas» de Kelly a Jenny"));
   it("pasó con persona borrada", () => expect(renglonHistorial(m({ accion: "paso", quien: "Cristian", texto: "Bajar sillas", de: null, a: null }), tz)).toBe("10:42 · Cristian pasó «Bajar sillas» de alguien a alguien"));
+});
+
+describe("notaExtra", () => {
+  const e = { para_nombre: "Edras", al_area: false, aviso: null as { enviado: string; visto: string | null } | null };
+  it("nota de extra con aviso visto", () =>
+    expect(notaExtra({ ...e, aviso: { enviado: "2026-11-17T12:00:00Z", visto: "2026-11-17T12:30:00Z" } }, "UTC")).toBe("Para Edras · Visto 12:30"));
+  it("nota de extra sin ver", () => expect(notaExtra({ ...e, aviso: { enviado: "2026-11-17T12:00:00Z", visto: null } }, "UTC")).toBe("Para Edras · Sin ver todavía"));
+  it("nota de extra sin aviso", () => expect(notaExtra(e, "UTC")).toBe("Para Edras"));
+  it("nota de extra de toda el área", () => expect(notaExtra({ ...e, al_area: true }, "UTC")).toBe("Era de Edras"));
+});
+
+describe("diaPermitido", () => {
+  it("día permitido al personal", () => {
+    expect(diaPermitido("2026-11-17", "2026-11-17")).toBe("2026-11-17");
+    expect(diaPermitido("2026-11-18", "2026-11-17")).toBe("2026-11-18");
+    expect(diaPermitido("2026-11-16", "2026-11-17")).toBe("2026-11-17");
+    expect(diaPermitido("2026-11-19", "2026-11-17")).toBe("2026-11-17");
+  });
 });

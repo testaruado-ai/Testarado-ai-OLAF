@@ -1,5 +1,5 @@
 import { TareasBoard } from "@/components/tareas/tareas-board";
-import { avancesDe } from "@/components/tareas/tareas";
+import { avancesDe, diaPermitido } from "@/components/tareas/tareas";
 import { AREAS_TAREAS, type AreaTarea, type DiaTareas } from "@/components/tareas/types";
 import { PageHeader } from "@/components/shell/page-header";
 import { createClient } from "@/lib/supabase/server";
@@ -47,7 +47,13 @@ export default async function Page({
   const areas = dueno ? AREAS_TAREAS.map((a) => a.key) : [area];
   const dias = (await Promise.all(areas.map((a) => supabase.rpc("tareas_del_dia", { p_restaurant: restaurant.id, p_area: a, p_day: dia }))))
     .map((r) => (r.error ? null : (r.data as unknown as DiaTareas | null)));
-  const data = dias[areas.indexOf(area)];
+  let data = dias[areas.indexOf(area)];
+  // El personal solo ve hoy o mañana: otro ?dia= se vuelve a pedir como hoy.
+  if (!dueno && data && !data.cabeza && dia && data.day !== diaPermitido(data.day, data.hoy)) {
+    const r = await supabase.rpc("tareas_del_dia", { p_restaurant: restaurant.id, p_area: area, p_day: undefined });
+    data = r.error ? null : (r.data as unknown as DiaTareas | null);
+    dias[areas.indexOf(area)] = data;
+  }
   return (
     <>
       <PageHeader title="Tareas" subtitle="La lista del día, compartida por área" />

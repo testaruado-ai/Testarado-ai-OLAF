@@ -1,5 +1,5 @@
 import { dateEs } from "@/lib/format";
-import type { AreaTarea, DiaTareas, Movimiento, Persona } from "./types";
+import type { AreaTarea, DiaTareas, Extra, Movimiento, Persona } from "./types";
 
 export type Avance = { hechas: number; total: number };
 
@@ -54,6 +54,16 @@ export const sumaDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T
 /** Hora 24 h en la zona del restaurante. */
 export const hhmm = (iso: string, tz: string) =>
   new Intl.DateTimeFormat("es-MX", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: tz }).format(new Date(iso));
+
+/** Nota de una extra en "Extras del área"; el aviso (visto o no) solo llega al dueño y al jefe. */
+export function notaExtra(e: Pick<Extra, "para_nombre" | "al_area" | "aviso">, tz: string): string {
+  if (e.al_area) return `Era de ${e.para_nombre}`;
+  if (!e.aviso) return `Para ${e.para_nombre}`;
+  return `Para ${e.para_nombre} · ${e.aviso.visto ? `Visto ${hhmm(e.aviso.visto, tz)}` : "Sin ver todavía"}`;
+}
+
+/** El personal solo ve hoy o mañana; cualquier otro día cae a hoy. */
+export const diaPermitido = (dia: string, hoy: string) => (dia === hoy || dia === sumaDias(hoy, 1) ? dia : hoy);
 
 /** Renglon del historial del dia. */
 export function renglonHistorial(m: Movimiento, tz: string): string {

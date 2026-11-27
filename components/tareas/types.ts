@@ -24,6 +24,8 @@ export type Extra = {
   de_nombre: string;
   al_area: boolean;
   hecha: Hecha | null;
+  /** Solo lo ve el dueño o el jefe del área. */
+  aviso?: { enviado: string; visto: string | null } | null;
 };
 export type Persona = {
   staff_id: string;
