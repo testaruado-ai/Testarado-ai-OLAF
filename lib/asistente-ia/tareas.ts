@@ -1,5 +1,4 @@
-import { hhmm } from "@/components/tareas/tareas";
-import { esDia, nulo, nuloEnum, schema } from "./ayudas";
+import { esDia, hora, nulo, nuloEnum, schema } from "./ayudas";
 import type { Ctx } from "./tipos";
 
 // task_extras, task_checks y task_log no se leen directo (sin grant): igual que la pantalla, por la RPC tareas_del_dia.
@@ -22,7 +21,7 @@ export async function leerTareas(ctx: Ctx, input: { dia: unknown; area: unknown 
   const tz = ctx.tenant.restaurant.settings.timezone;
   const res = await Promise.all(areas.map((a) => ctx.db.rpc("tareas_del_dia", { p_restaurant: ctx.tenant.restaurant.id, p_area: a, p_day: dia })));
   if (res.some((r) => r.error || !r.data)) return { error: "No se pudo consultar." };
-  const quien = (h: Hecha) => h && `${h.por} ${hhmm(h.a_las, tz)}`;
+  const quien = (h: Hecha) => h && `${h.por}, ${hora(h.a_las, tz)}`;
   return {
     dia,
     areas: res.map((r, i) => {
@@ -38,7 +37,7 @@ export async function leerTareas(ctx: Ctx, input: { dia: unknown; area: unknown 
           texto: e.texto,
           para: e.al_area ? `${e.para_nombre} (pasó al área)` : e.para_nombre,
           hecha: quien(e.hecha),
-          visto: e.aviso ? (e.aviso.visto ? hhmm(e.aviso.visto, tz) : "sin ver") : null,
+          visto: e.aviso ? (e.aviso.visto ? hora(e.aviso.visto, tz) : "sin ver") : null,
         })),
       };
     }),

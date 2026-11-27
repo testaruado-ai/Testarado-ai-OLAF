@@ -1,3 +1,6 @@
+import { sumaDias } from "@/components/tareas/tareas";
+import { aLocal, esDia } from "./ayudas";
+import { normalizar } from "./nombres";
 import type { Ctx } from "./tipos";
 
 // Solo lectura. `columnas` = las que el modelo puede filtrar u ordenar (nunca sueldos ni ids de cuenta).
@@ -26,8 +29,8 @@ export const TABLAS = {
   gastos: { select: "day, categoria, concepto, monto, origen", columnas: ["day", "categoria", "concepto", "monto", "origen"], descripcion: "Gastos de caja por día, categoría y origen." },
   week_payments: { select: "week, dias, puntos, puntos_total, bolsa, propina, nomina, pago_fijo, sueldo_mensual, paid_at, propina_paid_at, signed_at, staff(name)", columnas: ["week", "dias", "puntos", "puntos_total", "bolsa", "propina", "nomina", "pago_fijo", "sueldo_mensual", "paid_at", "propina_paid_at", "signed_at"], descripcion: "Pago semanal por persona: nómina, propina y firma." },
   tip_deductions: { select: "week, amount, note", columnas: ["week", "amount", "note"], descripcion: "Descuentos de la bolsa de propinas por semana." },
-  // `actor` no se filtra: llega como id y el código lo cambia por el nombre después del select.
-  actividad: { select: "at, area, tipo, objeto, detalle, actor", columnas: ["at", "area", "tipo", "objeto", "detalle"], descripcion: "Bitácora de actividad; `actor` es el nombre de quien lo hizo (Sistema si fue automático)." },
+  // `actor` llega como id: el código lo cambia por el nombre, y el filtro por nombre lo cambia por ids.
+  actividad: { select: "at, area, tipo, objeto, detalle, actor", columnas: ["at", "area", "tipo", "objeto", "detalle", "actor"], descripcion: "Lo que hizo cada persona en la plataforma (pantalla de Actividad); `actor` es el nombre de quien lo hizo (Sistema si fue automático) y se filtra por nombre." },
 } as const satisfies Record<string, Def>;
 
 export type TablaId = keyof typeof TABLAS;
@@ -37,6 +40,27 @@ export type Filtro = { columna: string; op: "eq" | "gte" | "lte" | "ilike" | "in
 
 const TOPE = 50;
 const OPS: unknown[] = ["eq", "gte", "lte", "ilike", "in"];
+
+// at, created_at, paid_at…: fecha con hora. (starts_at/ends_at de shifts son hora sola; un día ahí no sirve de todos modos.)
+const CON_HORA = /(^|_)at$/;
+
+// El modelo suele mandar sus propios comodines ("%Edras%"): se quitan de las orillas antes de buscar.
+const sinComodines = (v: unknown) => String(v).replace(/^%+|%+$/g, "");
+
+/** "-06:00": desfase de la zona en ese día. */
+function desfase(dia: string, tz: string): string {
+  const z = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" }).formatToParts(new Date(`${dia}T12:00:00Z`)).find((p) => p.type === "timeZoneName")?.value ?? "GMT";
+  return z === "GMT" ? "+00:00" : z.slice(3);
+}
+
+/** Una fecha sola en una columna con hora = el día laboral completo (6:00 a 6:00) en la hora del restaurante; sin esto la base la toma en UTC. */
+function enDiaLaboral(f: Filtro, tz: string): Filtro[] {
+  if (!CON_HORA.test(f.columna) || !esDia(f.valor) || !["eq", "gte", "lte"].includes(f.op)) return [f];
+  const sig = sumaDias(f.valor, 1);
+  const desde: Filtro = { ...f, op: "gte", valor: `${f.valor}T06:00:00${desfase(f.valor, tz)}` };
+  const hasta: Filtro = { ...f, op: "lte", valor: `${sig}T05:59:59.999${desfase(sig, tz)}` };
+  return f.op === "gte" ? [desde] : f.op === "lte" ? [hasta] : [desde, hasta];
+}
 
 export async function consultar(
   ctx: Ctx,
@@ -51,16 +75,38 @@ export async function consultar(
     return { error: "Consulta mal formada." };
   }
   for (const f of filtros) if (!OPS.includes(f.op)) return { error: `Operador no permitido: ${String(f.op)}.` };
-  for (const c of [...filtros.map((f) => f.columna), ...(input.orden ? [input.orden.columna] : [])]) {
-    if (!def.columnas.includes(c)) return { error: `Columna no permitida: ${c}.` };
+  // `persona` = nombre del empleado; solo para filtrar las tablas que traen staff(name).
+  const conPersona = def.select.includes("staff(name)");
+  for (const c of filtros.map((f) => f.columna)) if (!def.columnas.includes(c) && !(c === "persona" && conPersona)) return { error: `Columna no permitida: ${c}.` };
+  if (input.orden && !def.columnas.includes(input.orden.columna)) return { error: `Columna no permitida: ${input.orden.columna}.` };
+
+  const tz = ctx.tenant.restaurant.settings.timezone;
+  let nombres = new Map<string, string>();
+  if (input.tabla === "actividad") {
+    // Mismo camino que la pantalla de Actividad; sin nombres no se inventan.
+    const { data: miembros, error: e } = await ctx.db.rpc("nombres_equipo", { rid: ctx.tenant.restaurant.id });
+    if (e) return { error: "No se pudo consultar." };
+    nombres = new Map((miembros ?? []).map((m) => [m.user_id, m.nombre]));
+  }
+  let personas = new Map<string, string>();
+  if (filtros.some((f) => f.columna === "persona")) {
+    const { data: st, error: e } = await ctx.db.from("staff").select("id, name").eq("restaurant_id", ctx.tenant.restaurant.id);
+    if (e) return { error: "No se pudo consultar." };
+    personas = new Map((st ?? []).map((s) => [s.id, s.name]));
   }
 
   let data: unknown, error: unknown, count: number | null | undefined;
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- la tabla se elige en tiempo de ejecución
     let q: any = ctx.db.from(input.tabla as never).select(def.select, { count: "exact" }).eq("restaurant_id", ctx.tenant.restaurant.id);
-    for (const f of filtros) {
-      if (f.op === "ilike") q = q.ilike(f.columna, `%${String(f.valor).replace(/[\\%_]/g, "\\$&")}%`);
+    for (const f of filtros.flatMap((x) => enDiaLaboral(x, tz))) {
+      if (f.columna === "actor" || f.columna === "persona") {
+        // Nombre → ids: `actor` son cuentas (actividad); `persona` son empleados (staff_id).
+        const buscados = (Array.isArray(f.valor) ? f.valor : [f.valor]).map((v) => normalizar(sinComodines(v)));
+        const ids = [...(f.columna === "actor" ? nombres : personas)].filter(([, n]) => buscados.some((b) => normalizar(n ?? "").includes(b))).map(([id]) => id);
+        if (!ids.length) return { error: "No hay nadie del equipo con ese nombre." };
+        q = q.in(f.columna === "actor" ? "actor" : "staff_id", ids);
+      } else if (f.op === "ilike") q = q.ilike(f.columna, `%${sinComodines(f.valor).replace(/[\\%_]/g, "\\$&")}%`);
       else if (f.op === "in") q = q.in(f.columna, Array.isArray(f.valor) ? f.valor : [f.valor]);
       else q = q[f.op](f.columna, f.valor);
     }
@@ -72,14 +118,8 @@ export async function consultar(
   }
   if (error) return { error: "No se pudo consultar." };
   let filas = ((data as unknown[] | null) ?? []) as unknown[];
-  if (input.tabla === "actividad") {
-    // Mismo camino que la pantalla de Actividad; sin nombres no se inventan.
-    const { data: miembros, error: e } = await ctx.db.rpc("nombres_equipo", { rid: ctx.tenant.restaurant.id });
-    if (e) return { error: "No se pudo consultar." };
-    const nombres = new Map((miembros ?? []).map((m) => [m.user_id, m.nombre]));
-    filas = (filas as { actor: string | null }[]).map((f) => ({ ...f, actor: (f.actor && nombres.get(f.actor)) || "Sistema" }));
-  }
-  return { filas, total: count ?? filas.length };
+  if (input.tabla === "actividad") filas = (filas as { actor: string | null }[]).map((f) => ({ ...f, actor: (f.actor && nombres.get(f.actor)) || "Sistema" }));
+  return { filas: aLocal(filas, tz) as unknown[], total: count ?? filas.length };
 }
 
 export const SCHEMA_CONSULTAR = {
@@ -88,7 +128,7 @@ export const SCHEMA_CONSULTAR = {
     tabla: { type: "string", enum: IDS, description: IDS.map((t) => `${t}: ${TABLAS[t].descripcion} Columnas: ${TABLAS[t].columnas.join(", ")}.`).join(" | ") },
     filtros: {
       type: "array",
-      description: "Condiciones; el restaurante ya se filtra solo.",
+      description: "Condiciones; el restaurante ya se filtra solo. Una fecha sola (YYYY-MM-DD) en una columna con hora (at, created_at…) cuenta todo ese día. Para una persona: columna `persona` con su nombre en las tablas con staff(name), o `actor` en actividad.",
       items: {
         type: "object",
         properties: {

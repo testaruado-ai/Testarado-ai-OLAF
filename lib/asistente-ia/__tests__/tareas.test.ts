@@ -31,9 +31,9 @@ describe("leerTareas", () => {
       areas: [{
         area: "cocina",
         globales: "1 de 2",
-        hechas: ["Revisar refrigeradores (Edras 09:10)"],
+        hechas: ["Revisar refrigeradores (Edras, 9:10 de la mañana)"],
         pendientes: ["Prender plancha"],
-        extras: [{ texto: "Revisar el inventario de lácteos", para: "Edras", hecha: "Edras 12:50", visto: "sin ver" }],
+        extras: [{ texto: "Revisar el inventario de lácteos", para: "Edras", hecha: "Edras, 12:50 del mediodía", visto: "sin ver" }],
       }],
     });
   });

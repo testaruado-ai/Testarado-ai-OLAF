@@ -9,7 +9,8 @@ const base = { notas: [], texto: "nuevo", ahora: new Date("2026-11-27T05:30:00Z"
 describe("sistema", () => {
   it("no cambia entre llamadas ni lleva fecha", () => {
     expect(sistema("Olaf")).toBe(sistema("Olaf"));
-    expect(sistema("Olaf")).not.toMatch(/2026|\d{1,2}:\d{2}/);
+    // Los ejemplos de cómo escribir horas ("7:30 de la mañana") son fijos; lo que no puede ir es la hora de ahora.
+    expect(sistema("Olaf").replace(/"\d{1,2}:\d{2} (de la|del) [a-zíñ]+"/g, "")).not.toMatch(/2026|\d{1,2}:\d{2}/);
   });
   it("prohíbe saludar", () => expect(sistema("Olaf")).toContain("Nunca saludes"));
   it("explica los avisos del sistema", () => expect(sistema("Olaf")).toContain('empiezan con "Aviso del sistema"'));
@@ -18,8 +19,16 @@ describe("sistema", () => {
     expect(sistema("Olaf")).toContain("Nunca contestes que vas a consultar algo: llama tus herramientas primero");
     expect(sistema("Olaf")).toContain("No escribas direcciones web");
   });
-  it("avisa que las horas de la base vienen en UTC", () =>
-    expect(sistema("Olaf")).toContain("Las horas que vienen de la base están en UTC; conviértelas a la hora del encabezado antes de contestar o de filtrar por día."));
+  // En vivo repetía palabra por palabra una respuesta vieja de hoy ("No encuentro a Edras") sin volver a buscar.
+  it("vuelve a buscar aunque ya haya contestado algo parecido hoy", () =>
+    expect(sistema("Olaf")).toContain("vuelve a llamar tus herramientas aunque ya hayas contestado algo parecido hoy"));
+  // Antes decía "18:50 UTC, 12:50 en tu hora" y "la búsqueda por actor no está disponible".
+  it("habla sin palabras técnicas y con horas de todos los días", () => {
+    expect(sistema("Olaf")).not.toContain("UTC;");
+    expect(sistema("Olaf")).toContain("nunca tabla, columna, filtro, búsqueda, consulta, bitácora, actor, herramienta, base de datos, id, UTC ni zona horaria");
+    expect(sistema("Olaf")).toContain("12:50 del mediodía");
+    expect(sistema("Olaf")).toContain("no cuentes dónde buscaste ni ofrezcas buscar otra vez");
+  });
 });
 
 describe("armarMensajes", () => {
@@ -42,9 +51,9 @@ describe("armarMensajes", () => {
     expect(m.map((x) => x.role)).toEqual(["user", "assistant", "user"]);
     expect(m[1].content).toBe("(Propuesta para confirmar: m1)");
   });
-  it("fecha en el mensaje nuevo, zona del restaurante con su desfase", () => {
+  it("fecha en el mensaje nuevo, en la hora del restaurante y sin zona", () => {
     const m = armarMensajes({ ...base, hoy: [] });
-    expect(m.at(-1)!.content.startsWith("[Hoy: jueves 26 nov 2026, 23:30 (GMT-6)]")).toBe(true);
+    expect(m.at(-1)!.content.startsWith("[Hoy: jueves 26 nov 2026, 11:30 de la noche]")).toBe(true);
   });
   it("quita el saludo de las respuestas antes de mandarlas", () => {
     const m = armarMensajes({ ...base, hoy: [fila(0, "andres"), { ...fila(1, "asistente"), texto: "Hola, Andrés.\nHoy…" }] });

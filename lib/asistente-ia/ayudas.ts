@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { hhmm } from "@/components/tareas/tareas";
 import { buscar } from "./nombres";
 import type { Ctx, Resultado } from "./tipos";
 
@@ -23,6 +24,26 @@ export const diaCorto = (iso: string) =>
   new Intl.DateTimeFormat("es-MX", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
     .format(new Date(`${iso}T00:00:00Z`))
     .replace(/[.,]/g, "").replace(" de ", " ");
+
+/** "12:50 del mediodía": la hora como la dice Andrés, en la zona del restaurante. */
+export function hora(iso: string, tz: string): string {
+  const [h, m] = hhmm(iso, tz).split(":");
+  const n = Number(h);
+  const parte = n < 6 ? "de la madrugada" : n < 12 ? "de la mañana" : n < 13 ? "del mediodía" : n < 20 ? "de la tarde" : "de la noche";
+  return `${n % 12 || 12}:${m} ${parte}`;
+}
+
+const FECHA_HORA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}(:?\d{2})?)$/;
+
+/** Cambia cada fecha con hora de la base (UTC) por "vie 27 nov, 12:50 del mediodía"; días ("2026-11-27") y horas solas no se tocan. */
+export const aLocal = (v: unknown, tz: string): unknown =>
+  typeof v === "string" && FECHA_HORA.test(v)
+    ? `${diaCorto(new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(v)))}, ${hora(v, tz)}`
+    : Array.isArray(v)
+      ? v.map((x) => aLocal(x, tz))
+      : v && typeof v === "object"
+        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, aLocal(x, tz)]))
+        : v;
 
 /** Resuelve un nombre a un solo id, o regresa el fallo (sin coincidencias / ambiguo). */
 export async function uno(ctx: Ctx, tipo: Parameters<typeof buscar>[1], nombre: string, vacio: string): Promise<{ id: string; nombre: string } | Resultado> {
