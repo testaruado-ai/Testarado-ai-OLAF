@@ -114,13 +114,13 @@ export function Machote({ restaurantId, areaInicial, onCambio }: { restaurantId:
     <>
       <Button variant="outline" className="min-h-11" onClick={abrir}>
         <ClipboardList strokeWidth={1.75} aria-hidden />
-        Machote
+        Tareas globales
       </Button>
       <Sheet open={abierto} onOpenChange={setAbierto}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-md">
           <SheetHeader>
-            <SheetTitle>Machote de tareas</SheetTitle>
-            <SheetDescription>Las tareas que se repiten cada día en el área.</SheetDescription>
+            <SheetTitle>Tareas globales</SheetTitle>
+            <SheetDescription>Se repiten cada día y son para todos los del área; las marca quien las haga.</SheetDescription>
           </SheetHeader>
           <div className="grid gap-4 px-4 pb-6">
             <div className="grid gap-1 text-sm">
@@ -232,7 +232,7 @@ export function Machote({ restaurantId, areaInicial, onCambio }: { restaurantId:
                         </div>
                         {quitar === f.id && (
                           <div className="grid gap-2 rounded-lg bg-muted p-3 text-sm">
-                            <p>¿Quitar esta tarea del machote? Los días ya hechos se conservan.</p>
+                            <p>¿Quitar esta tarea de las globales? Los días ya hechos se conservan.</p>
                             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                               <Button variant="ghost" className="min-h-11" disabled={ocupado} onClick={() => setQuitar(null)}>Cancelar</Button>
                               <Button variant="destructive" className="min-h-11" disabled={ocupado} onClick={() => void cambiar(() => supabase.from("task_templates").update({ activa: false }).eq("id", f.id).select("id"))}>
@@ -249,7 +249,7 @@ export function Machote({ restaurantId, areaInicial, onCambio }: { restaurantId:
                 </section>
               );
             })}
-            {filas.length === 0 && <p className="text-sm text-muted-foreground">Esta área no tiene tareas en el machote.</p>}
+            {filas.length === 0 && <p className="text-sm text-muted-foreground">Esta área no tiene tareas globales.</p>}
           </div>
         </SheetContent>
       </Sheet>
