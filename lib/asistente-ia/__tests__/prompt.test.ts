@@ -19,6 +19,12 @@ describe("sistema", () => {
     expect(sistema("Olaf")).toContain("Nunca contestes que vas a consultar algo: llama tus herramientas primero");
     expect(sistema("Olaf")).toContain("No escribas direcciones web");
   });
+  // En vivo dijo "los lunes no aparecen porque el restaurante no abre" y mandó a buscar platillos a Finanzas o Caja.
+  it("no adivina por qué falta un dato ni manda a una pantalla que no lo tiene", () => {
+    expect(sistema("Olaf")).toContain("sin adivinar por qué falta");
+    expect(sistema("Olaf")).toContain("no guarda venta por platillo ni cuántos clientes llegan");
+    expect(sistema("Olaf")).toContain("nunca mandes a una pantalla que no tiene lo que pidió");
+  });
   // En vivo repetía palabra por palabra una respuesta vieja de hoy ("No encuentro a Edras") sin volver a buscar.
   it("vuelve a buscar aunque ya haya contestado algo parecido hoy", () =>
     expect(sistema("Olaf")).toContain("vuelve a llamar tus herramientas aunque ya hayas contestado algo parecido hoy"));
