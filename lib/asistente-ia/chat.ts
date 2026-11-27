@@ -9,6 +9,7 @@ import { dueno, schema } from "./ayudas";
 import { consultar, SCHEMA_CONSULTAR } from "./consultar";
 import { cargarHoy, cargarNotas, conSaludo, guardar } from "./historial";
 import { armarMensajes, sistema } from "./prompt";
+import { leerTareas, SCHEMA_TAREAS } from "./tareas";
 import type { Ctx } from "./tipos";
 
 export type Correr = (params: {
@@ -99,6 +100,13 @@ export async function responderChat(
       description: "Lee una tabla del restaurante (solo lectura, máximo 50 filas).",
       inputSchema: SCHEMA_CONSULTAR,
       run: async (i) => JSON.stringify(await consultar(ctx, i as Parameters<typeof consultar>[1])),
+    }),
+    betaTool({
+      name: "tareas",
+      description: "Tareas de un día por área: globales hechas (con quién y hora) y pendientes, y tareas extra con a quién se dieron, si vio el aviso y si la hizo. Úsala para saber qué hizo o le falta a cada empleado.",
+      inputSchema: SCHEMA_TAREAS as { type: "object" },
+      // Sin strict: la API acepta máximo 16 parámetros con unión entre los schemas estrictos; leerTareas valida por su cuenta.
+      run: async (i) => JSON.stringify(await leerTareas(ctx, i as { dia: unknown; area: unknown })),
     }),
     ...Object.values(ACCIONES).map((a) =>
       betaTool({

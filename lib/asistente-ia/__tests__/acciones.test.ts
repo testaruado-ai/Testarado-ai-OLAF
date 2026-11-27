@@ -165,6 +165,24 @@ describe("acciones del asistente", () => {
     expect(malos).toEqual([]);
   });
 
+  // La API rechaza (400) más de 16 parámetros con unión (type arreglo o anyOf) entre los schemas estrictos.
+  // Se deja 1 de margen por el `modulo` del formato de salida.
+  it("los schemas estrictos no pasan de 15 parámetros con unión", () => {
+    let n = 0;
+    const ver = (x: unknown): void => {
+      if (!x || typeof x !== "object") return;
+      const o = x as Record<string, unknown>;
+      Object.values((o.properties as object) ?? {}).forEach((p) => {
+        const q = p as Record<string, unknown>;
+        if (Array.isArray(q.type) || q.anyOf) n++;
+        ver(q);
+      });
+      ver(o.items);
+    };
+    Object.values(ACCIONES).forEach((a) => ver(a!.schema));
+    expect(n).toBeLessThanOrEqual(15);
+  });
+
   it("error de lectura no se disfraza de no encontrado", async () => {
     const { ctx } = armar({ suppliers: { data: [{ id: "p1", name: "Distribuidora" }] }, products: { data: null, error: { message: "x" } }, wines: { data: null, count: 3 } });
     expect(await acc("proveedor").proponer(ctx, { operacion: "borrar", nombre: "Distribuidora", nuevo_nombre: null, telefono: null, email: null })).toEqual({

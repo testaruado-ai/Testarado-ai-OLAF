@@ -12,9 +12,7 @@ export const TABLAS = {
   attendance_marks: { select: "at, day, kind, method, result, distance_m, staff(name)", columnas: ["at", "day", "kind", "method", "result", "distance_m"], descripcion: "Marcas de entrada y salida (QR/ubicación) con su resultado." },
   attendance_adjust: { select: "week, delta, tip_delta, staff(name)", columnas: ["week", "delta", "tip_delta"], descripcion: "Ajustes de puntos y propina por semana y persona." },
   task_templates: { select: "area, momento, texto, orden, pide_foto, activa", columnas: ["area", "momento", "texto", "orden", "pide_foto", "activa"], descripcion: "Tareas globales (las de todos los días, para todos los del área) por área y momento del día." },
-  task_checks: { select: "day, texto, done_at, foto, staff(name)", columnas: ["day", "texto", "done_at"], descripcion: "Tareas globales marcadas como hechas, por día, con quién las hizo." },
-  task_extras: { select: "day, area, texto, done_at, aviso_area_at, staff:staff!task_extras_staff_id_restaurant_id_fkey(name)", columnas: ["day", "area", "texto", "done_at", "aviso_area_at"], descripcion: "Tareas extra y avisos por área, con la persona asignada." },
-  task_log: { select: "at, day, area, accion, texto, con_foto", columnas: ["at", "day", "area", "accion", "texto", "con_foto"], descripcion: "Historial de la lista de tareas (marcó, desmarcó, pasó)." },
+  // task_checks, task_extras y task_log no tienen grant de lectura: las tareas del día van por la herramienta `tareas` (tareas.ts).
   shortages: { select: "created_at, area, description, qty, status, approved_at, products(name)", columnas: ["created_at", "area", "description", "qty", "status", "approved_at"], descripcion: "Faltantes reportados y su estado." },
   orders: { select: "week_start, created_at", columnas: ["week_start", "created_at"], descripcion: "Pedidos semanales a proveedores." },
   order_items: { select: "qty, unit, status, from_week, updated_at, products(name), orders(week_start)", columnas: ["qty", "unit", "status", "from_week", "updated_at"], descripcion: "Renglones de cada pedido semanal con su estado." },
@@ -87,7 +85,7 @@ export async function consultar(
 export const SCHEMA_CONSULTAR = {
   type: "object",
   properties: {
-    tabla: { type: "string", enum: IDS, description: IDS.map((t) => `${t}: ${TABLAS[t].descripcion}`).join(" | ") },
+    tabla: { type: "string", enum: IDS, description: IDS.map((t) => `${t}: ${TABLAS[t].descripcion} Columnas: ${TABLAS[t].columnas.join(", ")}.`).join(" | ") },
     filtros: {
       type: "array",
       description: "Condiciones; el restaurante ya se filtra solo.",

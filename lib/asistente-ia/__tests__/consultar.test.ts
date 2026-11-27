@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consultar } from "../consultar";
+import { consultar, SCHEMA_CONSULTAR } from "../consultar";
 import type { Ctx } from "../tipos";
 import { dbFalsa } from "./db-falsa";
 
@@ -15,6 +15,16 @@ describe("consultar", () => {
     const { db, ctx } = armar();
     expect(await consultar(ctx, { tabla: "memberships" })).toEqual({ error: "Tabla no permitida." });
     expect(llamo(db, "from")).toHaveLength(0);
+  });
+
+  // Sin grant de lectura en la base: antes daban "permission denied" y el asistente decía que no podía leer.
+  it("las tablas de tareas del día no van por consultar", async () => {
+    const { ctx } = armar();
+    for (const tabla of ["task_extras", "task_checks", "task_log"]) expect(await consultar(ctx, { tabla })).toEqual({ error: "Tabla no permitida." });
+  });
+
+  it("la descripción le dice al modelo qué columnas puede usar", () => {
+    expect(SCHEMA_CONSULTAR.properties.tabla.description).toContain("shifts: Turnos programados por persona y día. Columnas: day, starts_at, ends_at.");
   });
 
   it("rechaza columna no permitida", async () => {
