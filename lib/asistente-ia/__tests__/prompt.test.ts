@@ -13,6 +13,11 @@ describe("sistema", () => {
   });
   it("prohíbe saludar", () => expect(sistema("Olaf")).toContain("Nunca saludes"));
   it("explica los avisos del sistema", () => expect(sistema("Olaf")).toContain('empiezan con "Aviso del sistema"'));
+  // Sin esta regla, Haiku a veces contestaba "Consulto el informe…" sin llamar herramientas e inventaba un link.
+  it("obliga a consultar antes de contestar y prohíbe direcciones web", () => {
+    expect(sistema("Olaf")).toContain("Nunca contestes que vas a consultar algo: llama tus herramientas primero");
+    expect(sistema("Olaf")).toContain("No escribas direcciones web");
+  });
   it("avisa que las horas de la base vienen en UTC", () =>
     expect(sistema("Olaf")).toContain("Las horas que vienen de la base están en UTC; conviértelas a la hora del encabezado antes de contestar o de filtrar por día."));
 });
