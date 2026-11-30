@@ -181,7 +181,8 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
       </SheetTrigger>
       <SheetContent
         side="bottom"
-        className="gap-3 rounded-t-2xl p-4 pb-[max(env(safe-area-inset-bottom),1rem)] md:w-90 md:rounded-2xl md:border md:pb-4 md:data-[side=bottom]:right-6 md:data-[side=bottom]:bottom-6 md:data-[side=bottom]:left-auto print:hidden"
+        // Celular: casi toda la pantalla, debajo de la muesca del iPhone. Escritorio: ventana de chat abajo a la derecha.
+        className="gap-3 rounded-t-2xl p-4 pb-[max(env(safe-area-inset-bottom),1rem)] data-[side=bottom]:h-[calc(100dvh-max(env(safe-area-inset-top),1.5rem))] md:w-112 md:rounded-2xl md:border md:pb-4 md:data-[side=bottom]:right-6 md:data-[side=bottom]:bottom-6 md:data-[side=bottom]:left-auto md:data-[side=bottom]:h-[min(46rem,calc(100dvh-3rem))] print:hidden"
       >
         <SheetHeader className="p-0 pr-12">
           <SheetTitle className="flex items-center gap-2 text-lg font-semibold">
@@ -192,7 +193,8 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
         </SheetHeader>
 
         {/* Preguntas rápidas: una fila con scroll de lado. */}
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+        {/* scrollbar-width thin: en Windows quita las flechas de la barra. */}
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:thin]">
           {t ? (
             <>
               <button type="button" className={chip} onClick={() => setTema(null)}>
@@ -227,8 +229,12 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
         </div>
 
         {/* La plática: su propia caja con scroll. */}
-        <div ref={caja} className="flex max-h-[45dvh] flex-col overflow-y-auto">
-          <div className="flex flex-col gap-2" aria-live="polite">
+        <div ref={caja} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          {/* mt-auto: con pocos mensajes quedan abajo, junto a la caja de texto, como en cualquier chat. */}
+          <div className="mt-auto flex flex-col gap-2" aria-live="polite">
+            {!msgs.length && !cargando && (
+              <p className="px-6 py-4 text-center text-sm text-muted-foreground">Pregúntame lo que quieras del restaurante: venta, faltantes, pedidos o tu equipo.</p>
+            )}
             {msgs.map((m, i) =>
               m.tarjeta ? (
                 <TarjetaAccion key={i} {...m.tarjeta} onResponder={(si) => confirmar(m.tarjeta!.id, si)} />
