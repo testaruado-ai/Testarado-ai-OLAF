@@ -5,7 +5,7 @@ select r.id, v.name, v.area, v.salary, v.fixed_weekly, v.gets_tips
 from (select id from public.restaurants where slug = 'olaf') r
 cross join (values
   ('Paco', 'cocina', 15000, null, true),
-  ('Edras', 'cocina', 12000, null, true),
+  ('Edraz', 'cocina', 12000, null, true),
   ('Kelly', 'cocina', 12000, null, true),
   ('Gabriel', 'cocina', 12000, null, true),
   ('Diana', 'loza', 10000, null, true),

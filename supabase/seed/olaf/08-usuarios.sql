@@ -5,7 +5,7 @@ with v as (
     ('andres@olaf.demo',        'Andrés',          'dueno',   '{cocina,limpieza,barra,sala}'::text[]),
     ('paco@olaf.demo',          'Paco',            'jefe',    '{cocina,limpieza}'::text[]),
     ('cristian@olaf.demo',      'Cristian',        'jefe',    '{barra}'::text[]),
-    ('edras@olaf.demo',         'Edras',           'personal','{cocina}'::text[]),
+    ('edras@olaf.demo',         'Edraz',           'personal','{cocina}'::text[]),
     ('alejandro@testarudo.ai', 'Soporte Testarudo','dueno',  '{}'::text[])
   ) as t(email, display_name, role, areas)
 ),
@@ -34,8 +34,8 @@ select n.id, (select id from public.restaurants where slug = 'olaf'), v.role, v.
 from nuevos n join v on v.email = n.email
 on conflict (user_id, restaurant_id) do nothing;
 
--- Liga a Paco, Cristian y Edras con su ficha de equipo (misma regla que la migracion 0013).
+-- Liga a Paco, Cristian y Edraz con su ficha de equipo (misma regla que la migracion 0013).
 update public.staff s set user_id = m.user_id
 from public.memberships m
 where s.user_id is null and m.restaurant_id = s.restaurant_id and m.display_name = s.name
-  and m.role in ('jefe', 'personal') and s.active and s.name in ('Paco', 'Cristian', 'Edras');
+  and m.role in ('jefe', 'personal') and s.active and s.name in ('Paco', 'Cristian', 'Edraz');

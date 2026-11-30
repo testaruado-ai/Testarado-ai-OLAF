@@ -5,7 +5,7 @@ semana as (select date_trunc('week', (now() at time zone 'America/Mexico_City'):
 patron(nombre, dias) as (values
   ('Paco',            array['', '07-15', '07-15', '07-15', '13-21', '15-C', '07-15']),
   ('Kelly',           array['', '15-C', '15-C', '15-C', '07-15', '15-C', '11-C']),
-  ('Edras',           array['', '15-C', '', '15-C', '15-C', '13-21', '11-C']),
+  ('Edraz',           array['', '15-C', '', '15-C', '15-C', '13-21', '11-C']),
   ('Gabriel',         array['', '10-18', '10-18', '10-18', '15-C', '07-15', '10-18']),
   ('Gael',            array['', '', '15-C', '15-C', '15-C', '09-17', '11-C']),
   ('Ángela',          array['', '14-22', '14-22', '14-22', '14-22', '14-22', '11-C']),
