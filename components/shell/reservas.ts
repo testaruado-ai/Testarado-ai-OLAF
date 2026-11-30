@@ -23,7 +23,20 @@ export function normalizarHora(s: string | null): string | null {
   return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
 }
 
-export const servicioDeHora = (hhmm: string): Servicio => (hhmm >= CORTES.cena ? "cena" : hhmm >= CORTES.comida ? "comida" : "desayuno");
+/** Un día de OpenTable ocupa varias capturas que se enciman: la reservación repetida (mismo nombre, misma hora o sin hora) cuenta una vez. */
+export function juntarReservas(listas: Reserva[][]): Reserva[] {
+  const clave = (n: string) => n.trim().replace(/\s+/g, " ").toLowerCase();
+  const out: Reserva[] = [];
+  for (const r of listas.flat()) {
+    const h = normalizarHora(r.hora);
+    const i = out.findIndex((x) => clave(x.nombre) === clave(r.nombre) && (!h || !normalizarHora(x.hora) || normalizarHora(x.hora) === h));
+    if (i < 0) out.push(r);
+    else out[i] = { ...out[i], hora: out[i].hora ?? r.hora, personas: out[i].personas ?? r.personas };
+  }
+  return out;
+}
+
+export const servicioDeHora =(hhmm: string): Servicio => (hhmm >= CORTES.cena ? "cena" : hhmm >= CORTES.comida ? "comida" : "desayuno");
 
 export function resumen(reservas: Reserva[]): ResumenReservas {
   const r = Object.fromEntries(SERVICIOS.map((s) => [s, { personas: 0, reservaciones: 0, lista: [] as Reserva[] }])) as ResumenReservas;

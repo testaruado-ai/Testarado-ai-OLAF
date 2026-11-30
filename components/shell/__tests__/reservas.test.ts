@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizarHora, resumen, servicioDeHora } from "../reservas";
+import { juntarReservas, normalizarHora, resumen, servicioDeHora } from "../reservas";
 
 describe("normalizarHora", () => {
   it.each([
@@ -45,5 +45,21 @@ describe("resumen", () => {
     expect(r.comida).toMatchObject({ personas: 0, reservaciones: 0, lista: [] });
     expect(r.cena).toMatchObject({ personas: 7, reservaciones: 2 });
     expect(r.cena.lista.map((x) => x.hora)).toEqual(["19:30", "20:00"]);
+  });
+});
+
+// Capturas reales de OpenTable del 20 nov: un día ocupó 3 pantallas que se enciman.
+describe("juntarReservas", () => {
+  it("una reservación que sale en dos capturas cuenta una vez", () => {
+    const a = [{ hora: "17:06", nombre: "Alvin Chin", personas: 2 }, { hora: "19:43", nombre: "Fernanda Sanchez", personas: 2 }];
+    const b = [{ hora: null, nombre: "Alvin Chin", personas: 2 }, { hora: "19:43", nombre: "Fernanda  Sanchez ", personas: 2 }, { hora: "20:01", nombre: "Miguel Zamora", personas: 7 }];
+    expect(juntarReservas([a, b])).toEqual([
+      { hora: "17:06", nombre: "Alvin Chin", personas: 2 },
+      { hora: "19:43", nombre: "Fernanda Sanchez", personas: 2 },
+      { hora: "20:01", nombre: "Miguel Zamora", personas: 7 },
+    ]);
+  });
+  it("mismo nombre a otra hora son dos reservaciones", () => {
+    expect(juntarReservas([[{ hora: "14:00", nombre: "Luis", personas: 2 }], [{ hora: "8:00 pm", nombre: "Luis", personas: 4 }]])).toHaveLength(2);
   });
 });

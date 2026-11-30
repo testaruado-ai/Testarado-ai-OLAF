@@ -10,10 +10,11 @@ import { createClient } from "@/lib/supabase/client";
 import { borrarFotoCaja, diaCorto, FOTO_FALLA, subirFotoCaja } from "./foto-caja";
 
 const CAMPOS = [
-  ["cash", "Efectivo"],
-  ["cash_tips", "Propina en efectivo"],
-  ["debit", "Débito"],
-  ["credit", "Crédito"],
+  // De dónde sale cada monto en el corte Z de Wansoft. Las tarjetas van sin propina: así la suma da su "Total de Venta c/Impts".
+  ["cash", "Efectivo", "Wansoft: Ventas por forma de pago › Efectivo"],
+  ["cash_tips", "Propina en efectivo", "Wansoft: Propina por forma de pago › Efectivo"],
+  ["debit", "Débito", "Wansoft: Ventas por forma de pago › Tarjeta de débito (sin propina)"],
+  ["credit", "Crédito", "Wansoft: Ventas por forma de pago › Tarjeta de crédito (sin propina)"],
 ] as const;
 type Campo = (typeof CAMPOS)[number][0];
 const NO_GUARDA = "No se pudo enviar el corte. Intenta de nuevo.";
@@ -126,7 +127,7 @@ export function CorteForm({
       ) : (
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {CAMPOS.map(([k, etiqueta]) => (
+            {CAMPOS.map(([k, etiqueta, deDonde]) => (
               <div key={k} className="space-y-1.5">
                 <label htmlFor={`corte-${k}`} className="text-sm font-medium">{etiqueta}</label>
                 <Input
@@ -137,9 +138,10 @@ export function CorteForm({
                   value={montos[k]}
                   onChange={(e) => setMontos({ ...montos, [k]: e.target.value })}
                   aria-invalid={!!errores[k]}
-                  aria-describedby={errores[k] ? `corte-${k}-err` : undefined}
+                  aria-describedby={errores[k] ? `corte-${k}-ayuda corte-${k}-err` : `corte-${k}-ayuda`}
                   disabled={enviando}
                 />
+                <p id={`corte-${k}-ayuda`} className="text-xs text-muted-foreground">{deDonde}</p>
                 {errores[k] && <p id={`corte-${k}-err`} className="text-sm text-destructive">{errores[k]}</p>}
               </div>
             ))}

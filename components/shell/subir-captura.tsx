@@ -14,7 +14,7 @@ import type { Reserva } from "@/lib/ia/tipos";
 import { createClient } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/supabase/types";
 import type { Brand } from "@/lib/tenant";
-import { normalizarHora, personasTxt, reservacionesTxt, resumen, SERVICIOS, servicioDeHora } from "./reservas";
+import { juntarReservas, normalizarHora, personasTxt, reservacionesTxt, resumen, SERVICIOS, servicioDeHora } from "./reservas";
 
 const NOMBRE = { desayuno: "Desayuno", comida: "Comida", cena: "Cena" };
 const COLUMNS = "service, people, reservations, updated_at";
@@ -44,21 +44,30 @@ export function SubirCaptura({
   const [pdfBusy, setPdfBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
 
-  async function leer(f: File) {
+  // Una captura: sus reservaciones, o el mensaje de error para Andrés.
+  async function leerUna(f: File): Promise<Reserva[] | string> {
+    // Las capturas largas se vuelven ilegibles al reducirlas: solo se reduce si pesa de más.
+    const archivo: Blob = f.size <= MAX_ARCHIVO ? f : await reducirFoto(f, 2000);
+    if (archivo.size > MAX_ARCHIVO) return "Sube imágenes de 4 MB o menos.";
+    const body = new FormData();
+    body.set("slug", slug);
+    body.set("archivo", archivo, f.size <= MAX_ARCHIVO ? f.name : "captura.jpg");
+    const res = await fetch("/api/packs/leer-captura", { method: "POST", body });
+    if (res.redirected) return "Tu sesión se cerró. Vuelve a entrar.";
+    const json = await res.json().catch(() => null);
+    return res.ok && Array.isArray(json?.reservas) ? json.reservas : (json?.error ?? "No se pudo leer el archivo. Intenta de nuevo.");
+  }
+
+  // Un día de OpenTable no cabe en una pantalla: se pueden elegir varias capturas y se juntan sin repetir.
+  async function leer(fs: File[]) {
     setLeyendo(true);
     try {
-      // Las capturas largas se vuelven ilegibles al reducirlas: solo se reduce si pesa de más.
-      const archivo: Blob = f.size <= MAX_ARCHIVO ? f : await reducirFoto(f, 2000);
-      if (archivo.size > MAX_ARCHIVO) return void toast.error("Sube una imagen de 4 MB o menos.");
-      const body = new FormData();
-      body.set("slug", slug);
-      body.set("archivo", archivo, f.size <= MAX_ARCHIVO ? f.name : "captura.jpg");
-      const res = await fetch("/api/packs/leer-captura", { method: "POST", body });
-      if (res.redirected) return void toast.error("Tu sesión se cerró. Vuelve a entrar.");
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !Array.isArray(json?.reservas)) return void toast.error(json?.error ?? "No se pudo leer el archivo. Intenta de nuevo.");
-      if (!json.reservas.length) return void toast("No encontré reservaciones en esa captura.");
-      setFilas(json.reservas);
+      const leidas = await Promise.all(fs.map(leerUna));
+      const error = leidas.find((x) => typeof x === "string");
+      if (error) return void toast.error(error);
+      const todas = juntarReservas(leidas as Reserva[][]);
+      if (!todas.length) return void toast(fs.length > 1 ? "No encontré reservaciones en esas capturas." : "No encontré reservaciones en esa captura.");
+      setFilas(todas);
     } catch {
       toast.error("No se pudo leer el archivo. Intenta de nuevo.");
     } finally {
@@ -111,11 +120,12 @@ export function SubirCaptura({
         ref={input}
         type="file"
         accept="image/*"
+        multiple
         className="hidden"
         onChange={async (e) => {
-          const f = e.target.files?.[0];
+          const fs = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (f) await leer(f);
+          if (fs.length) await leer(fs);
         }}
       />
       <Button type="button" variant="outline" className="min-h-11" disabled={leyendo} onClick={() => input.current?.click()}>
