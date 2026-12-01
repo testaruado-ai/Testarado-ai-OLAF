@@ -81,10 +81,29 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
   const actividad = { href: `/${slug}/actividad`, label: "Actividad" };
   const q = encodeURIComponent(slug);
 
+  // Alto del teclado del celular: iPhone y Android lo ponen encima de la página sin achicarla; el chat se sube arriba de él.
+  const [teclado, setTeclado] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!open || !vv) return;
+    const medir = () => {
+      const alto = Math.round(window.innerHeight - vv.height - vv.offsetTop);
+      setTeclado(alto > 80 ? alto : 0); // menos de 80 px son las barras del navegador, no el teclado
+    };
+    medir();
+    vv.addEventListener("resize", medir);
+    vv.addEventListener("scroll", medir);
+    return () => {
+      vv.removeEventListener("resize", medir);
+      vv.removeEventListener("scroll", medir);
+      setTeclado(0);
+    };
+  }, [open]);
+
   // Lo más nuevo siempre a la vista, dentro de la caja (sin mover la página).
   useEffect(() => {
     if (caja.current) caja.current.scrollTop = caja.current.scrollHeight;
-  }, [msgs, cargando, open]);
+  }, [msgs, cargando, open, teclado]);
 
   // Tras mandar con el teclado, el foco vuelve a la caja de texto cuando llega la respuesta.
   useEffect(() => {
@@ -184,6 +203,8 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
         side="bottom"
         // Celular: casi toda la pantalla, debajo de la muesca del iPhone. Escritorio: ventana de chat abajo a la derecha.
         className="gap-3 rounded-t-2xl p-4 pb-[max(env(safe-area-inset-bottom),1rem)] data-[side=bottom]:h-[calc(100dvh-max(env(safe-area-inset-top),1.5rem))] md:w-112 md:rounded-2xl md:border md:pb-4 md:data-[side=bottom]:right-6 md:data-[side=bottom]:bottom-6 md:data-[side=bottom]:left-auto md:data-[side=bottom]:h-[min(46rem,calc(100dvh-3rem))] print:hidden"
+        // Con el teclado abierto: el chat termina justo arriba del teclado y la caja de texto queda a la vista.
+        style={teclado ? { bottom: teclado, height: `calc(100dvh - ${teclado}px - max(env(safe-area-inset-top), 1.5rem))`, paddingBottom: "0.75rem" } : undefined}
       >
         <SheetHeader className="p-0 pr-12">
           <SheetTitle className="flex items-center gap-2 text-lg font-semibold">

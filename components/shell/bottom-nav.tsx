@@ -27,7 +27,8 @@ export function BottomNav({ restaurant, role, areas, modulos, badges = {} }: { r
   return (
     <nav
       aria-label="Módulos"
-      className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:hidden"
+      // El fondo se desvanece hacia arriba: debajo y a los lados de la barra ya no se ve pasar la página.
+      className="fixed inset-x-0 bottom-0 z-30 bg-linear-to-t from-background from-55% to-transparent px-3 pt-5 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:hidden"
     >
       <GlassPanel className="mx-auto flex max-w-md items-stretch gap-1 p-1.5">
         {main.map((m) => {
