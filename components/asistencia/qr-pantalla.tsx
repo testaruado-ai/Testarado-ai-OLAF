@@ -100,6 +100,8 @@ export function QrPantalla({ slug }: { slug: string }) {
             />
             <Input
               type="password"
+              inputMode="numeric"
+              maxLength={6}
               aria-label="PIN del dueño o jefe"
               placeholder="PIN"
               autoComplete="new-password"

@@ -207,7 +207,7 @@ export function AsistenciaForm({ restaurantId, slug, asistencia, closedWeekdays,
           <span className="font-medium">Pantalla para la entrada</span>
           <BotonPantallaQr slug={slug}>Mostrar QR de asistencia</BotonPantallaQr>
           <span className="text-xs text-muted-foreground">
-            Este aparato se queda en el QR y aquí se cierra tu sesión. Para salir: tu usuario y contraseña.
+            Este aparato se queda en el QR y aquí se cierra tu sesión. Para salir: tu usuario y PIN.
           </span>
           <span className="text-xs text-muted-foreground">
             El QR cambia cada 2 minutos: una foto no sirve para marcar después.

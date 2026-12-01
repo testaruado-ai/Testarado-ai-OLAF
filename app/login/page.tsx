@@ -41,12 +41,16 @@ export default function LoginPage() {
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="password">PIN o contraseña</Label>
+            <Label htmlFor="password">PIN</Label>
             <div className="relative">
               <Input
                 id="password"
                 name="password"
                 type={verPin ? "text" : "password"}
+                inputMode="numeric"
+                pattern="\d{6}"
+                maxLength={6}
+                title="Tu PIN de 6 números"
                 autoComplete="current-password"
                 required
                 aria-invalid={invalid}
