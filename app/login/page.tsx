@@ -25,7 +25,7 @@ export default function LoginPage() {
 
         <form action={action} className="mt-8 grid gap-5">
           <div className="grid gap-2">
-            <Label htmlFor="email">Usuario o correo</Label>
+            <Label htmlFor="email">Usuario</Label>
             <Input
               id="email"
               name="email"
