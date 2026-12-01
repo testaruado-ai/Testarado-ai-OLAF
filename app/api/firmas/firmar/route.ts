@@ -16,7 +16,7 @@ const buffer = async (b: Blob) => Buffer.from(await b.arrayBuffer());
  * Lo que no coincidió o no se revisó queda para Andrés en firma_revisiones (Finanzas → Firmas contra INE).
  */
 export async function POST(req: Request) {
-  let body: { slug?: unknown; recibo?: unknown; nombre?: unknown; firma?: unknown; intento?: unknown };
+  let body: { slug?: unknown; recibo?: unknown; firma?: unknown; intento?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -52,7 +52,8 @@ export async function POST(req: Request) {
     : r;
   const modelo = r === null || r === FALLA ? undefined : MODELO_CLAUDE;
 
-  const { data, error } = await supabase.rpc("firmar_recibo", { p_id: recibo, p_nombre: String(body?.nombre ?? ""), p_firma: firma });
+  // Sin nombre escrito (0053): firmar_recibo guarda el nombre del personal y p_nombre se ignora.
+  const { data, error } = await supabase.rpc("firmar_recibo", { p_id: recibo, p_nombre: "", p_firma: firma });
   const fila = data?.[0];
   if (!fila) return err(error?.message || "No se pudo firmar. Intenta de nuevo.", 400);
   // Si no se guarda, la firma ya quedó: la tarjeta de Andrés la manda a la IA como un recibo viejo.

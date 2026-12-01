@@ -108,7 +108,7 @@ Finanzas [finanzas]
 
 Mi nómina (pantalla del equipo; el dueño no la ve)
 - "Mis recibos" por semana, con "Propina el martes", "Por firmar" o "Firmado". Cada recibo muestra asistencias, sueldo y propina; la propina se muestra el martes, cuando se paga.
-- Ya pagada la propina, se firma una sola vez: nombre completo (como en su identificación), firma dibujada con el dedo ("Borrar" para repetir) y "Enviar firma". Al enviarla se compara con su INE: si coincide dice "Firma coincidida correctamente"; si no, "Tu firma no coincide, inténtalo de nuevo". Al tercer intento, o si no tiene INE, se firma igual y el dueño lo ve en "Firmas contra INE". Después, "Mi recibo en PDF".
+- Ya pagada la propina, se firma una sola vez: solo la firma dibujada con el dedo ("Borrar" para repetir) y "Enviar firma"; ya no se escribe el nombre, el recibo ya lo trae. Al enviarla se compara con su INE: si coincide dice "Firma coincidida correctamente"; si no, "Tu firma no coincide, inténtalo de nuevo". Al tercer intento, o si no tiene INE, se firma igual y el dueño lo ve en "Firmas contra INE". Después, "Mi recibo en PDF".
 - Al dueño le llega un aviso cuando alguien firma.
 
 Ajustes [ajustes] (solo el dueño)

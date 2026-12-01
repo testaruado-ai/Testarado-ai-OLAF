@@ -29,7 +29,6 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
           restaurantName={restaurant.name}
           brand={restaurant.brand}
           fiscal={{ razon_social, rfc }}
-          timezone={restaurant.settings.timezone}
         />
       )}
     </>

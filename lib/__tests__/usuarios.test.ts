@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { coincideUsuario, firmaValida, loginEmail, randomPin, suggestUsername, validUsername } from "../usuarios";
+import { coincideUsuario, loginEmail, randomPin, suggestUsername, validUsername } from "../usuarios";
 
 const alma = { nombre: "Alma", username: "alma", role: "personal" as const, areas: ["cocina"] };
 const andres = { nombre: "Andrés", username: "andres", role: "dueno" as const, areas: [] };
@@ -45,14 +45,4 @@ test("validUsername", () => {
 
 test("randomPin son 6 digitos", () => {
   for (let i = 0; i < 50; i++) expect(randomPin()).toMatch(/^\d{6}$/);
-});
-
-test("firmaValida", () => {
-  expect(firmaValida("Alma Pérez López", "Alma")).toBe(true);
-  expect(firmaValida("alma", "Alma")).toBe(false);
-  expect(firmaValida("Juan Pérez", "Alma")).toBe(false);
-  expect(firmaValida("x", "Alma")).toBe(false);
-  expect(firmaValida("  Alma   Pérez ", "Alma")).toBe(true);
-  expect(firmaValida("Almas Pérez", "Alma")).toBe(false);
-  expect(firmaValida("maria guadalupe perez", "María Guadalupe")).toBe(true);
 });

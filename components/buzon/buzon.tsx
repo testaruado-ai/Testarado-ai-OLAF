@@ -8,12 +8,10 @@ import type { Fiscal, ReciboData } from "@/components/finanzas/recibo";
 import { ReciboVista } from "@/components/finanzas/recibo-vista";
 import { PdfReady } from "@/components/vinos/pdf-ready";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { money } from "@/lib/format";
 import { weekDays } from "@/lib/reglas/semana";
 import { createClient } from "@/lib/supabase/client";
 import type { Brand } from "@/lib/tenant";
-import { firmaValida } from "@/lib/usuarios";
 import { cn } from "@/lib/utils";
 import { FirmaDedo } from "./firma-dedo";
 
@@ -27,23 +25,13 @@ const semana = (week: string) => {
   return `Semana del ${from.split(" ")[1] === to.split(" ")[1] ? from.split(" ")[0] : from} al ${to}`;
 };
 
-const nowText = (timezone: string) => {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: timezone })
-      .formatToParts(new Date())
-      .map((x) => [x.type, x.value]),
-  );
-  return `${p.day} ${p.month.replace(".", "")} ${p.year}, ${p.hour}:${p.minute}`;
-};
-
-export function Buzon({ recibos: initial, restaurantId, userId, restaurantName, brand, fiscal, timezone }: {
+export function Buzon({ recibos: initial, restaurantId, userId, restaurantName, brand, fiscal }: {
   recibos: ReciboData[];
   restaurantId: string;
   userId: string;
   restaurantName: string;
   brand: Brand;
   fiscal: Fiscal;
-  timezone: string;
 }) {
   const [recibos, setRecibos] = useState(initial);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -59,7 +47,6 @@ export function Buzon({ recibos: initial, restaurantId, userId, restaurantName, 
         restaurantName={restaurantName}
         brand={brand}
         fiscal={fiscal}
-        timezone={timezone}
         onBack={() => setOpenId(null)}
         onSigned={(firma) => setRecibos((rs) => rs.map((r) => (r.id === open.id ? { ...r, firma } : r)))}
       />
@@ -97,20 +84,18 @@ export function Buzon({ recibos: initial, restaurantId, userId, restaurantName, 
   );
 }
 
-function Detalle({ recibo, restaurantId, userId, restaurantName, brand, fiscal, timezone, onBack, onSigned }: {
+function Detalle({ recibo, restaurantId, userId, restaurantName, brand, fiscal, onBack, onSigned }: {
   recibo: ReciboData;
   restaurantId: string;
   userId: string;
   restaurantName: string;
   brand: Brand;
   fiscal: Fiscal;
-  timezone: string;
   onBack: () => void;
   onSigned: (firma: NonNullable<ReciboData["firma"]>) => void;
 }) {
   const router = useRouter();
   const { restaurante } = useParams<{ restaurante: string }>();
-  const [typed, setTyped] = useState("");
   const [png, setPng] = useState<Blob | null>(null);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false); // el estado llega tarde: el ref frena el doble toque
@@ -119,14 +104,10 @@ function Detalle({ recibo, restaurantId, userId, restaurantName, brand, fiscal, 
   const [aviso, setAviso] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [making, setMaking] = useState(false);
-  const nombre = typed.trim().replace(/\s+/g, " "); // lo mismo que normaliza la RPC: vista previa y texto guardado iguales
-  const valid = firmaValida(nombre, recibo.nombre);
-  const mal = nombre.split(" ").length >= 2 && !valid;
 
-  // La ruta compara la firma con su INE antes de firmar (firmar_recibo de siempre).
+  // Solo la firma dibujada (el recibo ya trae su nombre). La ruta la compara con su INE antes de firmar.
   async function firmar() {
-    // El nombre se valida antes de subir: el PNG ya no se puede borrar del bucket.
-    if (sendingRef.current || !valid || !png) return;
+    if (sendingRef.current || !png) return;
     sendingRef.current = true;
     setSending(true);
     setAviso(null);
@@ -137,7 +118,7 @@ function Detalle({ recibo, restaurantId, userId, restaurantName, brand, fiscal, 
       : await fetch("/api/firmas/firmar", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ slug: restaurante, recibo: recibo.id, nombre, firma: ruta, intento: fallidos + 1 }),
+          body: JSON.stringify({ slug: restaurante, recibo: recibo.id, firma: ruta, intento: fallidos + 1 }),
         })
           .then((r) => r.json())
           .catch(() => ({ error: null }));
@@ -186,31 +167,8 @@ function Detalle({ recibo, restaurantId, userId, restaurantName, brand, fiscal, 
           }}
         >
           <h2 className="font-medium">Firmar aquí</h2>
-          <label className="grid gap-1.5 text-sm">
-            <span className="text-muted-foreground">Escribe tu nombre completo</span>
-            <Input
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              autoComplete="name"
-              maxLength={80}
-              className="h-11"
-              aria-invalid={mal || undefined}
-              aria-describedby={mal ? "firma-error" : undefined}
-            />
-            {mal && (
-              <span id="firma-error" role="alert" className="text-destructive">
-                Escribe tu nombre completo, como aparece en tu identificación. Debe incluir «{recibo.nombre.trim().split(/\s+/)[0]}».
-              </span>
-            )}
-          </label>
-          <div className="min-h-20 border-b border-foreground px-1 pb-1">
-            <p className="font-firma break-words text-[28px] leading-tight" aria-hidden={!nombre}>
-              {nombre || "\u00a0"}
-            </p>
-            {nombre && <p className="text-xs text-muted-foreground tabular-nums">{nowText(timezone)}</p>}
-          </div>
           <FirmaDedo key={lienzo} onChange={setPng} />
-          <Button type="submit" className="min-h-11" disabled={!valid || !png || sending}>
+          <Button type="submit" className="min-h-11" disabled={!png || sending}>
             {sending && <Loader2 className="animate-spin" strokeWidth={1.75} aria-hidden />}
             Enviar firma
           </Button>

@@ -32,7 +32,7 @@ const pedir = async (cambios: Record<string, unknown> = {}) => {
   const res = await POST(
     new Request("http://x/api/firmas/firmar", {
       method: "POST",
-      body: JSON.stringify({ slug: "olaf", recibo: REC, nombre: "Edraz Prueba", firma: "r1/u1/a.png", intento: 1, ...cambios }),
+      body: JSON.stringify({ slug: "olaf", recibo: REC, firma: "r1/u1/a.png", intento: 1, ...cambios }),
     }),
   );
   return { status: res.status, j: await res.json() };
@@ -47,7 +47,7 @@ describe("POST /api/firmas/firmar", () => {
     expect(status).toBe(200);
     expect(j).toEqual({ ok: true, mensaje: "Firma coincidida correctamente", signed_at: "2026-12-01T20:00:00Z", signed_name: "Edraz Prueba" });
     expect(m.download.mock.calls).toEqual([["firmas", "r1/u1/a.png"], ["ine", INE]]);
-    expect(llamadas("firmar_recibo")).toEqual([{ p_id: REC, p_nombre: "Edraz Prueba", p_firma: "r1/u1/a.png" }]);
+    expect(llamadas("firmar_recibo")).toEqual([{ p_id: REC, p_nombre: "", p_firma: "r1/u1/a.png" }]);
     expect(revision()).toEqual({ p_recibo: REC, p_resultado: "se_parece", p_nota: "Coincide", p_modelo: "claude-sonnet-5-5" });
   });
 
