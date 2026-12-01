@@ -65,6 +65,8 @@ export function BottomNav({ restaurant, role, areas, modulos, badges = {} }: { r
                     <li key={m.key}>
                       <Link
                         href={href}
+                        // replace: la página nueva toma el lugar de la ventana en el historial; "atrás" no regresa a "Más".
+                        replace
                         onClick={() => setOpen(false)}
                         aria-current={active ? "page" : undefined}
                         className={cn(

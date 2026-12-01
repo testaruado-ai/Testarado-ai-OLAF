@@ -204,19 +204,21 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
         // Celular: casi toda la pantalla, debajo de la muesca del iPhone. Escritorio: ventana de chat abajo a la derecha.
         className="gap-3 rounded-t-2xl p-4 pb-[max(env(safe-area-inset-bottom),1rem)] data-[side=bottom]:h-[calc(100dvh-max(env(safe-area-inset-top),1.5rem))] md:w-112 md:rounded-2xl md:border md:pb-4 md:data-[side=bottom]:right-6 md:data-[side=bottom]:bottom-6 md:data-[side=bottom]:left-auto md:data-[side=bottom]:h-[min(46rem,calc(100dvh-3rem))] print:hidden"
         // Con el teclado abierto: el chat termina justo arriba del teclado y la caja de texto queda a la vista.
-        style={teclado ? { bottom: teclado, height: `calc(100dvh - ${teclado}px - max(env(safe-area-inset-top), 1.5rem))`, paddingBottom: "0.75rem" } : undefined}
+        // 12 px más abajo, con el mismo relleno: tapa el hueco transparente arriba del teclado del iPhone sin mover la caja de texto.
+        style={teclado ? { bottom: teclado - 12, height: `calc(100dvh - ${teclado - 12}px - max(env(safe-area-inset-top), 1.5rem))`, paddingBottom: "1.5rem" } : undefined}
       >
         <SheetHeader className="p-0 pr-12">
           <SheetTitle className="flex items-center gap-2 text-lg font-semibold">
             <Sparkles className="size-5 text-primary" strokeWidth={1.75} aria-hidden />
             Tu asistente
           </SheetTitle>
-          <SheetDescription>{primer ? `Hola, ${primer}` : "Hola"}</SheetDescription>
+          {/* Con el teclado abierto solo quedan el título y la X: más espacio para la plática. */}
+          <SheetDescription className={cn(teclado > 0 && "sr-only")}>{primer ? `Hola, ${primer}` : "Hola"}</SheetDescription>
         </SheetHeader>
 
         {/* Preguntas rápidas: una fila con scroll de lado. */}
         {/* scrollbar-width thin: en Windows quita las flechas de la barra. */}
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:thin]">
+        <div className={cn("-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:thin]", teclado > 0 && "hidden")}>
           {t ? (
             <>
               <button type="button" className={chip} onClick={() => setTema(null)}>
@@ -282,7 +284,7 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
                     </button>
                   )}
                   {m.link && (
-                    <Link href={m.link.href} onClick={() => setOpen(false)} className="mt-2 flex min-h-11 items-center gap-1 font-medium text-primary underline outline-none focus-visible:outline-2 focus-visible:outline-primary">
+                    <Link href={m.link.href} replace onClick={() => setOpen(false)} className="mt-2 flex min-h-11 items-center gap-1 font-medium text-primary underline outline-none focus-visible:outline-2 focus-visible:outline-primary">
                       Abrir {m.link.label}
                       <ChevronRight className="size-4" strokeWidth={1.75} aria-hidden />
                     </Link>

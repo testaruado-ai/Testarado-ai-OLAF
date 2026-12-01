@@ -5,6 +5,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
+import { useAtras } from "@/lib/atras"
 import { XIcon } from "lucide-react"
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
@@ -59,6 +60,7 @@ function SheetContent({
         {...props}
       >
         {children}
+        <CerrarConAtras />
         {showCloseButton && (
           <SheetPrimitive.Close
             data-slot="sheet-close"
@@ -78,6 +80,13 @@ function SheetContent({
       </SheetPrimitive.Popup>
     </SheetPortal>
   )
+}
+
+/** "Atrás" del celular cierra la ventana: botón oculto que hace lo mismo que la X. Vive dentro del Popup, así solo cuenta mientras está abierta. */
+function CerrarConAtras() {
+  const cerrar = React.useRef<HTMLButtonElement>(null)
+  useAtras(() => cerrar.current?.click())
+  return <SheetPrimitive.Close ref={cerrar} className="hidden" tabIndex={-1} aria-hidden />
 }
 
 function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {

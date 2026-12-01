@@ -169,7 +169,8 @@ export function Campana({ restaurantId, initial, unread: unread0, slug }: { rest
         if (error) void refetch();
       });
     }
-    router.push(urlInterna(a.url, slug, location.origin));
+    // replace: la pantalla del aviso toma el lugar de la ventana de avisos en el historial ("atrás" no regresa a ella).
+    router.replace(urlInterna(a.url, slug, location.origin));
   }
 
   async function marcarTodo() {
