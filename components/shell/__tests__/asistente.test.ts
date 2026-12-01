@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aMensajes, ultimoAbierto } from "../asistente";
+import { aMensajes, saludoPorHora, ultimoAbierto } from "../asistente";
 
 // 2026-11-22 domingo, 23 lunes, 24 martes. closed_weekdays usa isodow (1 = lunes … 7 = domingo).
 describe("ultimoAbierto", () => {
@@ -58,6 +58,14 @@ describe("aMensajes", () => {
       { de: "yo", texto: "hola\nqué tal" },
       { de: "bot", lineas: ["Hola, Andrés."] },
       { de: "bot", tarjeta: { id: "3", ...accion } },
+    ]);
+  });
+});
+
+describe("saludoPorHora", () => {
+  it("buenos días de 6 a 11, buenas tardes de 12 a 18 y buenas noches el resto", () => {
+    expect([5, 6, 11, 12, 18, 19, 23, 0].map(saludoPorHora)).toEqual([
+      "Buenas noches", "Buenos días", "Buenos días", "Buenas tardes", "Buenas tardes", "Buenas noches", "Buenas noches", "Buenas noches",
     ]);
   });
 });

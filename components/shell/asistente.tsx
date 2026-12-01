@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Send, Sparkles, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, Send, Sparkles, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { TarjetaAccion, type EstadoAccion } from "@/components/shell/tarjeta-accion";
@@ -26,6 +26,10 @@ const entra = "animate-in fade-in slide-in-from-bottom-1 fill-mode-backwards mot
 const diaSemana = new Intl.DateTimeFormat("es-MX", { weekday: "long", timeZone: "UTC" });
 const fecha = (d: string) => new Date(`${d}T00:00:00Z`);
 const cerrado = (d: string, cerrados: number[]) => cerrados.includes(fecha(d).getUTCDay() || 7);
+
+/** Saludo según la hora del restaurante. Es texto fijo: no lo escribe la IA. */
+export const saludoPorHora = (h: number) => (h >= 6 && h < 12 ? "Buenos días" : h >= 12 && h < 19 ? "Buenas tardes" : "Buenas noches");
+const SALUDO = "olaf-saludo"; // último día laboral en que se saludó en este celular
 
 /** Día anterior más cercano que abrió, hasta 7 atrás (lunes cerrado → domingo). */
 export function ultimoAbierto(dia: string, cerrados: number[]): string {
@@ -81,6 +85,30 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
   const actividad = { href: `/${slug}/actividad`, label: "Actividad" };
   const q = encodeURIComponent(slug);
 
+  // Bienvenida junto al botón, una vez al día por celular. Es fija: no pasa por la IA ni entra a la plática.
+  const [bienvenida, setBienvenida] = useState<string | null>(null);
+  useEffect(() => {
+    const hoy = diaLaboral(Date.now(), timezone);
+    try {
+      if (localStorage.getItem(SALUDO) === hoy) return;
+    } catch {
+      // sin almacenamiento (modo privado): se saluda igual
+    }
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(SALUDO, hoy);
+      } catch {}
+      const h = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: timezone }).format(new Date()));
+      setBienvenida(`${saludoPorHora(h)}${primer ? `, ${primer}` : ""}`);
+    }, 800);
+    return () => clearTimeout(t);
+  }, [timezone, primer]);
+  useEffect(() => {
+    if (!bienvenida) return;
+    const t = setTimeout(() => setBienvenida(null), 10000);
+    return () => clearTimeout(t);
+  }, [bienvenida]);
+
   // Alto del teclado del celular: iPhone y Android lo ponen encima de la página sin achicarla; el chat se sube arriba de él.
   const [teclado, setTeclado] = useState(0);
   useEffect(() => {
@@ -115,6 +143,7 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
 
   function abrir(o: boolean) {
     setOpen(o);
+    setBienvenida(null);
     if (!o || abierto.current) return;
     abierto.current = true;
     const hoy = diaLaboral(new Date().getTime(), timezone);
@@ -199,6 +228,29 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
       >
         <Sparkles className="size-6" strokeWidth={1.75} aria-hidden />
       </SheetTrigger>
+      {bienvenida && !open && (
+        // Globito a la izquierda del botón; tocarlo abre el chat. Se va solo a los 10 segundos.
+        <div
+          role="status"
+          className={cn(
+            "fixed right-20 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 flex max-w-64 items-start gap-1 rounded-2xl rounded-br-sm border border-border bg-popover py-2.5 pr-1 pl-3.5 text-sm text-popover-foreground shadow-lg md:bottom-7 print:hidden",
+            entra,
+          )}
+        >
+          <button type="button" className="min-w-0 flex-1 text-left outline-none focus-visible:underline" onClick={() => abrir(true)}>
+            <span className="block font-semibold">{bienvenida}</span>
+            <span className="block text-muted-foreground">Bienvenido a OLAF, tu sistema. ¿En qué te ayudo hoy?</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Cerrar saludo"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary"
+            onClick={() => setBienvenida(null)}
+          >
+            <X className="size-4" strokeWidth={1.75} aria-hidden />
+          </button>
+        </div>
+      )}
       <SheetContent
         side="bottom"
         // Celular: casi toda la pantalla, debajo de la muesca del iPhone. Escritorio: ventana de chat abajo a la derecha.
