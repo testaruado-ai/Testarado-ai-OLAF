@@ -3,7 +3,7 @@ import { conLetra } from "@/lib/reglas/letra";
 import { weekDays } from "@/lib/reglas/semana";
 import type { Brand } from "@/lib/tenant";
 import { weekWhen } from "../horarios/horario";
-import { desglose, firmadoTexto, type Estado, type ReciboData } from "./recibo";
+import { desglose, firmadoTexto, recibiTexto, type Estado, type Fiscal, type ReciboData } from "./recibo";
 
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 const wd = new Intl.DateTimeFormat("es-MX", { weekday: "short", timeZone: "UTC" });
@@ -21,7 +21,7 @@ export function Dot({ estado, color }: { estado: Estado; color: string }) {
 }
 
 /** Mismo contenido que el PDF. La forma de firmar la agrega quien lo usa, junto a este bloque. */
-export function ReciboVista({ recibo: r, restaurant, brand }: { recibo: ReciboData; restaurant: string; brand: Brand }) {
+export function ReciboVista({ recibo: r, restaurant, brand, fiscal }: { recibo: ReciboData; restaurant: string; brand: Brand; fiscal?: Fiscal }) {
   const when = weekWhen(weekDays(r.week));
   const d = desglose(r);
   const bloques: [string, number, string[]][] = [["Sueldo de la semana", r.nomina, d.sueldo]];
@@ -32,6 +32,8 @@ export function ReciboVista({ recibo: r, restaurant, brand }: { recibo: ReciboDa
       <header className="grid gap-1">
         <p className={kicker} style={{ color: brand.primary }}>RECIBO DE NÓMINA Y PROPINAS</p>
         <p className="font-semibold">{restaurant}</p>
+        {fiscal?.razon_social && <p className="text-xs text-muted-foreground">{fiscal.razon_social}</p>}
+        {fiscal?.rfc && <p className="text-xs text-muted-foreground">RFC {fiscal.rfc}</p>}
         <p className="text-sm text-muted-foreground">{cap(when)}</p>
       </header>
       <dl className="grid grid-cols-2 gap-2 border-t border-border pt-3 text-sm">
@@ -87,11 +89,16 @@ export function ReciboVista({ recibo: r, restaurant, brand }: { recibo: ReciboDa
       </div>
       )}
 
-      {r.propinaPagada ? <p className="text-sm">{`Recibí de ${restaurant} la cantidad de ${money(r.total)} por ${r.propina > 0 ? "sueldo y propinas" : "sueldo"} de la ${when}.`}</p> : <p className="text-sm">Podrás firmar cuando se pague tu propina.</p>}
+      {r.propinaPagada ? <p className="text-sm">{recibiTexto(r, restaurant, when, fiscal)}</p> : <p className="text-sm">Podrás firmar cuando se pague tu propina.</p>}
       {r.firma ? (
-        <div className="border-t border-foreground pt-2 text-center">
-          <p className="font-firma text-[28px] leading-tight">{r.firma.nombre}</p>
-          <p className="text-xs text-muted-foreground">{firmadoTexto(r.firma.fecha)}</p>
+        <div className="grid justify-items-center text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element -- liga firmada temporal del bucket privado */}
+          {r.firma.url && <img src={r.firma.url} alt={`Firma de ${r.firma.nombre}`} className="h-20 max-w-full object-contain" />}
+          {/* Con firma dibujada, el nombre va en letra normal bajo la línea; sin ella (recibos viejos), en cursiva como antes. */}
+          <div className="w-full border-t border-foreground pt-2">
+            <p className={r.firma.url ? "font-semibold" : "font-firma text-[28px] leading-tight"}>{r.firma.nombre}</p>
+            <p className="text-xs text-muted-foreground">{firmadoTexto(r.firma.fecha)}</p>
+          </div>
         </div>
       ) : (
         <div className="mt-6 border-t border-foreground pt-1 text-center text-xs text-muted-foreground">Firma</div>

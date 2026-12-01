@@ -1,10 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, FileText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import type { ReciboData } from "@/components/finanzas/recibo";
+import type { Fiscal, ReciboData } from "@/components/finanzas/recibo";
 import { ReciboVista } from "@/components/finanzas/recibo-vista";
 import { PdfReady } from "@/components/vinos/pdf-ready";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Brand } from "@/lib/tenant";
 import { firmaValida } from "@/lib/usuarios";
 import { cn } from "@/lib/utils";
+import { FirmaDedo } from "./firma-dedo";
 
 const dm = new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "short", timeZone: "UTC" });
 const d = (iso: string) => dm.format(new Date(`${iso}T00:00:00Z`)).replace(".", "");
@@ -35,10 +36,13 @@ const nowText = (timezone: string) => {
   return `${p.day} ${p.month.replace(".", "")} ${p.year}, ${p.hour}:${p.minute}`;
 };
 
-export function Buzon({ recibos: initial, restaurantName, brand, timezone }: {
+export function Buzon({ recibos: initial, restaurantId, userId, restaurantName, brand, fiscal, timezone }: {
   recibos: ReciboData[];
+  restaurantId: string;
+  userId: string;
   restaurantName: string;
   brand: Brand;
+  fiscal: Fiscal;
   timezone: string;
 }) {
   const [recibos, setRecibos] = useState(initial);
@@ -50,8 +54,11 @@ export function Buzon({ recibos: initial, restaurantName, brand, timezone }: {
       <Detalle
         key={open.id}
         recibo={open}
+        restaurantId={restaurantId}
+        userId={userId}
         restaurantName={restaurantName}
         brand={brand}
+        fiscal={fiscal}
         timezone={timezone}
         onBack={() => setOpenId(null)}
         onSigned={(firma) => setRecibos((rs) => rs.map((r) => (r.id === open.id ? { ...r, firma } : r)))}
@@ -90,35 +97,63 @@ export function Buzon({ recibos: initial, restaurantName, brand, timezone }: {
   );
 }
 
-function Detalle({ recibo, restaurantName, brand, timezone, onBack, onSigned }: {
+function Detalle({ recibo, restaurantId, userId, restaurantName, brand, fiscal, timezone, onBack, onSigned }: {
   recibo: ReciboData;
+  restaurantId: string;
+  userId: string;
   restaurantName: string;
   brand: Brand;
+  fiscal: Fiscal;
   timezone: string;
   onBack: () => void;
-  onSigned: (firma: { nombre: string; fecha: string }) => void;
+  onSigned: (firma: NonNullable<ReciboData["firma"]>) => void;
 }) {
   const router = useRouter();
+  const { restaurante } = useParams<{ restaurante: string }>();
   const [typed, setTyped] = useState("");
+  const [png, setPng] = useState<Blob | null>(null);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false); // el estado llega tarde: el ref frena el doble toque
+  const [fallidos, setFallidos] = useState(0); // al tercer intento la ruta firma igual y lo deja para Andrés
+  const [lienzo, setLienzo] = useState(0); // cambia la key de FirmaDedo para limpiarlo
+  const [aviso, setAviso] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [making, setMaking] = useState(false);
   const nombre = typed.trim().replace(/\s+/g, " "); // lo mismo que normaliza la RPC: vista previa y texto guardado iguales
   const valid = firmaValida(nombre, recibo.nombre);
   const mal = nombre.split(" ").length >= 2 && !valid;
 
+  // La ruta compara la firma con su INE antes de firmar (firmar_recibo de siempre).
   async function firmar() {
-    if (sendingRef.current || !valid) return;
+    // El nombre se valida antes de subir: el PNG ya no se puede borrar del bucket.
+    if (sendingRef.current || !valid || !png) return;
     sendingRef.current = true;
     setSending(true);
-    const { data, error } = await createClient().rpc("firmar_recibo", { p_id: recibo.id, p_nombre: nombre });
+    setAviso(null);
+    const ruta = `${restaurantId}/${userId}/${crypto.randomUUID()}.png`;
+    const up = await createClient().storage.from("firmas").upload(ruta, png, { contentType: "image/png" });
+    const j = up.error
+      ? null
+      : await fetch("/api/firmas/firmar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug: restaurante, recibo: recibo.id, nombre, firma: ruta, intento: fallidos + 1 }),
+        })
+          .then((r) => r.json())
+          .catch(() => ({ error: null }));
     sendingRef.current = false;
     setSending(false);
-    const row = data?.[0];
-    if (error || !row) return void toast.error(error?.message || "No se pudo firmar. Intenta de nuevo.");
-    toast("Firmaste tu recibo");
-    onSigned({ nombre: row.signed_name, fecha: row.signed_at });
+    if (!j) return void toast.error("No se pudo subir tu firma. Intenta de nuevo.");
+    if (j.ok === false) {
+      setFallidos((n) => n + 1);
+      setAviso(j.mensaje);
+      setPng(null);
+      setLienzo((k) => k + 1);
+      return;
+    }
+    if (!j.ok) return void toast.error(j.error || "No se pudo firmar. Intenta de nuevo.");
+    toast(j.mensaje);
+    onSigned({ nombre: j.signed_name, fecha: j.signed_at, ruta, url: URL.createObjectURL(png) });
     router.refresh();
   }
 
@@ -127,7 +162,7 @@ function Detalle({ recibo, restaurantName, brand, timezone, onBack, onSigned }: 
     setMaking(true);
     try {
       const { recibosPdfFile } = await import("@/components/finanzas/recibos-pdf");
-      setFile(await recibosPdfFile({ restaurant: restaurantName, brand, recibos: [recibo] }));
+      setFile(await recibosPdfFile({ restaurant: restaurantName, brand, recibos: [recibo], fiscal }));
     } catch {
       toast.error("No se pudo preparar el PDF. Intenta de nuevo.");
     } finally {
@@ -141,7 +176,7 @@ function Detalle({ recibo, restaurantName, brand, timezone, onBack, onSigned }: 
         <ChevronLeft strokeWidth={1.75} aria-hidden />
         Mis recibos
       </Button>
-      <ReciboVista recibo={recibo} restaurant={restaurantName} brand={brand} />
+      <ReciboVista recibo={recibo} restaurant={restaurantName} brand={brand} fiscal={fiscal} />
       {!recibo.firma && recibo.propinaPagada && (
         <form
           className="surface grid gap-3 p-4"
@@ -174,10 +209,14 @@ function Detalle({ recibo, restaurantName, brand, timezone, onBack, onSigned }: 
             </p>
             {nombre && <p className="text-xs text-muted-foreground tabular-nums">{nowText(timezone)}</p>}
           </div>
-          <Button type="submit" className="min-h-11" disabled={!valid || sending}>
+          <FirmaDedo key={lienzo} onChange={setPng} />
+          <Button type="submit" className="min-h-11" disabled={!valid || !png || sending}>
             {sending && <Loader2 className="animate-spin" strokeWidth={1.75} aria-hidden />}
             Enviar firma
           </Button>
+          <p role="status" className={cn("text-sm", aviso && "font-medium text-destructive")}>
+            {sending ? "Revisando tu firma…" : aviso}
+          </p>
         </form>
       )}
       {recibo.propinaPagada && (

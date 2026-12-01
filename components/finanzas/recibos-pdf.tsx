@@ -6,9 +6,9 @@ import type { Brand } from "@/lib/tenant";
 import { weekWhen } from "../horarios/horario";
 import { weekDays } from "@/lib/reglas/semana";
 import { nominaFileName } from "./cierre";
-import { desglose, firmadoTexto, type Estado, type ReciboData } from "./recibo";
+import { desglose, firmadoTexto, recibiTexto, type Estado, type Fiscal, type ReciboData } from "./recibo";
 
-export type RecibosPdfProps = { restaurant: string; brand: Brand; recibos: ReciboData[] };
+export type RecibosPdfProps = { restaurant: string; brand: Brand; recibos: ReciboData[]; fiscal?: Fiscal };
 
 const INK = "#1F1D18";
 const MUTED = "#6B6860";
@@ -19,7 +19,7 @@ const HALF = 368;
 const s = StyleSheet.create({
   // tnum: cifras tabulares; ademas Inter ya no mete el punto bajo el 7 ("$4,477.37" se leia "$4,47737").
   page: { paddingVertical: 28, paddingHorizontal: 40, fontFamily: "Inter", fontSize: 9, color: INK, fontFeatureSettings: ["tnum"] },
-  recibo: { height: HALF, paddingVertical: 16 },
+  recibo: { height: HALF, paddingVertical: 12 },
   cut: { borderTopWidth: 0.75, borderTopColor: MUTED, borderStyle: "dashed" },
   head: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
   brandBox: { flexShrink: 1, paddingRight: 16 },
@@ -29,7 +29,8 @@ const s = StyleSheet.create({
   docBox: { width: 230, alignItems: "flex-end" },
   kicker: { fontSize: 7.5, fontWeight: 600, letterSpacing: 1.4 },
   when: { fontFamily: "Fraunces", fontWeight: 600, fontSize: 10.5, marginTop: 3, width: 230, textAlign: "right" },
-  rule: { height: 1.25, marginTop: 10, marginBottom: 10 },
+  fiscal: { marginTop: 3, width: 230, textAlign: "right", fontSize: 7, color: MUTED }, // a la derecha: casi no agrega alto al encabezado
+  rule: { height: 1.25, marginTop: 8, marginBottom: 8 },
   data: { flexDirection: "row", flexWrap: "wrap" },
   field: { width: "33.3%", marginBottom: 7 },
   label: { fontSize: 6.5, fontWeight: 600, letterSpacing: 1, color: MUTED },
@@ -58,6 +59,9 @@ const s = StyleSheet.create({
   signed: { marginLeft: "auto" },
   // maxWidth = ancho de la linea: un nombre largo se corta en renglones y no se sale del bloque.
   firma: { fontFamily: "Firma", fontWeight: 600, fontSize: 20, textAlign: "center", marginBottom: 1, maxWidth: 220 },
+  // PNG dibujado con el dedo, ya recortado al trazo; pisa un poco la línea, como una firma en papel.
+  firmaImg: { width: 220, height: 40, objectFit: "contain", marginBottom: -6 },
+  signsDibujo: { marginTop: 0 },
   signLine: { width: 220, borderTopWidth: 0.75, borderTopColor: INK, paddingTop: 3, alignItems: "center" },
 });
 
@@ -87,7 +91,7 @@ function Dot({ estado, color }: { estado: Estado; color: string }) {
   );
 }
 
-function Recibo({ r, restaurant, brand, cut }: { r: ReciboData; restaurant: string; brand: Brand; cut: boolean }) {
+function Recibo({ r, restaurant, brand, cut, fiscal }: { r: ReciboData; restaurant: string; brand: Brand; cut: boolean; fiscal?: Fiscal }) {
   const letterhead = [brand.address, brand.phone, brand.email].filter(Boolean).join(" · ");
   const when = weekWhen(weekDays(r.week));
   const d = desglose(r);
@@ -104,6 +108,8 @@ function Recibo({ r, restaurant, brand, cut }: { r: ReciboData; restaurant: stri
         <View style={s.docBox}>
           <Text style={[s.kicker, { color: brand.primary }]}>RECIBO DE NÓMINA Y PROPINAS</Text>
           <Text style={s.when}>{cap(when)}</Text>
+          {fiscal?.razon_social ? <Text style={s.fiscal}>{fiscal.razon_social}</Text> : null}
+          {fiscal?.rfc ? <Text style={[s.fiscal, { marginTop: 1 }]}>{`RFC ${fiscal.rfc}`}</Text> : null}
         </View>
       </View>
       <View style={[s.rule, { backgroundColor: brand.primary }]} />
@@ -171,12 +177,13 @@ function Recibo({ r, restaurant, brand, cut }: { r: ReciboData; restaurant: stri
           <Text style={s.letter}>{`(${conLetra(r.total)})`}</Text>
         </View>
       </View>
-      <Text style={s.text}>{`Recibí de ${restaurant} la cantidad de ${money(r.total)} por ${r.propina > 0 ? "sueldo y propinas" : "sueldo"} de la ${when}.`}</Text>
-      <View style={r.firma ? s.signs : [s.signs, s.signsOpen]}>
+      <Text style={s.text}>{recibiTexto(r, restaurant, when, fiscal)}</Text>
+      <View style={!r.firma ? [s.signs, s.signsOpen] : r.firma.url ? [s.signs, s.signsDibujo] : s.signs}>
         {r.firma ? (
           <View style={s.signed}>
-            <Text style={s.firma}>{r.firma.nombre}</Text>
+            {r.firma.url ? <PdfImage src={r.firma.url} style={s.firmaImg} /> : <Text style={s.firma}>{r.firma.nombre}</Text>}
             <View style={s.signLine}>
+              {r.firma.url ? <Text style={{ fontWeight: 600 }}>{r.firma.nombre}</Text> : null}
               <Text style={{ fontSize: 7.5, color: MUTED }}>{firmadoTexto(r.firma.fecha)}</Text>
               <Text style={{ fontSize: 7.5, color: MUTED }}>Firma de recibido</Text>
             </View>
@@ -197,13 +204,13 @@ function Recibo({ r, restaurant, brand, cut }: { r: ReciboData; restaurant: stri
   );
 }
 
-export function RecibosPdf({ restaurant, brand, recibos }: RecibosPdfProps) {
+export function RecibosPdf({ restaurant, brand, recibos, fiscal }: RecibosPdfProps) {
   const when = weekWhen(weekDays(recibos[0].week));
   return (
     <Document title={`Recibos de nómina y propinas – ${restaurant} – ${when}`} author={restaurant}>
       <Page size="LETTER" style={s.page}>
         {recibos.map((r, i) => (
-          <Recibo key={r.id} r={r} restaurant={restaurant} brand={brand} cut={i % 2 === 1} />
+          <Recibo key={r.id} r={r} restaurant={restaurant} brand={brand} cut={i % 2 === 1} fiscal={fiscal} />
         ))}
       </Page>
     </Document>

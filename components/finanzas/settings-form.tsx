@@ -11,6 +11,7 @@ import { type AsistenciaCfg, validarAsistencia } from "@/lib/reglas/asistencia";
 import { createClient } from "@/lib/supabase/client";
 import type { Json } from "@/lib/supabase/types";
 import { cn } from "@/lib/utils";
+import { rfcValido } from "./recibo";
 
 const STEPS = ["1", "5", "10"];
 type Settings = Record<string, unknown>;
@@ -93,6 +94,64 @@ export function PropinaForm({
           </SelectContent>
         </Select>
       </div>
+      <Button type="submit" className="min-h-11" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</Button>
+    </form>
+  );
+}
+
+/** Tarjeta "Datos fiscales": razón social y RFC de la constancia. Opcionales; si están, salen en los recibos de nómina. */
+export function FiscalForm({ restaurantId, razonSocial, rfc }: { restaurantId: string; razonSocial?: string; rfc?: string }) {
+  const [razon, setRazon] = useState(razonSocial ?? "");
+  const [clave, setClave] = useState(rfc ?? "");
+  const [busy, setBusy] = useState(false);
+  const [mal, setMal] = useState(false);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const r = clave.trim();
+    if (r && !rfcValido(r)) return setMal(true);
+    setMal(false);
+    setBusy(true);
+    try {
+      // undefined: al guardar como JSON la llave se quita, así borrar el campo lo saca del recibo.
+      await guardarAjustes(restaurantId, (s) => ({ ...s, razon_social: razon.trim().replace(/\s+/g, " ") || undefined, rfc: r || undefined }));
+      toast.success("Datos fiscales guardados");
+    } catch {
+      toast.error("No se pudieron guardar los ajustes. Intenta de nuevo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form noValidate onSubmit={save} className="surface grid gap-4 p-4">
+      <h2 className="font-display text-xl">Datos fiscales</h2>
+      <p className="text-xs text-muted-foreground">Opcionales. Cópialos de tu constancia de situación fiscal: salen en los recibos de nómina.</p>
+      <label className="grid gap-1.5 text-sm font-medium">
+        Razón social
+        <Input className="h-11" maxLength={150} value={razon} onChange={(e) => setRazon(e.target.value)} />
+      </label>
+      <label className="grid gap-1.5 text-sm font-medium">
+        RFC
+        <Input
+          className="h-11 uppercase"
+          maxLength={13}
+          autoCapitalize="characters"
+          autoComplete="off"
+          value={clave}
+          onChange={(e) => {
+            setClave(e.target.value.toUpperCase());
+            setMal(false);
+          }}
+          aria-invalid={mal || undefined}
+          aria-describedby={mal ? "rfc-err" : undefined}
+        />
+        {mal && (
+          <span id="rfc-err" role="alert" className="font-normal text-destructive">
+            Revisa el RFC: son 12 o 13 letras y números, como en tu constancia.
+          </span>
+        )}
+      </label>
       <Button type="submit" className="min-h-11" disabled={busy}>{busy ? "Guardando…" : "Guardar"}</Button>
     </form>
   );

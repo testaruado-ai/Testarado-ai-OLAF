@@ -1,7 +1,9 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { money, num } from "@/lib/format";
 import { round2 } from "@/lib/reglas/dinero";
 import { weekAttendance } from "@/lib/reglas/nomina";
 import { weekDays } from "@/lib/reglas/semana";
+import type { Settings } from "@/lib/tenant";
 import type { PayRow } from "./cierre";
 import { pointKey, type Points } from "./types";
 
@@ -24,7 +26,8 @@ export type ReciboData = {
   turnos: string[] | null; // dias que le tocaba venir; con asistencia arman "Tu semana"
   ajuste: number; // el ± del dueño esa semana (altas y bajas)
   descanso?: number; // fraccion extra que quita cada falta (0 = regla apagada)
-  firma: { nombre: string; fecha: string } | null;
+  // ruta: PNG de la firma dibujada en el bucket privado "firmas" (los recibos viejos no tienen); url: liga para verla.
+  firma: { nombre: string; fecha: string; ruta?: string | null; url?: string } | null;
 };
 
 /** Lo congelado del pago manda; si aun no hay (o no se guardo), lo actual. */
@@ -53,7 +56,7 @@ export function fromPayRow(r: PayRow, ctx: { week: string; days: string[]; point
     turnos: r.now ? null : ctx.days.filter((day) => ctx.expected(r.person.id, day)),
     ajuste: ctx.ajuste?.[r.person.id] ?? 0,
     descanso: ctx.rest ?? 0,
-    firma: p?.signed_name && p.signed_at ? { nombre: p.signed_name, fecha: p.signed_at } : null,
+    firma: p?.signed_name && p.signed_at ? { nombre: p.signed_name, fecha: p.signed_at, ruta: p.signed_firma ?? null } : null,
   };
 }
 
@@ -61,7 +64,7 @@ type MisRecibosRow = {
   id: string; week: string; dias: number | string; puntos: number | string; nomina: number | string; propina: number | string | null;
   sueldo_mensual: number | string; pago_fijo: boolean; bolsa: number | string | null; puntos_total: number | string | null;
   signed_at: string | null; signed_name: string | null; staff_name: string; staff_area: string | null; asistencia: unknown;
-  turnos?: unknown; ajuste?: number | string | null; propina_pagada?: boolean;
+  turnos?: unknown; ajuste?: number | string | null; propina_pagada?: boolean; signed_firma?: string | null;
 };
 
 /**
@@ -101,7 +104,7 @@ export function fromMisRecibos(row: MisRecibosRow, isOpen: (day: string) => bool
     turnos: cuadra ? turnos : null,
     ajuste,
     descanso: rest,
-    firma: row.signed_name && row.signed_at ? { nombre: row.signed_name, fecha: row.signed_at } : null,
+    firma: row.signed_name && row.signed_at ? { nombre: row.signed_name, fecha: row.signed_at, ruta: row.signed_firma ?? null } : null,
   };
 }
 
@@ -159,3 +162,23 @@ export const firmadoTexto = (iso: string) => {
   const p = Object.fromEntries(stamp.formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
   return `Firmado electrónicamente el ${p.day} ${p.month.replace(".", "")} ${p.year}, ${p.hour}:${p.minute}`;
 };
+
+/** Las firmas dibujadas están en un bucket privado: liga firmada por 1 h para la vista y el PDF. Sin liga, queda el nombre en cursiva. */
+export async function conFirmas(supabase: Pick<SupabaseClient, "storage">, recibos: ReciboData[]): Promise<ReciboData[]> {
+  const rutas = recibos.flatMap((r) => (r.firma?.ruta ? [r.firma.ruta] : []));
+  if (!rutas.length) return recibos;
+  const { data } = await supabase.storage.from("firmas").createSignedUrls(rutas, 3600);
+  const url = new Map((data ?? []).map((u) => [u.path, u.signedUrl]));
+  return recibos.map((r) => {
+    const u = r.firma?.ruta && url.get(r.firma.ruta);
+    return u && r.firma ? { ...r, firma: { ...r.firma, url: u } } : r;
+  });
+}
+
+/** Razón social y RFC de Ajustes (constancia fiscal). Opcionales. */
+export type Fiscal = Pick<Settings, "razon_social" | "rfc">;
+/** RFC de persona moral (12) o física (13), en mayúsculas. */
+export const rfcValido = (rfc: string) => /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(rfc);
+/** "Recibí de <razón social> (RFC …) la cantidad de …"; sin datos fiscales, con el nombre del restaurante. Igual en vista y PDF. */
+export const recibiTexto = (r: ReciboData, restaurant: string, when: string, f?: Fiscal) =>
+  `Recibí de ${f?.razon_social || restaurant}${f?.rfc ? ` (RFC ${f.rfc})` : ""} la cantidad de ${money(r.total)} por ${r.propina > 0 ? "sueldo y propinas" : "sueldo"} de la ${when}.`;

@@ -49,15 +49,23 @@ function PasosIphone({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
           <DialogTitle>Instalar en tu iPhone</DialogTitle>
           <DialogDescription>Así la abres como app y recibes los avisos.</DialogDescription>
         </DialogHeader>
+        {/* iPhone no deja instalar con un botón: Apple solo lo permite desde Compartir. */}
         <ol className="grid list-decimal gap-2 pl-5 text-sm">
           <li>
-            Toca <strong>Compartir</strong> (el cuadro con la flecha hacia arriba).
+            Abre esta página en <strong>Safari</strong>. Si llegaste desde WhatsApp, toca el botón para abrirla en Safari, o copia la liga y pégala ahí.
           </li>
           <li>
-            Elige <strong>Agregar a inicio</strong>.
+            Toca <strong>Compartir</strong> (el cuadro con la flecha hacia arriba). En los iPhone más nuevos está dentro del botón <strong>•••</strong>, abajo a la derecha.
           </li>
-          <li>Abre la app desde el ícono de tu pantalla de inicio.</li>
+          <li>
+            Baja y toca <strong>Agregar a inicio</strong>.
+          </li>
+          <li>
+            Si aparece <strong>Abrir como app web</strong>, déjalo prendido. Toca <strong>Agregar</strong>.
+          </li>
+          <li>Abre OLAF desde el ícono de tu pantalla de inicio y activa los avisos.</li>
         </ol>
+        <p className="text-xs text-muted-foreground">En Chrome también se puede: Compartir (arriba) → Agregar a la pantalla de inicio.</p>
       </DialogContent>
     </Dialog>
   );

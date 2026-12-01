@@ -2,6 +2,8 @@ import { AREAS as AREAS_FALTANTES } from "@/components/faltantes/types";
 import { AREAS_TAREAS } from "@/components/tareas/types";
 import { COLORS } from "@/components/vinos/order-text";
 import { validarVino } from "@/components/vinos/vino";
+import { num } from "@/lib/format";
+import { ASISTENCIA, CORTE, GASTO, PAGO } from "./acciones-finanzas";
 import { cambio, diaCorto, dueno, encabezado, esDia, esFallo, falla, nulo, nuloEnum, NOK, obj, opt, schema, sdb, txt, uno } from "./ayudas";
 import { ErrorLectura, leer, normalizar } from "./nombres";
 import { PEDIDO, SEMANA, TURNO } from "./acciones-turnos";
@@ -235,6 +237,59 @@ const vino: Accion = {
   },
 };
 
+const vinoRecibido: Accion = {
+  tipo: "vino_recibido",
+  descripcion: 'Marcar como recibidos vinos de los pedidos en camino, como Vinos → Recibir: un vino, o todo un pedido por proveedor y/o fecha. "" = no lo dijo.',
+  schema: schema({ vino: { type: "string" }, proveedor: { type: "string" }, fecha: { type: "string", description: "YYYY-MM-DD del pedido" } }),
+  async proponer(ctx, input) {
+    const i = obj(input);
+    const [nombre, prov, fecha] = [txt(i?.vino), txt(i?.proveedor), txt(i?.fecha)];
+    if (!nombre && !prov && !fecha) return falla("Dime qué vino o de qué pedido.");
+    if (fecha && !esDia(fecha)) return falla("La fecha del pedido no es válida.");
+    const rid = ctx.tenant.restaurant.id;
+    // Los mismos pedidos que muestra Vinos: los 10 más recientes.
+    const { data: pedidos } = leer(
+      await ctx.db.from("wine_orders").select("id, supplier_id, ordered_on, wine_order_lines(id, wine_id, qty, received_at)").eq("restaurant_id", rid)
+        .order("ordered_on", { ascending: false }).order("created_at", { ascending: false }).limit(10),
+    );
+    const { data: vinos } = leer(await ctx.db.from("wines").select("id, name").eq("restaurant_id", rid));
+    const { data: provs } = leer(await ctx.db.from("suppliers").select("id, name").eq("restaurant_id", rid));
+    const nombreVino = new Map((vinos ?? []).map((w) => [w.id, w.name]));
+    const nombreProv = new Map((provs ?? []).map((s) => [s.id, s.name]));
+    const deProv = (o: { supplier_id: string | null }) => (o.supplier_id && nombreProv.get(o.supplier_id)) || "Sin proveedor";
+    let lineas = (pedidos ?? [])
+      .filter((o) => (!fecha || o.ordered_on === fecha) && (!prov || normalizar(deProv(o)).includes(normalizar(prov))))
+      .flatMap((o) => o.wine_order_lines.filter((l) => l.received_at === null).map((l) => ({ ...l, pedido: o, vino: nombreVino.get(l.wine_id) ?? "Vino eliminado" })));
+    if (nombre) {
+      const n = normalizar(nombre);
+      const exactas = lineas.filter((l) => normalizar(l.vino) === n);
+      lineas = exactas.length ? exactas : lineas.filter((l) => normalizar(l.vino).includes(n));
+      const distintos = [...new Set(lineas.map((l) => l.vino))];
+      if (distintos.length > 1) return falla(`Hay ${distintos.length} vinos en camino con ese nombre: ¿cuál?`, distintos);
+    }
+    if (lineas.length === 0) return falla("No hay vinos en camino que coincidan.");
+    const etiqueta = (o: { supplier_id: string | null; ordered_on: string }) => `${deProv(o)}, ${diaCorto(o.ordered_on)}`;
+    const ped = [...new Map(lineas.map((l) => [l.pedido.id, l.pedido])).values()];
+    if (ped.length > 1) return falla(`Está en ${ped.length} pedidos en camino: ¿cuál?`, ped.map(etiqueta));
+    return {
+      ok: true,
+      propuesta: {
+        tipo: "vino_recibido",
+        texto: `${encabezado(dueno(ctx))} Marcar como recibido${lineas.length === 1 ? " 1 vino" : `s ${lineas.length} vinos`} del pedido ${etiqueta(ped[0])}`,
+        datos: { ids: lineas.map((l) => l.id) },
+        detalle: lineas.map((l) => `${l.vino} — ${num(l.qty)} ${l.qty === 1 ? "botella" : "botellas"}`),
+      },
+    };
+  },
+  async ejecutar(ctx, datos) {
+    const ids = obj(datos)?.ids;
+    if (!Array.isArray(ids) || ids.length === 0 || !ids.every((x) => typeof x === "string")) return NOK;
+    // Solo los que siguen en camino: el trigger suma esas botellas a las existencias una sola vez.
+    const t = sdb(ctx).from("wine_order_lines").update({ received_at: new Date().toISOString() }).in("id", ids).eq("restaurant_id", ctx.tenant.restaurant.id);
+    return cambio(await t.is("received_at", null).select("id"));
+  },
+};
+
 const nota: Accion = {
   tipo: "nota",
   descripcion: "Guardar una nota para recordar (máx. 200 caracteres) o borrar una guardada.",
@@ -286,4 +341,9 @@ export const ACCIONES: Record<Tipo, Accion> = {
   proveedor: conLectura(proveedor),
   vino: conLectura(vino),
   nota: conLectura(nota),
+  corte: conLectura(CORTE),
+  gasto: conLectura(GASTO),
+  vino_recibido: conLectura(vinoRecibido),
+  asistencia: conLectura(ASISTENCIA),
+  pago: conLectura(PAGO),
 };

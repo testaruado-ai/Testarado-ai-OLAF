@@ -11,7 +11,8 @@ import { money, parseDecimal } from "@/lib/format";
 import { round2 } from "@/lib/reglas/dinero";
 import { createClient } from "@/lib/supabase/client";
 import type { Brand } from "@/lib/tenant";
-import { bolsaLine, hasTip, payTotals, type Paid, type PayRow } from "./cierre";
+import { bolsaLine, hasTip, pagoNomina, pagoPropina, payTotals, type Paid, type PayRow } from "./cierre";
+import type { Fiscal } from "./recibo";
 import type { Points } from "./types";
 
 export type Deduction = { id: string; amount: number; note: string };
@@ -19,7 +20,7 @@ export type Deduction = { id: string; amount: number; note: string };
 const GOLD = "bg-ref/15 text-[color-mix(in_oklab,var(--ref)_60%,black)]";
 const AMOUNTS = "grid grid-cols-3 gap-2 sm:w-72 sm:text-right"; // misma rejilla en filas y encabezado
 const CAPTION = "block text-[11px] text-muted-foreground sm:hidden";
-const COLS = "staff_id, dias, puntos, nomina, propina, sueldo_mensual, pago_fijo, bolsa, puntos_total, signed_at, signed_name, propina_paid_at";
+const COLS = "staff_id, dias, puntos, nomina, propina, sueldo_mensual, pago_fijo, bolsa, puntos_total, signed_at, signed_name, propina_paid_at, signed_firma";
 const FAIL = "No se pudo guardar el pago. Intenta de nuevo.";
 const SIGNED = "Firmado: ya no se puede quitar";
 const SIGNED_MSG = "Ya está firmado, no se puede quitar.";
@@ -27,7 +28,7 @@ const num = (x: number | null | undefined) => (x == null ? null : Number(x));
 const toPaid = (r: Paid): Paid => ({
   staff_id: r.staff_id, dias: Number(r.dias), puntos: Number(r.puntos), nomina: Number(r.nomina), propina: Number(r.propina),
   sueldo_mensual: num(r.sueldo_mensual), pago_fijo: r.pago_fijo ?? null, bolsa: num(r.bolsa), puntos_total: num(r.puntos_total),
-  signed_at: r.signed_at ?? null, signed_name: r.signed_name ?? null, propina_paid_at: r.propina_paid_at ?? null,
+  signed_at: r.signed_at ?? null, signed_name: r.signed_name ?? null, propina_paid_at: r.propina_paid_at ?? null, signed_firma: r.signed_firma ?? null,
 });
 const stamp = new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Mexico_City" });
 /** "Firmado 16 nov, 10:42" */
@@ -36,10 +37,11 @@ const firmadoCorto = (iso: string) => {
   return `Firmado ${p.day} ${p.month.replace(".", "")}, ${p.hour}:${p.minute}`;
 };
 
-export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, points, expected, ajuste, rest, pointValue, totalPoints, pool, grossPool, deductions, onDeductionAdded, onDeductionRemoved, weekSale, tipPct, salesComplete, missingSaleDays, onPaid, equipo }: {
+export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days, rows, points, expected, ajuste, rest, pointValue, totalPoints, pool, grossPool, deductions, onDeductionAdded, onDeductionRemoved, weekSale, tipPct, salesComplete, missingSaleDays, onPaid, equipo }: {
   restaurantId: string;
   restaurantName: string;
   brand: Brand;
+  fiscal?: Fiscal;
   week: string;
   days: string[];
   rows: PayRow[];
@@ -97,11 +99,7 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
     setPending(new Map(kinds.current));
     try {
       if (!r.paid) {
-        const saved = await insert({
-          staff_id: id, dias: r.days, puntos: r.points, nomina: r.nomina, propina: r.propina,
-          sueldo_mensual: r.person.monthly_salary, pago_fijo: r.person.fixed_weekly !== null, bolsa: pool, puntos_total: totalPoints,
-          propina_paid_at: r.propina > 0 ? null : new Date().toISOString(),
-        });
+        const saved = await insert(pagoNomina(r, pool, totalPoints, new Date().toISOString()));
         if (saved) onPaid(saved, id);
         else toast.error(FAIL);
         return;
@@ -138,9 +136,7 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
     setPending(new Map(kinds.current));
     try {
       const mark = !r.paid.propina_paid_at;
-      const patch = mark
-        ? { propina: r.propinaHoy, bolsa: pool, puntos: r.points, puntos_total: totalPoints, propina_paid_at: new Date().toISOString() }
-        : { propina_paid_at: null };
+      const patch = mark ? pagoPropina(r, pool, totalPoints, new Date().toISOString()) : { propina_paid_at: null };
       const { data, error } = await createClient().from("week_payments").update(patch).eq("restaurant_id", restaurantId).eq("week", week).eq("staff_id", id).is("signed_at", null).select(COLS);
       if (error?.message.includes("firmado") || (!error && data.length === 0)) return void toast.error(SIGNED_MSG);
       if (error) return void toast.error(FAIL);
@@ -158,7 +154,7 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
   }
   /** Deshacer de "quitar propina": la marca otra vez, con la propina de hoy. */
   async function toggleTipBack(r: PayRow) {
-    const { data, error } = await createClient().from("week_payments").update({ propina: r.propinaHoy, bolsa: pool, puntos: r.points, puntos_total: totalPoints, propina_paid_at: new Date().toISOString() }).eq("restaurant_id", restaurantId).eq("week", week).eq("staff_id", r.person.id).is("signed_at", null).select(COLS);
+    const { data, error } = await createClient().from("week_payments").update(pagoPropina(r, pool, totalPoints, new Date().toISOString())).eq("restaurant_id", restaurantId).eq("week", week).eq("staff_id", r.person.id).is("signed_at", null).select(COLS);
     if (error?.message.includes("firmado") || (!error && data.length === 0)) return void toast.error(SIGNED_MSG);
     if (error) return void toast.error(FAIL);
     onPaid(toPaid(data[0]), r.person.id);
@@ -202,9 +198,9 @@ export function Pagar({ restaurantId, restaurantName, brand, week, days, rows, p
     setPdfBusy(true);
     try {
       if (kind === "recibos") {
-        const [{ recibosPdfFile }, { fromPayRow }] = await Promise.all([import("./recibos-pdf"), import("./recibo")]);
-        const recibos = rows.map((r) => fromPayRow(r, { week, days, points, pool, totalPoints, expected, ajuste, rest }));
-        setReady({ kind, file: await recibosPdfFile({ restaurant: restaurantName, brand, recibos }) });
+        const [{ recibosPdfFile }, { conFirmas, fromPayRow }] = await Promise.all([import("./recibos-pdf"), import("./recibo")]);
+        const recibos = await conFirmas(createClient(), rows.map((r) => fromPayRow(r, { week, days, points, pool, totalPoints, expected, ajuste, rest })));
+        setReady({ kind, file: await recibosPdfFile({ restaurant: restaurantName, brand, recibos, fiscal }) });
       } else {
         const { nominaPdfFile } = await import("./nomina-pdf");
         setReady({ kind, file: await nominaPdfFile({ restaurant: restaurantName, brand, days, rows, totals, pool, grossPool, deductions: deductionsTotal, tipPct, pointValue, totalPoints, weekSale }) });

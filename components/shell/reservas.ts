@@ -4,7 +4,8 @@ export const plural = (n: number, uno: string, varios: string) => `${n} ${n === 
 export const reservacionesTxt = (n: number) => plural(n, "reservación", "reservaciones");
 export const personasTxt = (n: number) => plural(n, "persona", "personas");
 
-export const CORTES = { comida: "12:00", cena: "18:00" };
+// Andrés (30 nov): el desayuno se sirve de 8 a 13; comida y cena de 13 a 22:45.
+export const CORTES = { comida: "13:00", cena: "18:00" };
 export type Servicio = "desayuno" | "comida" | "cena";
 export const SERVICIOS: Servicio[] = ["desayuno", "comida", "cena"];
 export type ResumenReservas = Record<Servicio, { personas: number; reservaciones: number; lista: Reserva[] }>;

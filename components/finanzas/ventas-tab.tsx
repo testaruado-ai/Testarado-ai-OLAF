@@ -7,27 +7,30 @@ import { round2 } from "@/lib/reglas/dinero";
 import { cashWithTips, daySale, weekTotals, type SaleDay } from "@/lib/reglas/ventas";
 import { isoWeekday } from "./types";
 
-type Field = "cash" | "cash_tips" | "debit" | "credit";
+type Field = "cash" | "cash_tips" | "debit" | "credit" | "bebidas";
 const FIELDS: { key: Field; label: string }[] = [
   { key: "cash", label: "Ingreso" },
   { key: "cash_tips", label: "Propina" },
   { key: "debit", label: "Débito" },
   { key: "credit", label: "Crédito" },
 ];
+const BEBIDAS = { key: "bebidas", label: "Bebidas" } as const;
+const BEBIDAS_MAYOR = "La venta de bebidas no puede ser mayor que la venta del día";
 
 const empty = (day: string): SaleDay => ({ day, cash: 0, cash_tips: 0, debit: 0, credit: 0 });
 const card = (d: SaleDay) => round2(d.debit + d.credit);
 
-function Cell({ value, label, onCommit }: { value: number; label: string; onCommit: (n: number) => Promise<void> }) {
+// value null = vacío (las columnas de venta mandan null en vez de 0; en bebidas null = no se separó).
+function Cell({ value, label, onCommit, placeholder = "0" }: { value: number | null; label: string; onCommit: (n: number | null) => Promise<void>; placeholder?: string }) {
   return (
     // key = valor guardado: si cambia por fuera, el input se remonta con el nuevo valor.
     <input
-      key={value}
+      key={String(value)}
       className="h-11 w-full min-w-24 rounded-lg border border-input bg-white px-2.5 text-right text-base outline-none placeholder:text-muted-foreground/60 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
       inputMode="decimal"
-      placeholder="0"
+      placeholder={placeholder}
       aria-label={label}
-      defaultValue={value === 0 ? "" : String(value)}
+      defaultValue={value === null ? "" : String(value)}
       onFocus={(e) => e.currentTarget.select()}
       onBlur={async (e) => {
         const el = e.currentTarget;
@@ -37,7 +40,7 @@ function Cell({ value, label, onCommit }: { value: number; label: string; onComm
           el.focus();
           return;
         }
-        const n = raw === "" ? 0 : Number(raw);
+        const n = raw === "" ? null : Number(raw);
         if (n !== value) await onCommit(n);
       }}
     />
@@ -49,34 +52,39 @@ export function VentasTab({ restaurantId, days, sales, closedWeekdays, onSaved }
   days: string[];
   sales: Record<string, SaleDay>;
   closedWeekdays: number[];
-  onSaved: (day: string, field: Field, value: number) => void;
+  onSaved: (day: string, field: Field, value: number | null) => void;
 }) {
   const rows = days.map((d) => sales[d] ?? empty(d));
   const t = weekTotals(rows);
-  const sum = (f: Field) => round2(rows.reduce((a, r) => a + r[f], 0));
+  const sum = (f: "debit" | "credit") => round2(rows.reduce((a, r) => a + r[f], 0));
   const isClosed = (d: string) => closedWeekdays.includes(isoWeekday(d));
   const totEf = round2(t.cash + t.cashTips);
 
-  async function save(day: string, field: Field, n: number) {
+  async function save(r: SaleDay, field: Field, n: number | null) {
+    if (field === "bebidas" && n !== null && n > daySale(r)) return void toast.error(BEBIDAS_MAYOR);
     // Solo la columna cambiada: ON CONFLICT no toca las demas (default 0 al insertar), asi que dos guardados seguidos no se pisan.
     const { data, error } = await createClient()
       .from("sales_days")
-      .upsert({ restaurant_id: restaurantId, day, [field]: n } as { restaurant_id: string; day: string; cash?: number }, { onConflict: "restaurant_id,day" })
+      .upsert({ restaurant_id: restaurantId, day: r.day, [field]: field === "bebidas" ? n : (n ?? 0) } as { restaurant_id: string; day: string; cash?: number }, { onConflict: "restaurant_id,day" })
       .select(field)
       .single();
     if (error || !data) {
-      toast.error("No se pudo guardar la venta. Intenta de nuevo.");
+      // 23514 = la base rechaza bebidas mayor que la venta (por ejemplo al bajar el efectivo).
+      toast.error(error?.code === "23514" ? BEBIDAS_MAYOR : "No se pudo guardar la venta. Intenta de nuevo.");
       return;
     }
-    onSaved(day, field, Number((data as Record<Field, number>)[field]));
+    const v = (data as Record<Field, number | null>)[field];
+    onSaved(r.day, field, v === null ? null : Number(v));
   }
 
-  const cell = (r: SaleDay, f: (typeof FIELDS)[number]) => (
-    <Cell label={`${f.label}, ${dateEs(r.day)}`} value={r[f.key]} onCommit={(n) => save(r.day, f.key, n)} />
+  const cell = (r: SaleDay, f: { key: Field; label: string }) => (
+    <Cell label={`${f.label}, ${dateEs(r.day)}`} value={f.key === "bebidas" ? (r.bebidas ?? null) : r[f.key] || null} onCommit={(n) => save(r, f.key, n)} placeholder={f.key === "bebidas" ? "Opcional" : undefined} />
   );
+  const totBebidas = round2(rows.reduce((a, r) => a + (r.bebidas ?? 0), 0));
 
   return (
     <div className="grid gap-4">
+      <p className="text-xs text-muted-foreground">Bebidas (opcional). Wansoft: la parte de bebidas de la venta del día, con IVA. Sirve para el costo de alimentos y de bebidas.</p>
       <div className="surface hidden overflow-x-auto md:block">
         <table className="w-full text-sm">
           <thead className="text-xs text-muted-foreground">
@@ -87,6 +95,7 @@ export function VentasTab({ restaurantId, days, sales, closedWeekdays, onSaved }
               <th colSpan={2} className="px-3 pt-2 font-medium">Tarjeta</th>
               <th rowSpan={2} className="px-3 py-2 text-right font-medium">Tot. Tj.</th>
               <th rowSpan={2} className="px-3 py-2 text-right font-medium">Total día</th>
+              <th rowSpan={2} className="px-3 py-2 text-right font-medium">Bebidas</th>
             </tr>
             <tr className="border-b border-border">
               {FIELDS.map((f) => (
@@ -99,7 +108,7 @@ export function VentasTab({ restaurantId, days, sales, closedWeekdays, onSaved }
               isClosed(r.day) ? (
                 <tr key={r.day} className="border-b border-border text-muted-foreground">
                   <td className="px-3 py-2 whitespace-nowrap capitalize">{dateEs(r.day)}</td>
-                  <td colSpan={7} className="px-3 py-2 text-center">Cerrado</td>
+                  <td colSpan={8} className="px-3 py-2 text-center">Cerrado</td>
                 </tr>
               ) : (
                 <tr key={r.day} className="border-b border-border">
@@ -111,6 +120,7 @@ export function VentasTab({ restaurantId, days, sales, closedWeekdays, onSaved }
                   <td className="px-2 py-1.5">{cell(r, FIELDS[3])}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{money(card(r))}</td>
                   <td className="px-3 py-2 text-right font-medium tabular-nums">{money(daySale(r))}</td>
+                  <td className="px-2 py-1.5">{cell(r, BEBIDAS)}</td>
                 </tr>
               ),
             )}
@@ -125,6 +135,7 @@ export function VentasTab({ restaurantId, days, sales, closedWeekdays, onSaved }
               <td className="px-3 py-3 text-right tabular-nums">{money(sum("credit"))}</td>
               <td className="px-3 py-3 text-right tabular-nums">{money(t.card)}</td>
               <td className="px-3 py-3 text-right tabular-nums">{money(t.total)}</td>
+              <td className="px-3 py-3 text-right tabular-nums">{money(totBebidas)}</td>
             </tr>
           </tfoot>
         </table>
@@ -139,7 +150,7 @@ export function VentasTab({ restaurantId, days, sales, closedWeekdays, onSaved }
             ) : (
               <>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  {FIELDS.map((f) => (
+                  {[...FIELDS, BEBIDAS].map((f) => (
                     <label key={f.key} className="grid gap-1 text-xs text-muted-foreground">
                       {f.label}
                       {cell(r, f)}

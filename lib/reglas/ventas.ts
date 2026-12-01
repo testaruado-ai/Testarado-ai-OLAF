@@ -1,6 +1,7 @@
 import { round2 } from "./dinero";
 
-export type SaleDay = { day: string; cash: number; cash_tips: number; debit: number; credit: number };
+/** bebidas: parte de bebidas de la venta, con IVA; null/ausente = no se separó. */
+export type SaleDay = { day: string; cash: number; cash_tips: number; debit: number; credit: number; bebidas?: number | null };
 
 export const daySale = (d: SaleDay): number => round2(d.cash + d.debit + d.credit);
 export const cashWithTips = (d: SaleDay): number => round2(d.cash + d.cash_tips);

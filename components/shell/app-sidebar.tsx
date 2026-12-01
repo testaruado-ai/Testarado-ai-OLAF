@@ -52,7 +52,7 @@ export function AppSidebar({ restaurant, membership, badges = {} }: { restaurant
         <SidebarGroup>
           <nav aria-label="Módulos">
             <SidebarMenu className="gap-1">
-              {visibleModules(restaurant, membership.role, membership.areas).map((m) => {
+              {visibleModules(restaurant, membership.role, membership.areas, membership.modulos).map((m) => {
                 const href = m.href(restaurant.slug);
                 const active = isActive(pathname, href);
                 return (

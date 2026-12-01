@@ -1,8 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
-  bolsaLine, countableDays, defaultSalary, defaultWeek, prevElapsed, fillFromShifts, nominaFileName, payRows, payTotals, saleAlertText, saleAlerts,
+  bolsaLine, countableDays, defaultSalary, defaultWeek, prevElapsed, fillFromShifts, nominaFileName, pagoNomina, pagoPropina, pagoSemana, payRows, payTotals, saleAlertText, saleAlerts,
   scheduleDiffs, sectionFromParams, sectionToOpen, stepTone, weekPeople, type Paid, type PayRow,
 } from "../cierre";
+import { expectedDays } from "@/lib/reglas/nomina";
+import { netPool, tipPool } from "@/lib/reglas/propinas";
+import { weekTotals } from "@/lib/reglas/ventas";
 import { pointKey, type Person } from "../types";
 
 const semana = ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15"];
@@ -278,5 +281,46 @@ describe("payTotals propina", () => {
   test("cuenta propinas por pagar y pagadas", () => {
     const t = payTotals([row("a", 100, null), row("b", 50, p("b", 50, "2026-11-17T10:00:00Z")), row("c", 0, p("c", 0, "2026-11-17T10:00:00Z"))]);
     expect(t).toMatchObject({ propinaPayable: 2, propinaPaid: 1 });
+  });
+});
+
+describe("pagoSemana, pagoNomina y pagoPropina", () => {
+  // Datos de una semana con de todo: lunes cerrado, pago fijo, ajuste, descuento, un pagado y venta faltante.
+  const staff = [person("a", { tip_offset: 1 }), person("b", { area: "cocina", monthly_salary: 12000 }), person("e", { fixed_weekly: 2500, gets_tips: false, monthly_salary: 0 }), person("x", { active: false })];
+  const ventas = [sale("2026-11-10", 20000), { ...sale("2026-11-11", 18000), debit: 4000, credit: 1500 }, sale("2026-11-12", 0)];
+  const points = { [pointKey("a", semana[1])]: 1, [pointKey("a", semana[2])]: 0.5, [pointKey("b", semana[1])]: 1, [pointKey("e", semana[2])]: 1 };
+  const shifts = [{ staff_id: "a", day: semana[1] }, { staff_id: "a", day: semana[2] }, { staff_id: "a", day: semana[3] }];
+  const paid: Paid[] = [{ staff_id: "e", dias: 1, puntos: 0, nomina: 2500, propina: 0, propina_paid_at: "2026-11-15T10:00:00Z" }];
+  const closed = (d: string) => d === semana[0];
+  const datos = { staff, sales: ventas, points, shifts, paid, ajuste: { b: 0.5 }, tipAjuste: { a: 1 }, deductions: [150], days: semana, today: "2026-11-12", closed, tipPct: 0.05, rest: 1 / 6 };
+
+  test("da lo mismo que arma Finanzas (finanzas-board) con los mismos datos", () => {
+    // Copia del armado de finanzas-board: venta → bolsa neta → personas → esperado → payRows.
+    const ventasPorDia = Object.fromEntries(ventas.map((s) => [s.day, s]));
+    const weekSale = weekTotals(semana.map((d) => ventasPorDia[d] ?? sale(d, 0))).total;
+    const pool = netPool(tipPool(weekSale, 0.05), [150]);
+    const pantalla = payRows({
+      people: weekPeople(staff, points, semana, paid.map((p) => p.staff_id)), points, days: semana, pool, paid,
+      expected: expectedDays(shifts, (d) => !closed(d), "2026-11-12"), ajuste: { b: 0.5 }, rest: 1 / 6, tipAjuste: { a: 1 },
+    });
+    expect(pagoSemana(datos)).toEqual({ pool, ...pantalla });
+    expect(pool).toBe(2025);
+  });
+
+  test("pagoNomina guarda lo de la fila; sin propina la marca pagada", () => {
+    const { rows, pool, totalPoints } = pagoSemana(datos);
+    const a = rows.find((r) => r.person.id === "a")!;
+    expect(pagoNomina(a, pool, totalPoints, "T")).toEqual({
+      staff_id: "a", dias: a.days, puntos: a.points, nomina: a.nomina, propina: a.propina,
+      sueldo_mensual: 15000, pago_fijo: false, bolsa: pool, puntos_total: totalPoints, propina_paid_at: null,
+    });
+    const sinPropina = { ...a, propina: 0 };
+    expect(pagoNomina(sinPropina, pool, totalPoints, "T").propina_paid_at).toBe("T");
+  });
+
+  test("pagoPropina congela la propina de hoy", () => {
+    const { rows, pool, totalPoints } = pagoSemana(datos);
+    const a = { ...rows.find((r) => r.person.id === "a")!, propina: 1, propinaHoy: 777 };
+    expect(pagoPropina(a, pool, totalPoints, "T")).toEqual({ propina: 777, bolsa: pool, puntos: a.points, puntos_total: totalPoints, propina_paid_at: "T" });
   });
 });

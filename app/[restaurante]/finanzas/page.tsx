@@ -27,12 +27,12 @@ export default async function Page({ params, searchParams }: {
   const rid = restaurant.id;
 
   const [{ data: sales }, { data: staff }, { data: att }, { data: shifts }, { data: paid }, { data: adj }, { data: marks }, { data: desc }, { data: gastos }] = await Promise.all([
-    supabase.from("sales_days").select("day, cash, cash_tips, debit, credit").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
+    supabase.from("sales_days").select("day, cash, cash_tips, debit, credit, bebidas").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
     // Sin filtrar por activo: quien se dio de baja pero tiene asistencia o pago esa semana sigue saliendo.
     supabase.from("staff").select("id, name, area, monthly_salary, fixed_weekly, gets_tips, active, user_id, tip_offset").eq("restaurant_id", rid).order("name"),
     supabase.from("attendance").select("staff_id, day, points, source").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
     supabase.from("shifts").select("staff_id, day, starts_at").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
-    supabase.from("week_payments").select("staff_id, week, dias, puntos, nomina, propina, sueldo_mensual, pago_fijo, bolsa, puntos_total, signed_at, signed_name, propina_paid_at").eq("restaurant_id", rid).in("week", [week, prev]),
+    supabase.from("week_payments").select("staff_id, week, dias, puntos, nomina, propina, sueldo_mensual, pago_fijo, bolsa, puntos_total, signed_at, signed_name, propina_paid_at, signed_firma").eq("restaurant_id", rid).in("week", [week, prev]),
     supabase.from("attendance_adjust").select("staff_id, week, delta, tip_delta").eq("restaurant_id", rid).in("week", [week, prev]),
     // Ordenadas por hora: las reglas de avisos suponen marcas en orden.
     supabase.from("attendance_marks").select("staff_id, day, kind, at, result, distance_m").eq("restaurant_id", rid).in("day", days).order("at"),
@@ -40,7 +40,7 @@ export default async function Page({ params, searchParams }: {
     supabase.from("gastos").select("id, day, monto, concepto, categoria, origen, foto, creado_por, created_at").eq("restaurant_id", rid).in("day", days).order("day").order("created_at"),
   ]);
 
-  const toSale = (s: NonNullable<typeof sales>[number]) => ({ day: s.day, cash: Number(s.cash), cash_tips: Number(s.cash_tips), debit: Number(s.debit), credit: Number(s.credit) });
+  const toSale = (s: NonNullable<typeof sales>[number]) => ({ day: s.day, cash: Number(s.cash), cash_tips: Number(s.cash_tips), debit: Number(s.debit), credit: Number(s.credit), bebidas: s.bebidas === null ? null : Number(s.bebidas) });
   const points: Points = {};
   const prevPoints: Points = {};
   const sources: Record<string, string> = {};
@@ -53,7 +53,7 @@ export default async function Page({ params, searchParams }: {
   const tipAjustes = (w: string) => Object.fromEntries((adj ?? []).filter((a) => a.week === w).map((a) => [a.staff_id, Number(a.tip_delta)]));
   const toPaid = (p: NonNullable<typeof paid>[number]) => ({
     staff_id: p.staff_id, dias: Number(p.dias), puntos: Number(p.puntos), nomina: Number(p.nomina), propina: Number(p.propina),
-    sueldo_mensual: num(p.sueldo_mensual), pago_fijo: p.pago_fijo, bolsa: num(p.bolsa), puntos_total: num(p.puntos_total), signed_at: p.signed_at, signed_name: p.signed_name, propina_paid_at: p.propina_paid_at,
+    sueldo_mensual: num(p.sueldo_mensual), pago_fijo: p.pago_fijo, bolsa: num(p.bolsa), puntos_total: num(p.puntos_total), signed_at: p.signed_at, signed_name: p.signed_name, signed_firma: p.signed_firma, propina_paid_at: p.propina_paid_at,
   });
 
   const descuentos = (w: string) => (desc ?? []).filter((d) => d.week === w).map((d) => ({ id: d.id, amount: Number(d.amount), note: d.note }));
@@ -86,6 +86,7 @@ export default async function Page({ params, searchParams }: {
         ajuste={ajustes(week)}
         prevAjuste={ajustes(prev)}
         closedWeekdays={restaurant.settings.closed_weekdays}
+        fiscal={{ razon_social: restaurant.settings.razon_social, rfc: restaurant.settings.rfc }}
         tipPct={restaurant.settings.tip_pct}
         rest={restFraction(restaurant.settings)}
         tipAjuste={tipAjustes(week)}

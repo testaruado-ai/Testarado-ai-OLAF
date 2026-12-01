@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { registerPdfFonts } from "@/lib/pdf-fonts";
 import { weekDays } from "@/lib/reglas/semana";
 import { payRows } from "../cierre";
-import { fromPayRow } from "../recibo";
+import { fromPayRow, type Fiscal } from "../recibo";
 import { RecibosPdf } from "../recibos-pdf";
 import type { Person } from "../types";
 
@@ -19,13 +19,15 @@ const people: Person[] = Array.from({ length: 12 }, (_, i) => ({
 const days = weekDays("2026-11-09");
 // Lunes cerrado; el domingo medio punto para ver el "½".
 const points = Object.fromEntries(people.flatMap((p) => days.slice(1).map((d, k) => [`${p.id}|${d}`, k === 5 ? 0.5 : 1])));
+// PNG de 1x1: basta para ver que la firma dibujada entra al PDF.
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mOQl5UAAACzAFUx4102AAAAAElFTkSuQmCC";
 
-async function render(n: number, signed = false, extra: { points?: typeof points; rest?: number; tipAjuste?: Record<string, number> } = {}) {
+async function render(n: number, signed = false, extra: { points?: typeof points; rest?: number; tipAjuste?: Record<string, number>; url?: string; todos?: boolean; fiscal?: Fiscal } = {}) {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const pts = extra.points ?? points;
   const { rows, totalPoints } = payRows({ expected: () => true, people: people.slice(0, n), points: pts, days, pool: 13929.6, paid: [], rest: extra.rest, tipAjuste: extra.tipAjuste });
-  const recibos = rows.map((r, i) => ({ ...fromPayRow(r, { week: "2026-11-09", days, points: pts, pool: 13929.6, totalPoints, expected: () => true, rest: extra.rest }), firma: signed && i === 1 ? { nombre: "Persona Con Nombre Largo 2", fecha: "2026-11-16T16:42:00Z" } : null }));
-  const buf = await renderToBuffer(<RecibosPdf restaurant="Olaf Osteria" brand={brand} recibos={recibos} />);
+  const recibos = rows.map((r, i) => ({ ...fromPayRow(r, { week: "2026-11-09", days, points: pts, pool: 13929.6, totalPoints, expected: () => true, rest: extra.rest }), firma: signed && (extra.todos || i === 1) ? { nombre: "Persona Con Nombre Largo 2", fecha: "2026-11-16T16:42:00Z", url: extra.url } : null }));
+  const buf = await renderToBuffer(<RecibosPdf restaurant="Olaf Osteria" brand={brand} recibos={recibos} fiscal={extra.fiscal} />);
   const bad = warn.mock.calls.filter((c) => String(c[0]).includes("can't wrap"));
   warn.mockRestore();
   return { txt: buf.toString("latin1"), head: buf.subarray(0, 4).toString(), bad };
@@ -46,6 +48,14 @@ describe("RecibosPdf", () => {
     const { txt, head, bad } = await render(3, false, { points: pts, rest: 1 / 6, tipAjuste: { p1: -1 } });
     expect(head).toBe("%PDF");
     expect(txt).toMatch(/\/Count 2\b/);
+    expect(bad).toEqual([]);
+  }, 30000);
+
+  it("firma dibujada y datos fiscales: el PNG entra al PDF y siguen cabiendo dos recibos por hoja", async () => {
+    expect((await render(2, true)).txt).not.toMatch(/\/Subtype \/Image/); // recibo viejo: nombre en cursiva
+    const { txt, bad } = await render(12, true, { url: PNG, todos: true, fiscal: { razon_social: "Olaf Osteria Sociedad Anónima de Capital Variable", rfc: "OOS201015AB1" } });
+    expect(txt).toMatch(/\/Subtype \/Image/);
+    expect(txt).toMatch(/\/Count 6\b/);
     expect(bad).toEqual([]);
   }, 30000);
 

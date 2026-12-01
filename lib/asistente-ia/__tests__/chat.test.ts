@@ -66,6 +66,14 @@ describe("responderChat", () => {
     expect(inserts(db)[1]).toMatchObject({ de: "accion", estado: "pendiente", texto: r.propuestas[0].texto });
   });
 
+  it("sin tarjeta no dice que dejó propuesta: da el motivo real", async () => {
+    // Persona que no existe: la herramienta falla, pero el modelo igual dice que la dejó.
+    const { ctx } = armar({ staff: { data: [] } });
+    const r = await responderChat(ctx, "Dale a Edras limpiar cámara mañana", falso({ lineas: ["Te dejé la propuesta para confirmar"], modulo: null }, [tareaEdras]));
+    expect(r.propuestas).toEqual([]);
+    expect(r.lineas.join(" ")).not.toMatch(/propuesta/i);
+  });
+
   it("herramienta de propuesta no ejecuta", async () => {
     const { db, ctx } = armar(staffEdras);
     await responderChat(ctx, "Dale a Edras limpiar cámara mañana", falso({ lineas: ["Listo"], modulo: null }, [tareaEdras]));

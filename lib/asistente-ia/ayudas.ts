@@ -12,7 +12,12 @@ export const dueno = (ctx: Ctx) => ctx.tenant.membership.display_name;
 export const obj = (d: unknown): Record<string, unknown> | null => (d && typeof d === "object" && !Array.isArray(d) ? (d as Record<string, unknown>) : null);
 export const txt = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 export const opt = (v: unknown): string | null | undefined => (v == null ? null : (txt(v) ?? undefined)); // undefined = inválido
-export const esDia = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+/** "YYYY-MM-DD" de un día que existe: "2026-11-31" no (Date lo pasaría al 1 de diciembre). */
+export const esDia = (v: unknown): v is string => {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(v);
+};
 export const cambio = (r: { data: unknown[] | null; error: unknown }) => ({ ok: !r.error && (r.data?.length ?? 0) > 0 });
 
 export const nulo = (type: string, extra: Record<string, unknown> = {}) => ({ type: [type, "null"], ...extra });

@@ -15,10 +15,10 @@ import { cn } from "@/lib/utils";
 const item =
   "relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-medium text-muted-foreground outline-none transition-colors focus-visible:outline-2 focus-visible:outline-primary";
 
-export function BottomNav({ restaurant, role, areas, badges = {} }: { restaurant: Restaurant; role: Role; areas: string[]; badges?: Partial<Record<string, number>> }) {
+export function BottomNav({ restaurant, role, areas, modulos, badges = {} }: { restaurant: Restaurant; role: Role; areas: string[]; modulos?: string[] | null; badges?: Partial<Record<string, number>> }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const mods = visibleModules(restaurant, role, areas);
+  const mods = visibleModules(restaurant, role, areas, modulos);
   const main = mods.filter((m) => m.mobile);
   const more = mods.filter((m) => !m.mobile);
   const moreActive = more.some((m) => isActive(pathname, m.href(restaurant.slug)));

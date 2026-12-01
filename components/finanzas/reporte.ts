@@ -3,20 +3,34 @@ import { money, pct } from "@/lib/format";
 import { round2 } from "@/lib/reglas/dinero";
 import { pctChange, todayIso, weekDays } from "@/lib/reglas/semana";
 
+/** Venta del día con IVA; bebidas = su parte de bebidas con IVA (null/ausente = no se separó). */
+type Dia = { day: string; total: number; cerrado?: boolean; bebidas?: number | null };
+
 export type Reporte = {
-  venta: { total: number; previa: number; cambioPct: number | null; porDia: { day: string; total: number; cerrado?: boolean }[]; faltan: number };
+  venta: { total: number; previa: number; cambioPct: number | null; porDia: Dia[]; faltan: number };
   gastos: ReturnType<typeof resumenGastos>;
   nomina: { sueldos: number; propinas: number };
-  /** Porcentajes en 0..100 con 1 decimal; null sin venta. */
-  indicadores: { food: number | null; beverage: number | null; nomina: number | null; utilidad: number; utilidadPct: number | null };
+  /**
+   * Porcentajes en 0..100 con 1 decimal; null sin venta. food/beverage/global van sobre la venta SIN IVA (nomina como los anillos, con IVA);
+   * food y beverage salen null si `faltanBebidas` > 0 (días con venta sin separar bebidas).
+   * utilidad y utilidadPct siguen sobre la venta con IVA (pregunta abierta para Andrés).
+   */
+  indicadores: { food: number | null; beverage: number | null; global: number | null; faltanBebidas: number; nomina: number | null; utilidad: number; utilidadPct: number | null };
 };
 
 const un = (x: number) => Math.round(x * 10) / 10 || 0; // || 0 evita -0
+const IVA = 1.16;
 
-export function reporteSemana(i: { porDia: { day: string; total: number; cerrado?: boolean }[]; previa: number; faltan: number; gastos: Gasto[]; sueldos: number; propinas: number }): Reporte {
+export function reporteSemana(i: { porDia: Dia[]; previa: number; faltan: number; gastos: Gasto[]; sueldos: number; propinas: number }): Reporte {
   const total = round2(i.porDia.reduce((s, d) => s + d.total, 0));
+  const bebidas = round2(i.porDia.reduce((s, d) => s + (d.bebidas ?? 0), 0));
+  const faltanBebidas = i.porDia.filter((d) => d.total > 0 && d.bebidas == null).length;
   const gastos = resumenGastos(i.gastos);
   const de = (cat: string) => gastos.categorias.find((c) => c.categoria === cat)?.total ?? 0;
+  const cocina = de("Proveedores de cocina");
+  const barra = de("Proveedores de barra");
+  // x ÷ (venta con IVA ÷ 1.16) = x × 1.16 ÷ venta con IVA.
+  const sobre = (x: number, ventaConIva: number) => (ventaConIva > 0 ? un(((x * IVA) / ventaConIva) * 100) : null);
   const sobreVenta = (x: number) => (total > 0 ? un((x / total) * 100) : null);
   const utilidad = round2(total - gastos.total - i.sueldos);
   return {
@@ -24,14 +38,33 @@ export function reporteSemana(i: { porDia: { day: string; total: number; cerrado
     gastos,
     nomina: { sueldos: i.sueldos, propinas: i.propinas },
     indicadores: {
-      food: sobreVenta(de("Proveedores de cocina")),
-      beverage: sobreVenta(de("Proveedores de barra")),
-      nomina: sobreVenta(i.sueldos),
+      food: faltanBebidas ? null : sobre(cocina, total - bebidas),
+      beverage: faltanBebidas ? null : sobre(barra, bebidas),
+      global: sobre(cocina + barra, total),
+      faltanBebidas,
+      nomina: sobreVenta(i.sueldos), // igual que los anillos de nómina (venta con IVA)
       utilidad,
       utilidadPct: sobreVenta(utilidad),
     },
   };
 }
+
+/** Costos de la semana con su meta y el aviso si se pasa (mismos textos en la vista y en el PDF). */
+export function costos(i: Reporte["indicadores"]) {
+  const filas: [string, number | null, number | null][] = [
+    ["Costo de alimentos", i.food, 30],
+    ["Costo de bebidas", i.beverage, 25],
+    ["Costo global", i.global, null],
+  ];
+  return filas.map(([label, valor, meta]) => ({
+    label,
+    valor,
+    meta: meta === null ? null : `Meta: menos de ${pct(meta)}`,
+    pasa: meta !== null && valor !== null && valor > meta ? `Te estás pasando del ${pct(meta)}` : null,
+  }));
+}
+
+export const faltanBebidasTxt = (n: number) => `Falta separar la venta de bebidas en ${n} ${n === 1 ? "día" : "días"}`;
 
 /** true desde el domingo (week + 6) a las 19:00 locales. */
 export function cerrada(week: string, ahora: Date, tz: string): boolean {

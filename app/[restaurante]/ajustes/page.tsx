@@ -1,6 +1,6 @@
 import { Usuarios } from "@/components/ajustes/usuarios";
 import { FacturaCardButton } from "@/components/marca/factura-card-button";
-import { AsistenciaForm, GastosForm, PropinaForm } from "@/components/finanzas/settings-form";
+import { AsistenciaForm, FiscalForm, GastosForm, PropinaForm } from "@/components/finanzas/settings-form";
 import { PageHeader } from "@/components/shell/page-header";
 import { CATEGORIAS_OMISION } from "@/lib/caja";
 import { asistenciaCfg } from "@/lib/reglas/asistencia";
@@ -12,8 +12,8 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
   const { brand, settings } = restaurant;
   const supabase = await createClient();
   const [{ data: members }, { data: staff }] = await Promise.all([
-    supabase.from("memberships").select("user_id, username, display_name, role, areas").eq("restaurant_id", restaurant.id),
-    supabase.from("staff").select("id, name, area, user_id").eq("restaurant_id", restaurant.id).eq("active", true).order("name"),
+    supabase.from("memberships").select("user_id, username, display_name, role, areas, modulos").eq("restaurant_id", restaurant.id),
+    supabase.from("staff").select("id, name, area, user_id, ine_frente, ine_vuelta").eq("restaurant_id", restaurant.id).eq("active", true).order("name"),
   ]);
 
   // Escritorio: Usuarios a la izquierda; Propina y Tarjeta de factura a la derecha; Asistencia abajo a lo ancho.
@@ -25,6 +25,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
           <Usuarios
             restaurantId={restaurant.id}
             restaurantName={restaurant.name}
+            modules={restaurant.modules}
             meId={userId}
             members={(members ?? []).map((m) => ({ ...m, role: m.role as Role }))}
             staff={staff ?? []}
@@ -36,6 +37,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
             faltaDescanso={settings.falta_descanso ?? false}
             openDays={7 - settings.closed_weekdays.length}
           />
+          <FiscalForm restaurantId={restaurant.id} razonSocial={settings.razon_social} rfc={settings.rfc} />
           <GastosForm restaurantId={restaurant.id} categorias={settings.gastos_categorias?.length ? settings.gastos_categorias : CATEGORIAS_OMISION} />
           {brand.billing_email && (
             <section className="surface grid gap-3 p-4">

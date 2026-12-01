@@ -10,6 +10,7 @@ import { SalesChart } from "@/components/inicio/sales-chart";
 import { SalesTable } from "@/components/inicio/sales-table";
 import { PageHeader } from "@/components/shell/page-header";
 import { limitesDia, type Evento } from "@/lib/actividad";
+import { visibleModules } from "@/lib/modulos";
 import { getPanel } from "@/lib/panel";
 import { tipPool } from "@/lib/reglas/propinas";
 import { diaLaboral } from "@/lib/reglas/asistencia";
@@ -33,11 +34,13 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
   const tenant = await requireModule((await params).restaurante, "inicio");
   const { restaurant, membership } = tenant;
   const owner = membership.role === "dueno";
-  const barra = owner || membership.areas.includes("barra");
+  // Cada tarjeta sale solo si su sección le toca (rol, áreas, módulos del restaurante y las que eligió el dueño): sus ligas no dan 404.
+  const ve = new Set(visibleModules(restaurant, membership.role, membership.areas, membership.modulos).map((m) => m.key));
+  const barra = ve.has("barra");
   const icon = { strokeWidth: 1.75, "aria-hidden": true } as const;
-  // "Lo último": dueño y jefes; la RLS ya filtra lo que ve cada jefe. Va en paralelo con el panel.
+  // "Lo último": quien ve Actividad (dueño y jefes); la RLS ya filtra lo que ve cada jefe. Va en paralelo con el panel.
   const cargarUltimo = async (): Promise<{ eventos: Evento[]; nombres: Record<string, string> } | null> => {
-    if (!owner && membership.role !== "jefe") return null;
+    if (!ve.has("actividad")) return null;
     const supabase = await createClient();
     const [desde, hasta] = limitesDia(diaLaboral(new Date().getTime(), restaurant.settings.timezone), restaurant.settings.timezone);
     const [{ data: rows }, { data: miembros }] = await Promise.all([
@@ -86,21 +89,25 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
               />
             </>
           )}
-          <KpiCard
-            label="Pedido recibido"
-            value={pedido ? pedido.recibido : null}
-            format="num"
-            hint={pedido ? `de ${pedido.total} renglones` : "Sin pedido esta semana"}
-            ring={pedido ? <Ring pct={pedido.pct} tone="up" caption="recibido" /> : undefined}
-            icon={<PackageCheck {...icon} />}
-          />
-          <KpiCard
-            label="Faltantes por aprobar"
-            value={p.faltantesPorAprobar}
-            format="num"
-            hint={membership.role === "personal" ? "capturados por ti" : "capturados, sin aprobar"}
-            icon={<PackageX {...icon} />}
-          />
+          {ve.has("pedido") && (
+            <KpiCard
+              label="Pedido recibido"
+              value={pedido ? pedido.recibido : null}
+              format="num"
+              hint={pedido ? `de ${pedido.total} renglones` : "Sin pedido esta semana"}
+              ring={pedido ? <Ring pct={pedido.pct} tone="up" caption="recibido" /> : undefined}
+              icon={<PackageCheck {...icon} />}
+            />
+          )}
+          {ve.has("faltantes") && (
+            <KpiCard
+              label="Faltantes por aprobar"
+              value={p.faltantesPorAprobar}
+              format="num"
+              hint={membership.role === "personal" ? "capturados por ti" : "capturados, sin aprobar"}
+              icon={<PackageX {...icon} />}
+            />
+          )}
           {barra && (
             <KpiCard
               label="Alertas de barra"
@@ -114,7 +121,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
         </div>
         {p.ventaDiaria && <SalesChart data={p.ventaDiaria} />}
         <div className="grid gap-5 lg:grid-cols-2">
-          <OrderProgressTable rows={p.pedidoPorArea} semana={p.pedidoSemana} />
+          {ve.has("pedido") && <OrderProgressTable rows={p.pedidoPorArea} semana={p.pedidoSemana} />}
           {barra && <BarAlertsTable rows={p.alertasBarra} total={p.alertasTotal} slug={restaurant.slug} />}
         </div>
         {ultimo && <LoUltimo {...ultimo} slug={restaurant.slug} timezone={restaurant.settings.timezone} />}

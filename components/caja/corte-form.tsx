@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { diasPermitidos, montoValido, sufijoEstado, type Corte } from "@/lib/caja";
+import { round2 } from "@/lib/reglas/dinero";
 import { createClient } from "@/lib/supabase/client";
 import { borrarFotoCaja, diaCorto, FOTO_FALLA, subirFotoCaja } from "./foto-caja";
 
@@ -15,6 +16,7 @@ const CAMPOS = [
   ["cash_tips", "Propina en efectivo", "Wansoft: Propina por forma de pago › Efectivo"],
   ["debit", "Débito", "Wansoft: Ventas por forma de pago › Tarjeta de débito (sin propina)"],
   ["credit", "Crédito", "Wansoft: Ventas por forma de pago › Tarjeta de crédito (sin propina)"],
+  ["bebidas", "Venta de bebidas (opcional)", "Wansoft: la parte de bebidas de la venta del día, con IVA"],
 ] as const;
 type Campo = (typeof CAMPOS)[number][0];
 const NO_GUARDA = "No se pudo enviar el corte. Intenta de nuevo.";
@@ -24,6 +26,7 @@ const texto = (c?: Corte) => ({
   cash_tips: c ? String(c.cash_tips) : "",
   debit: c ? String(c.debit) : "",
   credit: c ? String(c.credit) : "",
+  bebidas: c?.bebidas == null ? "" : String(c.bebidas),
 });
 
 export function CorteForm({
@@ -62,8 +65,12 @@ export function CorteForm({
     if (lock.current) return;
     const err: typeof errores = {};
     for (const [k] of CAMPOS) {
+      if (k === "bebidas" && !montos.bebidas.trim()) continue; // opcional
       if (!montoValido(montos[k].trim())) err[k] = "Escribe el monto sin comas, por ejemplo 1500 o 1500.50.";
     }
+    const bebidas = montos.bebidas.trim() ? Number(montos.bebidas.trim()) : null;
+    const venta = round2(Number(montos.cash.trim()) + Number(montos.debit.trim()) + Number(montos.credit.trim()));
+    if (!err.bebidas && bebidas !== null && bebidas > venta) err.bebidas = "La venta de bebidas no puede ser mayor que la venta del día (efectivo + débito + crédito).";
     if (!foto) err.foto = "Agrega la foto del corte.";
     setErrores(err);
     if (Object.keys(err).length || !foto) return;
@@ -86,6 +93,7 @@ export function CorteForm({
         p_credit: Number(montos.credit.trim()),
         p_nota: nota.trim() || null,
         p_foto: path,
+        p_bebidas: bebidas,
       });
       if (error) {
         // Con error de red ambiguo (sin code) el corte pudo guardarse: la foto se queda.

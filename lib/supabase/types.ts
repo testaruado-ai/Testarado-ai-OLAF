@@ -283,6 +283,7 @@ export type Database = {
       }
       cortes: {
         Row: {
+          bebidas: number | null
           cash: number
           cash_tips: number
           credit: number
@@ -300,6 +301,7 @@ export type Database = {
           subido_por: string | null
         }
         Insert: {
+          bebidas?: number | null
           cash: number
           cash_tips: number
           credit: number
@@ -317,6 +319,7 @@ export type Database = {
           subido_por?: string | null
         }
         Update: {
+          bebidas?: number | null
           cash?: number
           cash_tips?: number
           credit?: number
@@ -339,6 +342,61 @@ export type Database = {
             columns: ["restaurant_id"]
             isOneToOne: false
             referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      firma_revisiones: {
+        Row: {
+          id: string
+          modelo: string | null
+          nota: string
+          restaurant_id: string
+          resultado: string
+          revisado_at: string
+          staff_id: string
+          week_payment_id: string
+        }
+        Insert: {
+          id?: string
+          modelo?: string | null
+          nota: string
+          restaurant_id: string
+          resultado: string
+          revisado_at?: string
+          staff_id: string
+          week_payment_id: string
+        }
+        Update: {
+          id?: string
+          modelo?: string | null
+          nota?: string
+          restaurant_id?: string
+          resultado?: string
+          revisado_at?: string
+          staff_id?: string
+          week_payment_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "firma_revisiones_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "firma_revisiones_staff_id_restaurant_id_fkey"
+            columns: ["staff_id", "restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "staff"
+            referencedColumns: ["id", "restaurant_id"]
+          },
+          {
+            foreignKeyName: "firma_revisiones_week_payment_id_fkey"
+            columns: ["week_payment_id"]
+            isOneToOne: true
+            referencedRelation: "week_payments"
             referencedColumns: ["id"]
           },
         ]
@@ -443,6 +501,7 @@ export type Database = {
           areas: string[]
           created_at: string
           display_name: string | null
+          modulos: string[] | null
           restaurant_id: string
           role: string
           user_id: string
@@ -452,6 +511,7 @@ export type Database = {
           areas?: string[]
           created_at?: string
           display_name?: string | null
+          modulos?: string[] | null
           restaurant_id: string
           role: string
           user_id: string
@@ -461,6 +521,7 @@ export type Database = {
           areas?: string[]
           created_at?: string
           display_name?: string | null
+          modulos?: string[] | null
           restaurant_id?: string
           role?: string
           user_id?: string
@@ -823,6 +884,7 @@ export type Database = {
       }
       sales_days: {
         Row: {
+          bebidas: number | null
           cash: number
           cash_tips: number
           created_at: string
@@ -833,6 +895,7 @@ export type Database = {
           restaurant_id: string
         }
         Insert: {
+          bebidas?: number | null
           cash?: number
           cash_tips?: number
           created_at?: string
@@ -843,6 +906,7 @@ export type Database = {
           restaurant_id: string
         }
         Update: {
+          bebidas?: number | null
           cash?: number
           cash_tips?: number
           created_at?: string
@@ -972,6 +1036,8 @@ export type Database = {
       }
       staff: {
         Row: {
+          ine_frente: string | null
+          ine_vuelta: string | null
           active: boolean
           area: string | null
           created_at: string
@@ -985,6 +1051,8 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          ine_frente?: string | null
+          ine_vuelta?: string | null
           active?: boolean
           area?: string | null
           created_at?: string
@@ -998,6 +1066,8 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          ine_frente?: string | null
+          ine_vuelta?: string | null
           active?: boolean
           area?: string | null
           created_at?: string
@@ -1299,6 +1369,7 @@ export type Database = {
       }
       week_payments: {
         Row: {
+          signed_firma: string | null
           dias: number
           id: string
           nomina: number
@@ -1319,6 +1390,7 @@ export type Database = {
           sueldo_mensual: number | null
         }
         Insert: {
+          signed_firma?: string | null
           dias: number
           id?: string
           nomina: number
@@ -1339,6 +1411,7 @@ export type Database = {
           sueldo_mensual?: number | null
         }
         Update: {
+          signed_firma?: string | null
           dias?: number
           id?: string
           nomina?: number
@@ -1573,6 +1646,7 @@ export type Database = {
           p_foto: string
           p_nota: string | null
           p_restaurant: string
+          p_bebidas?: number | null
         }
         Returns: string
       }
@@ -1582,7 +1656,7 @@ export type Database = {
         Returns: undefined
       }
       firmar_recibo: {
-        Args: { p_id: string; p_nombre: string }
+        Args: { p_id: string; p_nombre: string; p_firma?: string }
         Returns: {
           signed_at: string
           signed_name: string
@@ -1598,6 +1672,15 @@ export type Database = {
       }
       guardar_suscripcion: {
         Args: { p_auth: string; p_endpoint: string; p_p256dh: string }
+        Returns: undefined
+      }
+      guardar_modulos: {
+        Args: { p_restaurant: string; p_user: string; p_modulos: string[] | null }
+        Returns: undefined
+      }
+      ine_para_firmar: { Args: { p_recibo: string }; Returns: string }
+      registrar_revision_firma: {
+        Args: { p_recibo: string; p_resultado: string; p_nota: string; p_modelo?: string }
         Returns: undefined
       }
       marcar_asistencia: {
@@ -1665,6 +1748,7 @@ export type Database = {
           turnos: Json
           week: string
           propina_pagada: boolean
+          signed_firma: string | null
         }[]
       }
       pase_qr: { Args: { p_codigo: string; p_slug: string }; Returns: string | null }

@@ -4,7 +4,9 @@ import type { Database } from "@/lib/supabase/types";
 
 export type Ctx = { tenant: Tenant; db: SupabaseClient<Database>; hoy: string /* YYYY-MM-DD, día laboral */ };
 
-export type Tipo = "tarea_extra" | "aviso_area" | "turno" | "semana" | "faltante" | "pedido" | "proveedor" | "vino" | "nota";
+export type Tipo =
+  | "tarea_extra" | "aviso_area" | "turno" | "semana" | "faltante" | "pedido" | "proveedor" | "vino" | "nota"
+  | "corte" | "gasto" | "vino_recibido" | "asistencia" | "pago";
 
 export type Propuesta = { tipo: Tipo; texto: string; datos: Record<string, unknown>; detalle?: string[] };
 
@@ -15,5 +17,6 @@ export interface Accion {
   descripcion: string;
   schema: Record<string, unknown>;
   proponer(ctx: Ctx, input: unknown): Promise<Resultado>;
-  ejecutar(ctx: Ctx, datos: unknown): Promise<{ ok: boolean }>;
+  /** `mensaje`: por qué no se pudo (o qué quedó a medias), para el resultado de la tarjeta. */
+  ejecutar(ctx: Ctx, datos: unknown): Promise<{ ok: boolean; mensaje?: string }>;
 }

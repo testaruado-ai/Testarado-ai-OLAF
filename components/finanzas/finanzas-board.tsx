@@ -16,15 +16,17 @@ import type { AsistenciaCfg, Marca } from "@/lib/reglas/asistencia";
 import { netPool, tipPool } from "@/lib/reglas/propinas";
 import type { Brand } from "@/lib/tenant";
 import {
-  countableDays, payRows, prevElapsed, payTotals, saleAlertText, saleAlerts, scheduleDiffs, sectionToOpen, stepTone, weekPeople,
+  countableDays, pagoSemana, payRows, prevElapsed, payTotals, saleAlertText, saleAlerts, scheduleDiffs, sectionToOpen, stepTone, weekPeople,
   type Mark, type Paid, type Section, type Shift, type Tone,
 } from "./cierre";
 import { cerrada, reporteSemana } from "./reporte";
 import { ReporteVista } from "./reporte-vista";
 import { weekWhen } from "../horarios/horario";
 import { EquipoDialog } from "./equipo-dialog";
+import { FirmasIne } from "./firmas-ine";
 import { Pagar } from "./pagar";
 import type { Deduction } from "./pagar";
+import type { Fiscal } from "./recibo";
 import { Asistencia } from "./asistencia";
 import { isoWeekday, pointKey, type Person, type Points } from "./types";
 import { VentasTab } from "./ventas-tab";
@@ -36,11 +38,12 @@ const empty = (day: string): SaleDay => ({ day, cash: 0, cash_tips: 0, debit: 0,
 const dias = (n: number, m: number) => `${n} de ${m} ${m === 1 ? "día" : "días"}`;
 
 /** Estado de la semana: semaforo, tarjetas y secciones se recalculan de aqui al instante, sin recargar. */
-export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, week, today, initialSection, staff, sales: initialSales, prevSales, points: initialPoints, sources: initialSources, marcas, asistenciaCfg, timezone, prevPoints, shifts, prevShifts, paid: initialPaid, prevPaid, ajuste: initialAjuste, prevAjuste, closedWeekdays, tipPct, rest, tipAjuste: initialTipAjuste, prevTipAjuste, deductions: initialDeductions, prevDeductions, gastos }: {
+export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fiscal, week, today, initialSection, staff, sales: initialSales, prevSales, points: initialPoints, sources: initialSources, marcas, asistenciaCfg, timezone, prevPoints, shifts, prevShifts, paid: initialPaid, prevPaid, ajuste: initialAjuste, prevAjuste, closedWeekdays, tipPct, rest, tipAjuste: initialTipAjuste, prevTipAjuste, deductions: initialDeductions, prevDeductions, gastos }: {
   slug: string;
   restaurantId: string;
   restaurantName: string;
   brand: Brand;
+  fiscal?: Fiscal; // razón social y RFC de Ajustes, para los recibos
   week: string;
   today: string;
   initialSection: Section | null;
@@ -88,10 +91,11 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, week,
   const weekSale = weekTotals(saleRows).total;
   const attended = new Set(Object.keys(points).map((k) => k.split("|")[1]));
   const people = weekPeople(staff, points, days, paid.map((p) => p.staff_id));
-  const grossPool = tipPool(weekSale, tipPct);
-  const pool = netPool(grossPool, deductions.map((d) => d.amount)); // bolsa neta: la que se reparte
   const expected = expectedDays(shifts, isOpen, today);
-  const pay = payRows({ people, points, days, pool, paid, expected, ajuste, rest, tipAjuste });
+  const grossPool = tipPool(weekSale, tipPct);
+  // El mismo cálculo que usa el asistente para pagar (cierre.ts): pantalla y asistente nunca dan montos distintos.
+  const pay = pagoSemana({ staff, sales: saleRows, points, shifts, paid, ajuste, tipAjuste, deductions: deductions.map((d) => d.amount), days, today, closed, tipPct, rest });
+  const { pool } = pay; // bolsa neta: la que se reparte
   const totals = payTotals(pay.rows);
 
   // Semana pasada: misma regla (lo pagado tal cual, lo demas con los sueldos de hoy).
@@ -142,7 +146,7 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, week,
   const daily = days.map((d) => daySale(sales[d] ?? empty(d)));
   const avg = saleAverage(daily);
   const reporte = reporteSemana({
-    porDia: days.map((day, n) => ({ day, total: daily[n], cerrado: closed(day) })),
+    porDia: days.map((day, n) => ({ day, total: daily[n], cerrado: closed(day), bebidas: sales[day]?.bebidas })),
     previa: current ? prevSaleSame : prevSale,
     faltan: countable.length - ventaDays,
     gastos,
@@ -221,6 +225,7 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, week,
         restaurantId={restaurantId}
         restaurantName={restaurantName}
         brand={brand}
+        fiscal={fiscal}
         week={week}
         days={days}
         rows={pay.rows}
@@ -325,6 +330,8 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, week,
           </section>
         );
       })}
+
+      <FirmasIne slug={slug} week={week} firmados={paid.filter((p) => p.signed_firma).length} />
     </div>
   );
 }

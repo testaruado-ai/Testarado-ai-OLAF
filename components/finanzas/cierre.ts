@@ -2,9 +2,9 @@ import { money, num } from "@/lib/format";
 import { round2 } from "@/lib/reglas/dinero";
 import { shiftWeek, weekDays } from "@/lib/reglas/semana";
 import type { Marca } from "@/lib/reglas/asistencia";
-import { weekAttendance, weeklyPay } from "@/lib/reglas/nomina";
-import { tipShares } from "@/lib/reglas/propinas";
-import { daySale, type SaleDay } from "@/lib/reglas/ventas";
+import { expectedDays, weekAttendance, weeklyPay } from "@/lib/reglas/nomina";
+import { netPool, tipPool, tipShares } from "@/lib/reglas/propinas";
+import { daySale, weekTotals, type SaleDay } from "@/lib/reglas/ventas";
 import { pointKey, type Person, type Points } from "./types";
 
 export type Tone = "down" | "ref" | "ok" | "none";
@@ -127,6 +127,7 @@ export type Paid = {
   staff_id: string; dias: number; puntos: number; nomina: number; propina: number;
   // Congelado al pagar y firma del recibo; opcionales porque el insert del pago no los manda.
   sueldo_mensual?: number | null; pago_fijo?: boolean | null; bolsa?: number | null; puntos_total?: number | null; signed_at?: string | null; signed_name?: string | null; propina_paid_at?: string | null;
+  signed_firma?: string | null; // ruta del PNG en el bucket privado "firmas"
 };
 export type PayRow = {
   person: Person;
@@ -170,6 +171,29 @@ export function payRows(input: { people: Person[]; points: Points; days: string[
   }
   return { rows, pointValue, totalPoints: base.reduce((a, b) => a + b.points, 0), asistencias: Object.fromEntries(base.map((b) => [b.person.id, b.days])), puntos: Object.fromEntries(base.map((b) => [b.person.id, b.points])) };
 }
+
+/** Filas de Pagar de una semana, igual que Finanzas: bolsa neta de la venta y payRows con lo esperado hasta `today`. Pantalla y asistente. */
+export function pagoSemana(i: {
+  staff: Person[]; sales: SaleDay[]; points: Points; shifts: Mark[]; paid: Paid[]; ajuste: Record<string, number>; tipAjuste: Record<string, number>;
+  deductions: number[]; days: string[]; today: string; closed: (day: string) => boolean; tipPct: number; rest: number;
+}) {
+  const pool = netPool(tipPool(weekTotals(i.sales.filter((s) => i.days.includes(s.day))).total, i.tipPct), i.deductions);
+  const people = weekPeople(i.staff, i.points, i.days, i.paid.map((p) => p.staff_id));
+  const expected = expectedDays(i.shifts, (d) => !i.closed(d), i.today);
+  return { pool, ...payRows({ people, points: i.points, days: i.days, pool, paid: i.paid, expected, ajuste: i.ajuste, rest: i.rest, tipAjuste: i.tipAjuste }) };
+}
+
+/** Lo que guarda "Nómina pagada" de una fila; sin propina, la propina queda pagada de una vez. */
+export const pagoNomina = (r: PayRow, pool: number, totalPoints: number, ahora: string): Paid => ({
+  staff_id: r.person.id, dias: r.days, puntos: r.points, nomina: r.nomina, propina: r.propina,
+  sueldo_mensual: r.person.monthly_salary, pago_fijo: r.person.fixed_weekly !== null, bolsa: pool, puntos_total: totalPoints,
+  propina_paid_at: r.propina > 0 ? null : ahora,
+});
+
+/** Lo que cambia "Propina pagada": congela la propina de hoy. */
+export const pagoPropina = (r: PayRow, pool: number, totalPoints: number, ahora: string) => ({
+  propina: r.propinaHoy, bolsa: pool, puntos: r.points, puntos_total: totalPoints, propina_paid_at: ahora,
+});
 
 /** Fila con casilla de propina: tiene propina, o ya tiene nómina pagada y la propina sigue abierta. */
 export const hasTip = (r: PayRow): boolean => r.propina > 0 || !!(r.paid && !r.paid.propina_paid_at);

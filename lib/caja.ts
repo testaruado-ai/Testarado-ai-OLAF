@@ -19,6 +19,8 @@ export type Corte = {
   cash_tips: number;
   debit: number;
   credit: number;
+  /** Parte de bebidas de la venta, con IVA; null = no se separó. */
+  bebidas: number | null;
   nota: string | null;
   foto: string;
   estado: "pendiente" | "aprobado" | "rechazado";

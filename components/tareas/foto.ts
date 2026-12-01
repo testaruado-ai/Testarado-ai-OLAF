@@ -5,7 +5,7 @@ export function medidas(w: number, h: number, max = 1280): { w: number; h: numbe
 }
 
 /** Reduce la foto a JPEG (lado largo `max`, 1280 por omision; calidad 0.8) para quedar bajo el limite del bucket. */
-export async function reducirFoto(file: File, max = 1280): Promise<Blob> {
+export async function reducirFoto(file: Blob, max = 1280): Promise<Blob> {
   const img = await createImageBitmap(file, { imageOrientation: "from-image" }); // respeta la orientacion EXIF
   const { w, h } = medidas(img.width, img.height, max);
   const canvas = document.createElement("canvas");

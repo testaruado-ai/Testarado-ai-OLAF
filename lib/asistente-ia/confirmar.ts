@@ -44,18 +44,19 @@ export async function confirmar(ctx: Ctx, id: string, si: boolean): Promise<Sali
     await dijo("canceló", prop.texto);
     return salida("rechazada");
   }
-  let ok = false;
+  let r: { ok: boolean; mensaje?: string } | undefined;
   try {
-    ok = (await ACCIONES[prop.tipo]?.ejecutar(ctx, prop.datos))?.ok === true;
+    r = await ACCIONES[prop.tipo]?.ejecutar(ctx, prop.datos);
   } catch {
     console.error("asistente", "ejecutar");
   }
-  if (ok) {
+  if (r?.ok === true) {
     await dijo("confirmó", `${prop.texto}. Hecho.`);
     return salida("hecha");
   }
   const { error } = await tabla().update({ estado: "fallo" }).eq("id", id);
   if (error) console.error("asistente", "historial");
-  await dijo("confirmó", `${prop.texto}. No se pudo.`);
-  return salida("fallo");
+  // El mensaje de la acción (p. ej. "El corte cambió…") queda en el historial: el modelo lo ve como aviso del sistema.
+  await dijo("confirmó", `${prop.texto}. ${r?.mensaje ?? "No se pudo."}`);
+  return r?.mensaje ? { estado: "fallo", mensaje: r.mensaje } : salida("fallo");
 }

@@ -82,10 +82,11 @@ export async function responderChat(
 ): Promise<{ lineas: string[]; link: { href: string; label: string } | null; propuestas: { id: string; texto: string; detalle?: string[] }[] }> {
   // Antes de guardar la fila nueva, para no mandarla dos veces al modelo.
   const [hoy, notas] = await Promise.all([cargarHoy(ctx), cargarNotas(ctx)]);
-  const messages = armarMensajes({ hoy, notas, texto, ahora: new Date(), timezone: ctx.tenant.restaurant.settings.timezone });
+  const messages = armarMensajes({ hoy, notas, texto, ahora: new Date(), timezone: ctx.tenant.restaurant.settings.timezone, diaLaboral: ctx.hoy });
   await guardar(ctx, { de: "andres", texto });
 
   const propuestas: { id: string; texto: string; detalle?: string[] }[] = [];
+  let falla: string | null = null; // lo que contestó la última propuesta que no se pudo armar
   const tools = [
     betaTool({
       name: "pregunta_rapida",
@@ -117,7 +118,10 @@ export async function responderChat(
         // Solo guarda la propuesta; se ejecuta en /api/asistente/confirmar con el Sí.
         run: async (i) => {
           const r = await a.proponer(ctx, i);
-          if (!r.ok) return JSON.stringify({ mensaje: r.mensaje, opciones: r.opciones });
+          if (!r.ok) {
+            falla = r.mensaje ?? null;
+            return JSON.stringify({ mensaje: r.mensaje, opciones: r.opciones });
+          }
           const { texto, detalle } = r.propuesta;
           const id = await guardar(ctx, { de: "accion", texto, accion: r.propuesta, estado: "pendiente" });
           propuestas.push({ id, texto, ...(detalle && { detalle }) });
@@ -134,7 +138,9 @@ export async function responderChat(
   } catch {}
   if (!Array.isArray(salida?.lineas)) throw new FallaChat("formato");
   // maxItems no lo hace cumplir la API (el SDK lo pasa a la descripción): se corta aquí.
-  const puntos = salida.lineas.map((l) => String(l).trim()).filter(Boolean).slice(0, 6);
+  let puntos = salida.lineas.map((l) => String(l).trim()).filter(Boolean).slice(0, 6);
+  // Sin tarjeta no hay propuesta: si el modelo dice que dejó una, se cambia por lo que de verdad pasó.
+  if (!propuestas.length && puntos.some((l) => /propuesta/i.test(l))) puntos = [falla ?? "No pude dejar la propuesta. Dímelo de otra forma, por favor."];
   // Una fila vacía iría como mensaje assistant vacío y la API rechazaría el resto del día.
   if (!puntos.length) throw new FallaChat("vacio");
   const lineas = conSaludo(puntos, dueno(ctx), hoy);

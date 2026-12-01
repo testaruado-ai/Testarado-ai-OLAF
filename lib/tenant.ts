@@ -30,6 +30,8 @@ export type Settings = {
   demo?: boolean;
   asistencia?: Partial<AsistenciaCfg>;
   sin_asistente?: string[]; // user_id sin burbuja del asistente ni avisos (Soporte; trigger de 0042)
+  razon_social?: string; // de la constancia fiscal: salen en el recibo de nómina
+  rfc?: string;
 };
 export type Restaurant = Omit<Tables<"restaurants">, "brand" | "settings"> & { brand: Brand; settings: Settings };
 export type Membership = Omit<Tables<"memberships">, "role"> & { role: Role };
@@ -59,11 +61,11 @@ export const getTenant = cache(async (slug: string): Promise<Tenant> => {
   };
 });
 
-/** getTenant + 404 si el rol, sus areas o el restaurante no tienen ese modulo. */
+/** getTenant + 404 si el rol, sus areas, sus secciones elegidas o el restaurante no tienen ese modulo. */
 export async function requireModule(slug: string, key: string): Promise<Tenant> {
   const tenant = await getTenant(slug);
-  const { role, areas } = tenant.membership;
-  const ok = visibleModules(tenant.restaurant, role, areas).some((m) => m.key === key);
+  const { role, areas, modulos } = tenant.membership;
+  const ok = visibleModules(tenant.restaurant, role, areas, modulos).some((m) => m.key === key);
   if (!ok) notFound();
   return tenant;
 }

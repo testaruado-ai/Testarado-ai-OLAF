@@ -24,8 +24,8 @@ describe("normalizarHora", () => {
 
 describe("servicioDeHora", () => {
   it.each([
-    ["11:59", "desayuno"],
-    ["12:00", "comida"],
+    ["12:59", "desayuno"],
+    ["13:00", "comida"],
     ["17:59", "comida"],
     ["18:00", "cena"],
   ])("%s -> %s", (h, s) => expect(servicioDeHora(h)).toBe(s));

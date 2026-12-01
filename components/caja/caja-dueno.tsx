@@ -79,7 +79,10 @@ function CorteDia({
 }) {
   const [abierto, setAbierto] = useState(false);
   const montos: [string, number][] = corte
-    ? [["Efectivo", corte.cash], ["Propina en efectivo", corte.cash_tips], ["Débito", corte.debit], ["Crédito", corte.credit]]
+    ? [
+        ["Efectivo", corte.cash], ["Propina en efectivo", corte.cash_tips], ["Débito", corte.debit], ["Crédito", corte.credit],
+        ...(corte.bebidas == null ? [] : [["Venta de bebidas", corte.bebidas] as [string, number]]),
+      ]
     : [];
   return (
     <li className="surface p-4">

@@ -57,10 +57,21 @@ export const MODULES: Module[] = [
   mod("ajustes", "Ajustes", Settings, ["dueno"], false),
 ];
 
-/** Modulos que ve este rol con sus areas y que el restaurante tiene activos. */
-export const visibleModules = (restaurant: Pick<Restaurant, "modules">, role: Role, areas: string[]): Module[] =>
+/** No se le quitan a nadie: sin Mi nómina no firma sus recibos y sin Asistencia el QR de entrada lo manda a un 404. */
+export const SIEMPRE = ["inicio", "buzon", "asistencia"];
+
+/**
+ * Modulos que ve este rol con sus areas y que el restaurante tiene activos.
+ * `modulos` (memberships.modulos, lo elige el dueño) solo quita: null = todo lo de su rol; las de SIEMPRE no se quitan.
+ * Al dueño no se le aplica: si lo ascienden con una lista guardada, no pierde Ajustes.
+ */
+export const visibleModules = (restaurant: Pick<Restaurant, "modules">, role: Role, areas: string[], modulos?: string[] | null): Module[] =>
   MODULES.filter(
-    (m) => m.roles.includes(role) && (!m.area || role === "dueno" || areas.includes(m.area)) && restaurant.modules.includes(m.key),
+    (m) =>
+      m.roles.includes(role) &&
+      (!m.area || role === "dueno" || areas.includes(m.area)) &&
+      restaurant.modules.includes(m.key) &&
+      (!modulos || role === "dueno" || SIEMPRE.includes(m.key) || modulos.includes(m.key)),
   );
 
 /** La ruta actual esta en este modulo (o en una subruta). */

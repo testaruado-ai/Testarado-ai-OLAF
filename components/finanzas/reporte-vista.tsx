@@ -8,7 +8,7 @@ import { PdfReady } from "@/components/vinos/pdf-ready";
 import { diaCorto } from "@/components/caja/foto-caja";
 import { money, pct } from "@/lib/format";
 import type { Brand } from "@/lib/tenant";
-import { cambioTxt, resumenLinea, SEMANA_EN_CURSO, valorDia, type Reporte } from "./reporte";
+import { cambioTxt, costos, faltanBebidasTxt, resumenLinea, SEMANA_EN_CURSO, valorDia, type Reporte } from "./reporte";
 
 const GOLD = "bg-ref/15 text-[color-mix(in_oklab,var(--ref)_60%,black)]";
 
@@ -77,8 +77,24 @@ export function ReporteVista({ reporte: r, enCurso, rango, restaurantName, brand
       </Tarjeta>
 
       <Tarjeta titulo="Indicadores">
-        <Fila label="Food cost" valor={pct(i.food)} />
-        <Fila label="Beverage cost" valor={pct(i.beverage)} />
+        {i.faltanBebidas > 0 && (
+          <p className={`my-1 flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${GOLD}`}>
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+            {faltanBebidasTxt(i.faltanBebidas)}
+          </p>
+        )}
+        {costos(i).map((c) => (
+          <div key={c.label}>
+            <Fila label={c.label} valor={pct(c.valor)} fuerte={!!c.pasa} />
+            {c.meta && <p className="-mt-1 pb-1 text-xs text-muted-foreground">{c.meta}</p>}
+            {c.pasa && (
+              <p className="flex items-start gap-1.5 pb-1.5 text-sm font-medium text-destructive">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+                {c.pasa}
+              </p>
+            )}
+          </div>
+        ))}
         <Fila label="Nómina" valor={pct(i.nomina)} />
         <Fila label="Utilidad estimada" valor={`${money(i.utilidad)} · ${pct(i.utilidadPct)}`} fuerte />
       </Tarjeta>

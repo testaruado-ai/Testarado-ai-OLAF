@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { weekDays } from "@/lib/reglas/semana";
 import { payRows } from "../cierre";
-import { desglose, firmadoTexto, fromMisRecibos, fromPayRow } from "../recibo";
+import { conFirmas, desglose, firmadoTexto, fromMisRecibos, fromPayRow, recibiTexto, rfcValido, type ReciboData } from "../recibo";
 import type { Person } from "../types";
 
 const person: Person = { id: "a", name: "Ana", area: "sala", monthly_salary: 15000, fixed_weekly: null, gets_tips: true, active: true, user_id: null, tip_offset: 0 };
@@ -160,5 +160,47 @@ describe("desglose", () => {
   it("con ajuste de propina, los puntos no son las asistencias", () => {
     expect(desglose({ ...base, puntos: 4.5 }).propina?.[0]).toBe("Juntaste 4.5 puntos: 5.5 asistencias y −1 de ajuste de propina.");
     expect(desglose({ ...base, puntos: 7.5 }).propina?.[0]).toBe("Juntaste 7.5 puntos: 5.5 asistencias y +2 de ajuste de propina.");
+  });
+});
+
+describe("firma dibujada", () => {
+  it("la ruta del PNG llega al recibo desde mis_recibos y desde el pago", () => {
+    const firmado = { ...fila, dias: 7, puntos: 7, asistencia: [], signed_at: "2026-11-16T16:42:00Z", signed_name: "Ana P" };
+    expect(fromMisRecibos({ ...firmado, signed_firma: "r/u/f.png" }, abierto).firma).toEqual({ nombre: "Ana P", fecha: "2026-11-16T16:42:00Z", ruta: "r/u/f.png" });
+    expect(fromMisRecibos(firmado, abierto).firma?.ruta).toBeNull(); // recibo viejo: nombre en cursiva
+    const { rows, totalPoints } = payRows({ expected: () => true, people: [person], points, days, pool: 7000, paid: [{ ...paid, signed_at: "2026-11-16T16:42:00Z", signed_name: "Ana P", signed_firma: "r/u/f.png" }] });
+    expect(fromPayRow(rows[0], ctx(totalPoints)).firma?.ruta).toBe("r/u/f.png");
+  });
+
+  it("conFirmas pone la liga firmada solo a los que tienen dibujo", async () => {
+    const pedidas: string[][] = [];
+    const supabase = { storage: { from: () => ({ createSignedUrls: async (rutas: string[]) => (pedidas.push(rutas), { data: rutas.map((p) => ({ path: p, signedUrl: `https://x/${p}`, error: null })), error: null }) }) } };
+    const r = { id: "1", firma: { nombre: "Ana P", fecha: "2026-11-16T16:42:00Z", ruta: "r/u/f.png" } } as ReciboData;
+    const viejo = { id: "2", firma: { nombre: "Ana P", fecha: "2026-11-16T16:42:00Z", ruta: null } } as ReciboData;
+    const out = await conFirmas(supabase as never, [r, viejo, { id: "3", firma: null } as ReciboData]);
+    expect(out.map((x) => x.firma?.url)).toEqual(["https://x/r/u/f.png", undefined, undefined]);
+    expect(pedidas).toEqual([["r/u/f.png"]]);
+    expect(await conFirmas(supabase as never, [viejo])).toEqual([viejo]);
+    expect(pedidas).toHaveLength(1); // sin dibujos no se pide nada
+  });
+});
+
+describe("razón social y RFC", () => {
+  const r = { total: 3083.63, propina: 1119.34 } as ReciboData;
+  const when = "semana del 9 al 15 nov 2026";
+  it("con datos fiscales, el Recibí los usa", () => {
+    const f = { razon_social: "Olaf Osteria SA de CV", rfc: "OOS201015AB1" };
+    expect(recibiTexto(r, "Olaf Osteria", when, f)).toBe("Recibí de Olaf Osteria SA de CV (RFC OOS201015AB1) la cantidad de $3,083.63 por sueldo y propinas de la semana del 9 al 15 nov 2026.");
+  });
+  it("sin datos fiscales queda como antes", () => {
+    expect(recibiTexto({ ...r, propina: 0 }, "Olaf Osteria", when)).toBe("Recibí de Olaf Osteria la cantidad de $3,083.63 por sueldo de la semana del 9 al 15 nov 2026.");
+    expect(recibiTexto(r, "Olaf Osteria", when, {})).toBe(recibiTexto(r, "Olaf Osteria", when));
+  });
+  it("solo RFC: el nombre del restaurante con su RFC", () => {
+    expect(recibiTexto(r, "Olaf Osteria", when, { rfc: "VADA800101XY9" })).toMatch(/^Recibí de Olaf Osteria \(RFC VADA800101XY9\) la cantidad/);
+  });
+  it("RFC de 12 (moral) o 13 (física), en mayúsculas", () => {
+    for (const ok of ["OOS201015AB1", "VADA800101XY9", "ÑA&201015AB1", "MUÑO800101A12"]) expect(rfcValido(ok), ok).toBe(true);
+    for (const mal of ["", "oos201015ab1", "OOS20101AB1", "OOS2010151AB12", "OO201015AB1", "OOSX201015AB12", "OOS201015AB-", "OOS 201015AB1"]) expect(rfcValido(mal), mal).toBe(false);
   });
 });

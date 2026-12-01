@@ -191,3 +191,45 @@ describe("acciones del asistente", () => {
     });
   });
 });
+
+describe("vino recibido", () => {
+  const pedidos = {
+    wine_orders: { data: [
+      { id: "o2", supplier_id: "p2", ordered_on: "2026-11-25", wine_order_lines: [{ id: "l4", wine_id: "w1", qty: 3, received_at: null }] },
+      { id: "o1", supplier_id: "p1", ordered_on: "2026-11-20", wine_order_lines: [
+        { id: "l1", wine_id: "w1", qty: 6, received_at: null }, { id: "l2", wine_id: "w2", qty: 1, received_at: null }, { id: "l3", wine_id: "w3", qty: 2, received_at: "2026-11-21T10:00:00Z" },
+      ] },
+    ] },
+    wines: { data: [{ id: "w1", name: "Malbec" }, { id: "w2", name: "Merlot" }, { id: "w3", name: "Rioja" }] },
+    suppliers: { data: [{ id: "p1", name: "TerraMondo" }, { id: "p2", name: "La Europea" }] },
+  };
+
+  it("un vino en dos pedidos pregunta cuál", async () => {
+    expect(await acc("vino_recibido").proponer(armar(pedidos).ctx, { vino: "malbec", proveedor: "", fecha: "" })).toEqual({
+      ok: false,
+      mensaje: "Está en 2 pedidos en camino: ¿cuál?",
+      opciones: ["La Europea, mié 25 nov", "TerraMondo, vie 20 nov"],
+    });
+  });
+
+  it("vino de un proveedor", async () => {
+    const r = await acc("vino_recibido").proponer(armar(pedidos).ctx, { vino: "Malbec", proveedor: "terra", fecha: "" });
+    expect(r.ok && r.propuesta).toMatchObject({ texto: "Andrés, ¿está bien? Marcar como recibido 1 vino del pedido TerraMondo, vie 20 nov", datos: { ids: ["l1"] }, detalle: ["Malbec — 6 botellas"] });
+  });
+
+  it("todo un pedido: solo lo que sigue en camino", async () => {
+    const r = await acc("vino_recibido").proponer(armar(pedidos).ctx, { vino: "", proveedor: "", fecha: "2026-11-20" });
+    expect(r.ok && r.propuesta.datos).toEqual({ ids: ["l1", "l2"] });
+    expect(r.ok && r.propuesta.detalle).toEqual(["Malbec — 6 botellas", "Merlot — 1 botella"]);
+    expect(await acc("vino_recibido").proponer(armar(pedidos).ctx, { vino: "Rioja", proveedor: "", fecha: "" })).toEqual({ ok: false, mensaje: "No hay vinos en camino que coincidan." });
+  });
+
+  it("ejecutar marca recibido solo lo que sigue en camino", async () => {
+    const { db, ctx } = armar({ wine_order_lines: { data: [{ id: "l1" }] } });
+    expect(await acc("vino_recibido").ejecutar(ctx, { ids: ["l1", "l2"] })).toEqual({ ok: true });
+    expect(llamo(db, "update")[0].args[0]).toEqual({ received_at: expect.any(String) });
+    expect(llamo(db, "in")[0].args).toEqual(["id", ["l1", "l2"]]);
+    expect(llamo(db, "is")[0].args).toEqual(["received_at", null]);
+    expect(await acc("vino_recibido").ejecutar(ctx, { ids: [] })).toEqual({ ok: false });
+  });
+});

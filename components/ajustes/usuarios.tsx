@@ -1,20 +1,23 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Copy, Ellipsis, KeyRound, LoaderCircle, MessageCircle, Pencil, RefreshCw, Search, UserMinus, UserPlus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Camera, Copy, Ellipsis, KeyRound, LoaderCircle, MessageCircle, Pencil, RefreshCw, Search, TriangleAlert, UserMinus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { reducirFoto } from "@/components/tareas/foto";
+import { CamaraIne } from "./camara-ine";
+import { SIEMPRE, visibleModules } from "@/lib/modulos";
 import { createClient } from "@/lib/supabase/client";
 import type { Role } from "@/lib/tenant";
 import { coincideUsuario, randomPin, suggestUsername, validUsername } from "@/lib/usuarios";
 
-type Member = { user_id: string; username: string | null; display_name: string | null; role: Role; areas: string[] };
-type Staff = { id: string; name: string; area: string | null; user_id: string | null };
+type Member = { user_id: string; username: string | null; display_name: string | null; role: Role; areas: string[]; modulos: string[] | null };
+type Staff = { id: string; name: string; area: string | null; user_id: string | null; ine_frente: string | null; ine_vuelta: string | null };
 type Listo = { name: string; username: string | null; pin: string; restaurant: string };
 
 const ROLES: { value: Role; label: string }[] = [
@@ -104,9 +107,91 @@ function Footer({ onCancel, saving, label }: { onCancel: () => void; saving: boo
   );
 }
 
-/** Alta (member null) y edicion de rol, persona y areas. */
-function UserForm({ restaurantId, restaurant, meId, member, staff, onDone, onListo }: {
-  restaurantId: string; restaurant: string; meId: string; member: Member | null; staff: Staff[];
+/** Un lado de la INE: sube al bucket privado `ine`, guarda la ruta en la ficha, borra la foto anterior y pide a la IA revisar la nueva. */
+function IneLado({ restaurantId, staffId, lado, inicial }: { restaurantId: string; staffId: string; lado: "frente" | "vuelta"; inicial: string | null }) {
+  const router = useRouter();
+  const { restaurante: slug } = useParams<{ restaurante: string }>();
+  const [camara, setCamara] = useState(false);
+  const [path, setPath] = useState(inicial);
+  const [url, setUrl] = useState<string | null>(null);
+  const [subiendo, setSubiendo] = useState(false);
+  // Revisión de la foto subida aquí; aviso undefined = revisando. Se guarda con su ruta: una respuesta vieja no pisa la foto nueva.
+  const [revision, setRevision] = useState<{ path: string; aviso?: string | null } | null>(null);
+
+  async function revisar(nueva: string) {
+    setRevision({ path: nueva });
+    let aviso: string | null = null;
+    try {
+      const res = await fetch("/api/ine/revisar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, path: nueva, lado }) });
+      const j = res.ok ? await res.json() : null;
+      if (j?.ok === false && typeof j.aviso === "string") aviso = j.aviso;
+    } catch {} // si no se pudo revisar, no estorba
+    setRevision((r) => (r?.path === nueva ? { path: nueva, aviso } : r));
+  }
+
+  useEffect(() => {
+    if (!path) return;
+    let vivo = true;
+    createClient().storage.from("ine").createSignedUrl(path, 3600).then(({ data }) => vivo && setUrl(data?.signedUrl ?? null), () => {});
+    return () => void (vivo = false);
+  }, [path]);
+
+  async function subir(foto: Blob) {
+    setCamara(false);
+    setSubiendo(true);
+    const supabase = createClient();
+    const nueva = `${restaurantId}/${staffId}/${crypto.randomUUID()}.jpg`;
+    try {
+      // La de la cámara ya es JPEG chico; un archivo (solo en local) se normaliza como antes.
+      const jpeg = foto instanceof File || foto.size > 1_000_000 ? await reducirFoto(foto) : foto;
+      const subida = await supabase.storage.from("ine").upload(nueva, jpeg, { contentType: "image/jpeg" });
+      if (subida.error) throw subida.error;
+      const { error } = await supabase.from("staff")
+        .update(lado === "frente" ? { ine_frente: nueva } : { ine_vuelta: nueva })
+        .eq("id", staffId).eq("restaurant_id", restaurantId);
+      if (error) {
+        void supabase.storage.from("ine").remove([nueva]).then(undefined, () => {});
+        throw error;
+      }
+      if (path) void supabase.storage.from("ine").remove([path]).then(undefined, () => {});
+      setPath(nueva);
+      router.refresh();
+      void revisar(nueva);
+    } catch {
+      toast.error("No se pudo subir la foto. Intenta de nuevo.");
+    } finally {
+      setSubiendo(false);
+    }
+  }
+
+  return (
+    <div className="grid content-end gap-2">
+      {/* eslint-disable-next-line @next/next/no-img-element -- liga firmada temporal del bucket privado */}
+      {url && <img src={url} alt={`INE de ${lado}`} className="aspect-[1.586] w-full rounded-lg border border-border object-cover" />}
+      {revision?.path === path && revision.aviso === undefined && (
+        <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <LoaderCircle className="size-3.5 animate-spin" strokeWidth={1.75} aria-hidden />
+          Revisando la foto…
+        </p>
+      )}
+      {revision?.path === path && revision.aviso && (
+        <p role="alert" className="flex items-start gap-2 rounded-xl bg-ref/15 px-3 py-2 text-sm">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+          {revision.aviso}
+        </p>
+      )}
+      {camara && <CamaraIne lado={lado} onFoto={subir} onCerrar={() => setCamara(false)} />}
+      <Button type="button" variant="outline" className="min-h-11" disabled={subiendo} onClick={() => setCamara(true)}>
+        {subiendo ? <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden /> : <Camera strokeWidth={1.75} aria-hidden />}
+        {path ? `Cambiar ${lado}` : `Foto de ${lado}`}
+      </Button>
+    </div>
+  );
+}
+
+/** Alta (member null) y edicion de rol, persona, areas y secciones que ve. */
+function UserForm({ restaurantId, restaurant, modules, meId, member, staff, onDone, onListo }: {
+  restaurantId: string; restaurant: string; modules: string[]; meId: string; member: Member | null; staff: Staff[];
   onDone: () => void; onListo: (l: Listo) => void;
 }) {
   const router = useRouter();
@@ -114,10 +199,16 @@ function UserForm({ restaurantId, restaurant, meId, member, staff, onDone, onLis
   // Personas sin cuenta, mas la ligada a este usuario al editar.
   const options = staff.filter((s) => !s.user_id || s.id === current?.id).map((s) => ({ value: s.id, label: s.name }));
   const [role, setRole] = useState<Role>(member?.role ?? "personal");
+  // Alex se lo dijo a Andrés (30 nov): el alta ya no ofrece Dueño; editar a un dueño sí lo muestra.
+  const roles = member ? ROLES : ROLES.filter((r) => r.value !== "dueno");
   const [staffId, setStaffId] = useState(current?.id ?? "");
   const [username, setUsername] = useState(member?.username ?? "");
   const [pin, setPin] = useState(() => randomPin());
   const [areas, setAreas] = useState<string[]>(member?.areas ?? []);
+  // Solo quita de lo que su rol y áreas ya le dan; null = todas. Las de SIEMPRE no salen como casilla.
+  const [modulos, setModulos] = useState<string[] | null>(member?.modulos ?? null);
+  const secciones = visibleModules({ modules }, role, areas).filter((m) => !SIEMPRE.includes(m.key));
+  const ve = (key: string) => !modulos || modulos.includes(key);
   const [saving, setSaving] = useState(false);
   const isMe = member?.user_id === meId;
   const person = role === "dueno" ? undefined : staff.find((s) => s.id === staffId);
@@ -132,12 +223,20 @@ function UserForm({ restaurantId, restaurant, meId, member, staff, onDone, onLis
     }
     const common = { role, areas: role === "dueno" ? [] : areas, staff_id: role === "dueno" ? undefined : staffId };
     setSaving(true);
-    const res = await llamar(
+    let res = await llamar(
       restaurantId,
       member
         ? { action: "editar", user_id: member.user_id, ...common }
         : { action: "crear", username, pin, display_name: person?.name ?? username, ...common },
     );
+    const lista = secciones.every((s) => ve(s.key)) ? null : secciones.filter((s) => ve(s.key)).map((s) => s.key);
+    if (res && member && role !== "dueno" && JSON.stringify(lista) !== JSON.stringify(member.modulos)) {
+      const { error } = await createClient().rpc("guardar_modulos", { p_restaurant: restaurantId, p_user: member.user_id, p_modulos: lista });
+      if (error) {
+        toast.error("No se pudieron guardar las secciones. Intenta de nuevo.");
+        res = null;
+      }
+    }
     setSaving(false);
     if (!res) return;
     router.refresh();
@@ -150,14 +249,14 @@ function UserForm({ restaurantId, restaurant, meId, member, staff, onDone, onLis
     <form onSubmit={submit} className="grid gap-3">
       <div className="grid gap-1 text-sm">
         <span id="u-rol">Rol</span>
-        <Select items={ROLES} value={role} disabled={isMe} onValueChange={(v) => {
+        <Select items={roles} value={role} disabled={isMe} onValueChange={(v) => {
             if (!v) return;
             setRole(v as Role);
             if (v === "dueno") setStaffId("");
           }}>
           <SelectTrigger className={trigger} aria-labelledby="u-rol"><SelectValue /></SelectTrigger>
           <SelectContent>
-            {ROLES.map((o) => <SelectItem key={o.value} value={o.value} className="min-h-11 text-base">{o.label}</SelectItem>)}
+            {roles.map((o) => <SelectItem key={o.value} value={o.value} className="min-h-11 text-base">{o.label}</SelectItem>)}
           </SelectContent>
         </Select>
         <p className="text-xs text-muted-foreground">{AYUDA[role]}</p>
@@ -181,6 +280,18 @@ function UserForm({ restaurantId, restaurant, meId, member, staff, onDone, onLis
             </SelectContent>
           </Select>
         </div>
+      )}
+      {person && (
+        // key: al cambiar de persona se reinician las fotos.
+        <fieldset key={person.id} className="grid gap-1 text-sm">
+          <legend className="mb-1">INE (opcional)</legend>
+          <p className="mb-1 text-xs text-muted-foreground">Acomoda la INE dentro del recuadro; que se vea completa y la firma.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <IneLado restaurantId={restaurantId} staffId={person.id} lado="frente" inicial={person.ine_frente} />
+            <IneLado restaurantId={restaurantId} staffId={person.id} lado="vuelta" inicial={person.ine_vuelta} />
+          </div>
+          <p className="text-xs text-muted-foreground">Se guarda privada; solo tú la puedes ver.</p>
+        </fieldset>
       )}
       {!member && (
         <>
@@ -211,6 +322,23 @@ function UserForm({ restaurantId, restaurant, meId, member, staff, onDone, onLis
               </Check>
             ))}
           </div>
+        </fieldset>
+      )}
+      {member && role !== "dueno" && secciones.length > 0 && (
+        <fieldset className="grid gap-0 text-sm">
+          <legend className="mb-1">Qué secciones ve</legend>
+          <div className="grid grid-cols-2 gap-x-3 sm:grid-cols-3">
+            {secciones.map((s) => (
+              <Check
+                key={s.key}
+                checked={ve(s.key)}
+                onChange={(v) => setModulos(secciones.map((x) => x.key).filter((k) => (k === s.key ? v : ve(k))))}
+              >
+                {s.label}
+              </Check>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Inicio, Mi nómina y Asistencia siempre las ve. Las que quites ya no le salen en el menú ni en Inicio.</p>
         </fieldset>
       )}
       <Footer onCancel={onDone} saving={saving} label={member ? "Guardar" : "Dar de alta"} />
@@ -335,8 +463,8 @@ function ListoDialog({ listo, onClose }: { listo: Listo | null; onClose: () => v
 
 type Modo = { kind: "alta" } | { kind: "editar" | "pin" | "baja"; member: Member } | null;
 
-export function Usuarios({ restaurantId, restaurantName = "el restaurante", meId, members, staff }: {
-  restaurantId: string; restaurantName?: string; meId: string; members: Member[]; staff: Staff[];
+export function Usuarios({ restaurantId, restaurantName = "el restaurante", modules, meId, members, staff }: {
+  restaurantId: string; restaurantName?: string; modules: string[]; meId: string; members: Member[]; staff: Staff[];
 }) {
   const [modo, setModo] = useState<Modo>(null);
   const [listo, setListo] = useState<Listo | null>(null);
@@ -347,7 +475,7 @@ export function Usuarios({ restaurantId, restaurantName = "el restaurante", meId
   const close = () => setModo(null);
   const member = modo && modo.kind !== "alta" ? modo.member : null;
   const title =
-    modo?.kind === "alta" ? "Dar de alta usuario" : modo?.kind === "editar" ? "Editar usuario" : modo?.kind === "pin" ? "Cambiar PIN" : "Dar de baja";
+    modo?.kind === "alta" ? "Dar de alta usuario" : modo?.kind === "editar" ? "Editar usuario" : modo?.kind === "pin" ? "Cambiar PIN" : modo?.kind === "baja" ? "Dar de baja" : ""; // vacío mientras se cierra
 
   const visibles = sorted.filter((m) => coincideUsuario({ ...m, nombre: nameOf(m) }, texto, segmento));
 
@@ -387,55 +515,64 @@ export function Usuarios({ restaurantId, restaurantName = "el restaurante", meId
         ))}
       </div>
       <ul className="max-h-[26rem] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-white/60">
-        {visibles.map((m) => (
-          <li key={m.user_id} className="flex items-center gap-3 px-3 py-2">
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-medium">{nameOf(m)}</p>
-              <p className="truncate text-sm text-muted-foreground">
-                {m.username ?? "Entra con correo"} · {roleLabel(m.role)}
-                {m.role !== "dueno" && ` · ${areaLabels(m.areas)}`}
-              </p>
-            </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                aria-label={`Opciones de ${nameOf(m)}`}
-                className="flex size-11 shrink-0 items-center justify-center rounded-xl outline-none transition-colors hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary"
-              >
-                <Ellipsis className="size-5" strokeWidth={1.75} aria-hidden />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="glass w-48 p-1.5">
-                {m.role !== "dueno" && m.user_id !== meId && (
-                  <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={() => setModo({ kind: "pin", member: m })}>
-                    <KeyRound className="size-5" strokeWidth={1.75} aria-hidden />
-                    Cambiar PIN
+        {visibles.map((m) => {
+          const s = staff.find((x) => x.user_id === m.user_id);
+          return (
+            <li key={m.user_id} className="flex items-center gap-3 px-3 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-2">
+                  <span className="truncate font-medium">{nameOf(m)}</span>
+                  {s && !(s.ine_frente && s.ine_vuelta) && (
+                    <span className="shrink-0 rounded-full border border-border px-2 text-xs text-muted-foreground">Falta INE</span>
+                  )}
+                </p>
+                <p className="truncate text-sm text-muted-foreground">
+                  {m.username ?? "Entra con correo"} · {roleLabel(m.role)}
+                  {m.role !== "dueno" && ` · ${areaLabels(m.areas)}`}
+                </p>
+              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label={`Opciones de ${nameOf(m)}`}
+                  className="flex size-11 shrink-0 items-center justify-center rounded-xl outline-none transition-colors hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  <Ellipsis className="size-5" strokeWidth={1.75} aria-hidden />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="glass w-48 p-1.5">
+                  {m.role !== "dueno" && m.user_id !== meId && (
+                    <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={() => setModo({ kind: "pin", member: m })}>
+                      <KeyRound className="size-5" strokeWidth={1.75} aria-hidden />
+                      Cambiar PIN
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={() => setModo({ kind: "editar", member: m })}>
+                    <Pencil className="size-5" strokeWidth={1.75} aria-hidden />
+                    Editar
                   </DropdownMenuItem>
-                )}
-                <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={() => setModo({ kind: "editar", member: m })}>
-                  <Pencil className="size-5" strokeWidth={1.75} aria-hidden />
-                  Editar
-                </DropdownMenuItem>
-                {m.user_id !== meId && (
-                  <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={() => setModo({ kind: "baja", member: m })}>
-                    <UserMinus className="size-5" strokeWidth={1.75} aria-hidden />
-                    Dar de baja
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </li>
-        ))}
+                  {m.user_id !== meId && (
+                    <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={() => setModo({ kind: "baja", member: m })}>
+                      <UserMinus className="size-5" strokeWidth={1.75} aria-hidden />
+                      Dar de baja
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </li>
+          );
+        })}
         {visibles.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted-foreground">Nadie coincide con la búsqueda.</li>}
       </ul>
       <Dialog open={!!modo} onOpenChange={(o) => !o && close()}>
         <DialogContent className="glass max-h-[90dvh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{member ? nameOf(member) : "Crea la cuenta y dale su PIN a la persona."}</DialogDescription>
+            <DialogDescription>{member ? nameOf(member) : modo ? "Crea la cuenta y dale su PIN a la persona." : ""}</DialogDescription>
           </DialogHeader>
           {(modo?.kind === "alta" || modo?.kind === "editar") && (
             <UserForm
               restaurantId={restaurantId}
               restaurant={restaurantName}
+              modules={modules}
               meId={meId}
               member={member}
               staff={staff}

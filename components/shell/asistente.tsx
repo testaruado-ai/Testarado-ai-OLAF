@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 type Resumen = { saludo?: string; linea: string | null; revisar: string[]; bien: string[]; mas: number };
 type Bot = Resumen | { cerrado: true } | { vacio: true };
-type Tarjeta = { id: string; texto: string; detalle?: string[]; estado: EstadoAccion };
+type Tarjeta = { id: string; texto: string; detalle?: string[]; estado: EstadoAccion; mensaje?: string };
 type Msg = { de: "yo" | "bot"; texto?: string; lineas?: string[]; resumen?: Resumen; link?: Respuesta["link"]; otro?: string; tarjeta?: Tarjeta };
 type Fila = { id: string; de: "andres" | "asistente" | "accion"; lineas: string[]; accion?: Omit<Tarjeta, "id"> };
 
@@ -162,13 +162,14 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
   }
 
   async function confirmar(id: string, si: boolean) {
-    const estado = await fetch("/api/asistente/confirmar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, id, si }) })
-      .then(async (r): Promise<EstadoAccion> => {
-        const e = ((await r.json()) as { estado?: string }).estado;
-        return e === "hecha" || e === "rechazada" ? e : "fallo"; // "pendiente", error o desconocido: se ve como fallo
+    const { estado, mensaje } = await fetch("/api/asistente/confirmar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, id, si }) })
+      .then(async (r): Promise<{ estado: EstadoAccion; mensaje?: string }> => {
+        const d = (await r.json()) as { estado?: string; mensaje?: string };
+        // "pendiente", error o desconocido: se ve como fallo; el mensaje dice por qué (p. ej. "Los montos cambiaron…").
+        return d.estado === "hecha" || d.estado === "rechazada" ? { estado: d.estado } : { estado: "fallo", mensaje: d.mensaje };
       })
-      .catch((): EstadoAccion => "fallo");
-    setMsgs((ms) => ms.map((m) => (m.tarjeta?.id === id ? { ...m, tarjeta: { ...m.tarjeta, estado } } : m)));
+      .catch((): { estado: EstadoAccion; mensaje?: string } => ({ estado: "fallo" }));
+    setMsgs((ms) => ms.map((m) => (m.tarjeta?.id === id ? { ...m, tarjeta: { ...m.tarjeta, estado, mensaje } } : m)));
   }
 
   return (

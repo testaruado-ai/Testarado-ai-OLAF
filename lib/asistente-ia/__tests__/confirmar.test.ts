@@ -87,6 +87,16 @@ describe("confirmar", () => {
     expect(insertados[0]).toMatchObject({ texto: "Andrés confirmó: Andrés, ¿está bien? Nota. No se pudo." });
   });
 
+  it("falla con mensaje de la acción: lo regresa y lo deja en el historial", async () => {
+    const mensaje = "El corte cambió desde que te lo mostré. Pídemelo de nuevo.";
+    ejecutar.mockResolvedValue({ ok: false, mensaje });
+    const filas = [fila()];
+    const { ctx, insertados } = armar(filas);
+    expect(await confirmar(ctx, "a1", true)).toEqual({ estado: "fallo", mensaje });
+    expect(filas[0].estado).toBe("fallo");
+    expect(insertados[0]).toMatchObject({ texto: `Andrés confirmó: Andrés, ¿está bien? Nota. ${mensaje}` });
+  });
+
   it("si ya se hizo pero no se guarda el mensaje del resultado, igual es hecha", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const filas = [fila()];

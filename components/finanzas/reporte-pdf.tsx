@@ -2,10 +2,11 @@ import { Document, Image as PdfImage, Page, pdf, StyleSheet, Text, View } from "
 import { money, pct } from "@/lib/format";
 import type { Brand } from "@/lib/tenant";
 import { diaCorto } from "@/components/caja/foto-caja";
-import { cambioTxt, resumenLinea, SEMANA_EN_CURSO, valorDia, type Reporte } from "./reporte";
+import { cambioTxt, costos, faltanBebidasTxt, resumenLinea, SEMANA_EN_CURSO, valorDia, type Reporte } from "./reporte";
 
 const MUTED = "#6B6860";
 const HAIR = "#DDD9CF";
+const DOWN = "#C0493A"; // --down de globals.css
 
 const s = StyleSheet.create({
   page: { paddingTop: 28, paddingHorizontal: 40, paddingBottom: 40, fontFamily: "Inter", fontSize: 9, color: "#1F1D18", fontFeatureSettings: ["tnum"] },
@@ -19,6 +20,7 @@ const s = StyleSheet.create({
   amount: { width: 90, textAlign: "right" },
   muted: { color: MUTED },
   bold: { fontWeight: 600 },
+  nota: { paddingHorizontal: 4, paddingVertical: 2 },
 });
 
 export const reporteTitulo = (rango: string) => `Reporte de la semana del ${rango}`;
@@ -58,8 +60,14 @@ export function ReportePdf({ restaurant, brand, rango, reporte: r, enCurso }: { 
         <Fila label="Sueldos" valor={money(r.nomina.sueldos)} />
         <Fila label="Propinas repartidas" valor={money(r.nomina.propinas)} />
         <Text style={[s.name, { color: brand.primary }]}>Indicadores</Text>
-        <Fila label="Food cost" valor={pct(i.food)} />
-        <Fila label="Beverage cost" valor={pct(i.beverage)} />
+        {i.faltanBebidas > 0 && <Text style={[s.muted, { paddingVertical: 4 }]}>{faltanBebidasTxt(i.faltanBebidas)}</Text>}
+        {costos(i).map((c) => (
+          <View key={c.label} wrap={false}>
+            <Fila label={c.label} valor={pct(c.valor)} fuerte={!!c.pasa} />
+            {c.meta && <Text style={[s.muted, s.nota]}>{c.meta}</Text>}
+            {c.pasa && <Text style={[s.bold, s.nota, { color: DOWN }]}>{c.pasa}</Text>}
+          </View>
+        ))}
         <Fila label="Nómina" valor={pct(i.nomina)} />
         <Fila label="Utilidad estimada" valor={money(i.utilidad)} extra={pct(i.utilidadPct)} fuerte />
       </Page>

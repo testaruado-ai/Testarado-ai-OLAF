@@ -12,7 +12,7 @@ const FINAL: Record<Exclude<EstadoAccion, "pendiente">, string> = {
 };
 
 /** Propuesta del asistente: Andrés confirma (Sí) o cancela (No); el cambio lo hace el servidor. */
-export function TarjetaAccion({ texto, detalle, estado, onResponder }: { texto: string; detalle?: string[]; estado: EstadoAccion; onResponder: (si: boolean) => Promise<void> }) {
+export function TarjetaAccion({ texto, detalle, estado, mensaje, onResponder }: { texto: string; detalle?: string[]; estado: EstadoAccion; mensaje?: string; onResponder: (si: boolean) => Promise<void> }) {
   const [espera, setEspera] = useState(false);
   const [ver, setVer] = useState(false);
 
@@ -43,7 +43,7 @@ export function TarjetaAccion({ texto, detalle, estado, onResponder }: { texto: 
           <Button variant="outline" className="min-h-11 flex-1" disabled={espera} onClick={() => responder(false)}>No</Button>
         </div>
       ) : (
-        <p className="font-medium">{FINAL[estado]}</p>
+        <p className="font-medium">{estado === "fallo" && mensaje ? `✗ ${mensaje}` : FINAL[estado]}</p>
       )}
     </div>
   );
