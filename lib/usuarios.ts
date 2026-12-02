@@ -20,6 +20,11 @@ export function coincideUsuario(
   return !q || plano(u.nombre).includes(q) || plano(u.username ?? "").includes(q);
 }
 
+/** Nombre(s) + apellido paterno + materno (0054): va en el recibo; en el resto de la app, solo el nombre. */
+export function nombreCompleto(p: { name: string; apellido_paterno?: string | null; apellido_materno?: string | null }): string {
+  return [p.name, p.apellido_paterno, p.apellido_materno].map((s) => s?.trim()).filter(Boolean).join(" ");
+}
+
 export function suggestUsername(name: string): string {
   return plano(name.trim().split(/\s+/)[0] ?? "").replace(/[^a-z0-9.]/g, "");
 }

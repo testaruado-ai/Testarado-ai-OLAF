@@ -223,9 +223,56 @@ async function cambiarPin(c: Ctx, b: Body) {
   return { ok: true, usuario: email.endsWith(sufijo) ? username ?? null : null };
 }
 
+// Texto de un campo de nombre: sin espacios de sobra; vacío = null; undefined = no vino (cliente viejo, no se toca).
+function texto(v: unknown, max: number, msg: string): string | null | undefined {
+  if (v === undefined) return undefined;
+  if (v !== null && typeof v !== "string") fail(400, msg);
+  const t = ((v as string | null) ?? "").trim().replace(/\s+/g, " ");
+  if (t.length > max) fail(400, msg);
+  return t || null;
+}
+
+// Usuario nuevo: también cambia el correo interno con el que entra; el PIN sigue igual.
+async function cambiarUsuario(c: Ctx, userId: string, rol: string, username: string) {
+  if (rol === "dueno" && userId !== c.caller) fail(409, "No puedes cambiar el usuario de otro dueño");
+  if (await enOtrosRestaurantes(c, userId)) fail(409, "Esa cuenta también es de otro restaurante");
+  const dup = await c.admin.from("memberships").select("user_id", { count: "exact", head: true })
+    .eq("username", username).neq("user_id", userId);
+  dbCheck(dup.error);
+  if ((dup.count ?? 0) > 0) fail(409, "Ese usuario ya existe");
+  const sufijo = `@${LOGIN_DOMAIN}`;
+  const { data: au, error: ge } = await c.admin.auth.admin.getUserById(userId);
+  if (ge || !au?.user) {
+    console.error("usuarios: getUser", (ge as { code?: string } | null)?.code ?? ge?.status ?? "?");
+    fail(500, GENERIC);
+  }
+  const antes = au!.user!.email ?? "";
+  if (!antes.endsWith(sufijo)) fail(409, "Esa cuenta entra con correo; su usuario no se cambia");
+  const { error } = await c.admin.auth.admin.updateUserById(userId, { email: `${username}${sufijo}`, email_confirm: true });
+  if (error) {
+    const code = (error as { code?: string }).code;
+    if (code === "email_exists" || (!code && error.status === 422)) fail(409, "Ese usuario ya existe");
+    console.error("usuarios: updateUser", code ?? error.status ?? "?");
+    fail(500, GENERIC);
+  }
+  const m = await c.admin.from("memberships").update({ username }).eq("user_id", userId).eq("restaurant_id", c.rid);
+  if (m.error) {
+    // Sin la membresía al día, el usuario viejo ya no entraría: se regresa el correo.
+    const r = await c.admin.auth.admin.updateUserById(userId, { email: antes, email_confirm: true });
+    if (r.error) console.error("usuarios: rollback correo", (r.error as { code?: string }).code ?? r.error.status ?? "?");
+    dbCheck(m.error);
+  }
+}
+
 async function editar(c: Ctx, b: Body) {
   const userId = checkUserId(b);
   checkRoleAreas(b);
+  const nombre = texto(b.nombre, 60, "Escribe el nombre (máximo 60 letras)");
+  if (nombre === null) fail(400, "Escribe el nombre");
+  const paterno = texto(b.apellido_paterno, 40, "Cada apellido, máximo 40 letras");
+  const materno = texto(b.apellido_materno, 40, "Cada apellido, máximo 40 letras");
+  const username = b.username === undefined ? undefined : typeof b.username === "string" ? b.username : "";
+  if (username !== undefined && !validUsername(username)) fail(400, "Usuario de 3 a 20 letras minúsculas, números o puntos");
   const actual = await memberOf(c, userId);
   if (actual === "dueno" && b.role !== "dueno") {
     if (userId === c.caller) fail(409, "No te puedes quitar el rol de dueño");
@@ -234,7 +281,19 @@ async function editar(c: Ctx, b: Body) {
   const ligar = b.role !== "dueno";
   if (ligar) await checkStaff(c, b.staff_id, userId);
 
-  const m = await c.admin.from("memberships").update({ role: b.role, areas: b.areas })
+  // El usuario primero: es lo que más puede fallar (repetido, cuenta con correo) y así no queda nada a medias.
+  let usuario: string | null = null;
+  if (username !== undefined) {
+    const { data: mem, error } = await c.admin
+      .from("memberships").select("username").eq("user_id", userId).eq("restaurant_id", c.rid).maybeSingle();
+    dbCheck(error);
+    if (mem?.username !== username) {
+      await cambiarUsuario(c, userId, actual, username);
+      usuario = username;
+    }
+  }
+
+  const m = await c.admin.from("memberships").update({ role: b.role, areas: b.areas, ...(nombre ? { display_name: nombre } : {}) })
     .eq("user_id", userId).eq("restaurant_id", c.rid);
   dbCheck(m.error);
 
@@ -248,8 +307,18 @@ async function editar(c: Ctx, b: Body) {
       .or(`user_id.is.null,user_id.eq.${userId}`).select("id");
     dbCheck(s.error);
     if (!s.data?.length) fail(409, "Esa persona ya tiene cuenta");
+    // Nombre corto y apellidos van a la persona del equipo; solo los campos que vinieron.
+    const datos = {
+      ...(nombre ? { name: nombre } : {}),
+      ...(paterno !== undefined ? { apellido_paterno: paterno } : {}),
+      ...(materno !== undefined ? { apellido_materno: materno } : {}),
+    };
+    if (Object.keys(datos).length) {
+      const n = await c.admin.from("staff").update(datos).eq("id", b.staff_id).eq("restaurant_id", c.rid);
+      dbCheck(n.error);
+    }
   }
-  return { ok: true };
+  return { ok: true, usuario };
 }
 
 async function baja(c: Ctx, b: Body) {

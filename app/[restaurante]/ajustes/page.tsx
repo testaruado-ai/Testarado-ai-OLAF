@@ -13,7 +13,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
   const supabase = await createClient();
   const [{ data: members }, { data: staff }] = await Promise.all([
     supabase.from("memberships").select("user_id, username, display_name, role, areas, modulos").eq("restaurant_id", restaurant.id),
-    supabase.from("staff").select("id, name, area, user_id, ine_frente, ine_vuelta").eq("restaurant_id", restaurant.id).eq("active", true).order("name"),
+    supabase.from("staff").select("id, name, apellido_paterno, apellido_materno, area, user_id, ine_frente, ine_vuelta").eq("restaurant_id", restaurant.id).eq("active", true).order("name"),
   ]);
 
   // Escritorio: Usuarios a la izquierda; Propina y Tarjeta de factura a la derecha; Asistencia abajo a lo ancho.

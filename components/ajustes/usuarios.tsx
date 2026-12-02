@@ -17,8 +17,12 @@ import type { Role } from "@/lib/tenant";
 import { coincideUsuario, randomPin, suggestUsername, validUsername } from "@/lib/usuarios";
 
 type Member = { user_id: string; username: string | null; display_name: string | null; role: Role; areas: string[]; modulos: string[] | null };
-type Staff = { id: string; name: string; area: string | null; user_id: string | null; ine_frente: string | null; ine_vuelta: string | null };
-type Listo = { name: string; username: string | null; pin: string; restaurant: string };
+type Staff = {
+  id: string; name: string; apellido_paterno: string | null; apellido_materno: string | null;
+  area: string | null; user_id: string | null; ine_frente: string | null; ine_vuelta: string | null;
+};
+// pin null: solo cambió el usuario; su PIN sigue igual.
+type Listo = { name: string; username: string | null; pin: string | null; restaurant: string };
 
 const ROLES: { value: Role; label: string }[] = [
   { value: "dueno", label: "Dueño" },
@@ -203,6 +207,15 @@ function UserForm({ restaurantId, restaurant, modules, meId, member, staff, onDo
   const roles = member ? ROLES : ROLES.filter((r) => r.value !== "dueno");
   const [staffId, setStaffId] = useState(current?.id ?? "");
   const [username, setUsername] = useState(member?.username ?? "");
+  // Al editar: nombre corto y apellidos de la persona ligada (o el nombre de la cuenta, si es dueño sin persona).
+  const [nombre, setNombre] = useState(current?.name ?? member?.display_name ?? "");
+  const [paterno, setPaterno] = useState(current?.apellido_paterno ?? "");
+  const [materno, setMaterno] = useState(current?.apellido_materno ?? "");
+  const llenarNombre = (s: Staff | undefined) => {
+    setNombre(s?.name ?? member?.display_name ?? "");
+    setPaterno(s?.apellido_paterno ?? "");
+    setMaterno(s?.apellido_materno ?? "");
+  };
   const [pin, setPin] = useState(() => randomPin());
   const [areas, setAreas] = useState<string[]>(member?.areas ?? []);
   // Solo quita de lo que su rol y áreas ya le dan; null = todas. Las de SIEMPRE no salen como casilla.
@@ -217,16 +230,18 @@ function UserForm({ restaurantId, restaurant, modules, meId, member, staff, onDo
     e.preventDefault();
     if (saving) return;
     if (role !== "dueno" && !staffId) return void toast.error("Elige a la persona del equipo");
-    if (!member) {
-      if (!validUsername(username)) return void toast.error("Usuario de 3 a 20 letras minúsculas, números o puntos");
-      if (!/^\d{6}$/.test(pin)) return void toast.error("El PIN debe tener 6 dígitos");
-    }
+    // Cuenta que entra con correo (sin usuario): no se le pide ni se manda.
+    const conUsuario = !member || member.username !== null;
+    if (conUsuario && !validUsername(username)) return void toast.error("Usuario de 3 a 20 letras minúsculas, números o puntos");
+    if (!member && !/^\d{6}$/.test(pin)) return void toast.error("El PIN debe tener 6 dígitos");
+    if (member && !nombre.trim()) return void toast.error("Escribe el nombre");
     const common = { role, areas: role === "dueno" ? [] : areas, staff_id: role === "dueno" ? undefined : staffId };
+    const nombres = role === "dueno" ? { nombre } : { nombre, apellido_paterno: paterno, apellido_materno: materno };
     setSaving(true);
     let res = await llamar(
       restaurantId,
       member
-        ? { action: "editar", user_id: member.user_id, ...common }
+        ? { action: "editar", user_id: member.user_id, ...common, ...nombres, ...(conUsuario ? { username } : {}) }
         : { action: "crear", username, pin, display_name: person?.name ?? username, ...common },
     );
     const lista = secciones.every((s) => ve(s.key)) ? null : secciones.filter((s) => ve(s.key)).map((s) => s.key);
@@ -242,6 +257,7 @@ function UserForm({ restaurantId, restaurant, modules, meId, member, staff, onDo
     router.refresh();
     onDone();
     if (!member) onListo({ name: person?.name ?? username, username, pin, restaurant });
+    else if (res.usuario) onListo({ name: nombre.trim(), username: res.usuario, pin: null, restaurant });
     else toast("Cambios guardados");
   }
 
@@ -252,7 +268,10 @@ function UserForm({ restaurantId, restaurant, modules, meId, member, staff, onDo
         <Select items={roles} value={role} disabled={isMe} onValueChange={(v) => {
             if (!v) return;
             setRole(v as Role);
-            if (v === "dueno") setStaffId("");
+            if (v === "dueno") {
+              setStaffId("");
+              llenarNombre(undefined);
+            }
           }}>
           <SelectTrigger className={trigger} aria-labelledby="u-rol"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -272,6 +291,7 @@ function UserForm({ restaurantId, restaurant, modules, meId, member, staff, onDo
               setStaffId(v);
               const s = staff.find((x) => x.id === v);
               if (!member && s) setUsername(suggestUsername(s.name));
+              if (member) llenarNombre(s);
             }}
           >
             <SelectTrigger className={trigger} aria-labelledby="u-persona"><SelectValue placeholder="Elige a la persona" /></SelectTrigger>
@@ -280,6 +300,43 @@ function UserForm({ restaurantId, restaurant, modules, meId, member, staff, onDo
             </SelectContent>
           </Select>
         </div>
+      )}
+      {member && (
+        <fieldset className="grid gap-3 text-sm">
+          <legend className="sr-only">Nombre y usuario</legend>
+          <label className="grid gap-1">
+            Nombre(s)
+            <Input className={field} value={nombre} maxLength={60} autoComplete="off" onChange={(e) => setNombre(e.target.value)} />
+            <span className="text-xs text-muted-foreground">Así sale en toda la app.</span>
+          </label>
+          {role !== "dueno" && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1">
+                Apellido paterno
+                <Input className={field} value={paterno} maxLength={40} autoComplete="off" onChange={(e) => setPaterno(e.target.value)} />
+              </label>
+              <label className="grid gap-1">
+                Apellido materno
+                <Input className={field} value={materno} maxLength={40} autoComplete="off" onChange={(e) => setMaterno(e.target.value)} />
+              </label>
+              <p className="text-xs text-muted-foreground sm:col-span-2">El nombre completo sale en su recibo de nómina.</p>
+            </div>
+          )}
+          {member.username !== null && (
+            <label className="grid gap-1">
+              Usuario
+              <Input
+                className={field}
+                value={username}
+                autoCapitalize="none"
+                autoComplete="off"
+                aria-describedby="u-usuario-hint"
+                onChange={(e) => setUsername(e.target.value.toLowerCase())}
+              />
+              <span id="u-usuario-hint" className="text-xs text-muted-foreground">Si lo cambias, entra con el usuario nuevo y el mismo PIN.</span>
+            </label>
+          )}
+        </fieldset>
       )}
       {person && (
         // key: al cambiar de persona se reinician las fotos.
@@ -411,15 +468,24 @@ function ListoDialog({ listo, onClose }: { listo: Listo | null; onClose: () => v
   const usuario = listo?.username ?? "tu correo de siempre";
   const texto = !listo
     ? ""
-    : [
-        `Hola, ${listo.name}. Esta es tu cuenta de ${listo.restaurant}:`,
-        "",
-        `Usuario: ${usuario}`,
-        `PIN: ${listo.pin}`,
-        "",
-        `Entra aquí: ${location.origin}/login`,
-        "Guarda tu PIN y no se lo pases a nadie.",
-      ].join("\n");
+    : listo.pin === null
+      ? [
+          `Hola, ${listo.name}. Cambió tu usuario de ${listo.restaurant}:`,
+          "",
+          `Usuario: ${usuario}`,
+          "Tu PIN es el mismo.",
+          "",
+          `Entra aquí: ${location.origin}/login`,
+        ].join("\n")
+      : [
+          `Hola, ${listo.name}. Esta es tu cuenta de ${listo.restaurant}:`,
+          "",
+          `Usuario: ${usuario}`,
+          `PIN: ${listo.pin}`,
+          "",
+          `Entra aquí: ${location.origin}/login`,
+          "Guarda tu PIN y no se lo pases a nadie.",
+        ].join("\n");
   async function copiar() {
     try {
       await navigator.clipboard.writeText(texto);
@@ -433,13 +499,21 @@ function ListoDialog({ listo, onClose }: { listo: Listo | null; onClose: () => v
       <DialogContent className="glass max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Listo</DialogTitle>
-          <DialogDescription>Dáselos a {listo?.name}. Este PIN no se vuelve a mostrar.</DialogDescription>
+          <DialogDescription>
+            {listo?.pin === null
+              ? `Avísale a ${listo.name}: desde ahora entra con este usuario. Su PIN sigue igual.`
+              : `Dáselos a ${listo?.name}. Este PIN no se vuelve a mostrar.`}
+          </DialogDescription>
         </DialogHeader>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-lg">
           <dt className="text-muted-foreground">Usuario:</dt>
           <dd className="font-semibold [overflow-wrap:anywhere]">{listo?.username ?? "su correo de siempre"}</dd>
-          <dt className="text-muted-foreground">PIN:</dt>
-          <dd className="font-mono font-semibold tracking-widest">{listo?.pin}</dd>
+          {listo?.pin !== null && (
+            <>
+              <dt className="text-muted-foreground">PIN:</dt>
+              <dd className="font-mono font-semibold tracking-widest">{listo?.pin}</dd>
+            </>
+          )}
         </dl>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button variant="outline" className="min-h-11" onClick={copiar}>

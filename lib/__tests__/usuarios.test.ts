@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { coincideUsuario, loginEmail, randomPin, suggestUsername, validUsername } from "../usuarios";
+import { coincideUsuario, loginEmail, nombreCompleto, randomPin, suggestUsername, validUsername } from "../usuarios";
+
+test("nombreCompleto: nombre y apellidos sin espacios de sobra; sin apellidos, el nombre", () => {
+  expect(nombreCompleto({ name: "Edraz" })).toBe("Edraz");
+  expect(nombreCompleto({ name: " María Guadalupe ", apellido_paterno: " Pérez ", apellido_materno: "López" })).toBe("María Guadalupe Pérez López");
+  expect(nombreCompleto({ name: "Edraz", apellido_paterno: null, apellido_materno: "López" })).toBe("Edraz López");
+  expect(nombreCompleto({ name: "Edraz", apellido_paterno: "  ", apellido_materno: "" })).toBe("Edraz");
+});
 
 const alma = { nombre: "Alma", username: "alma", role: "personal" as const, areas: ["cocina"] };
 const andres = { nombre: "Andrés", username: "andres", role: "dueno" as const, areas: [] };

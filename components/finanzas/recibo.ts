@@ -4,6 +4,7 @@ import { round2 } from "@/lib/reglas/dinero";
 import { weekAttendance } from "@/lib/reglas/nomina";
 import { weekDays } from "@/lib/reglas/semana";
 import type { Settings } from "@/lib/tenant";
+import { nombreCompleto } from "@/lib/usuarios";
 import type { PayRow } from "./cierre";
 import { pointKey, type Points } from "./types";
 
@@ -36,7 +37,7 @@ export function fromPayRow(r: PayRow, ctx: { week: string; days: string[]; point
   const tipOpen = !!p && !p.propina_paid_at; // propina de hoy: bolsa y puntos de hoy
   return {
     id: r.person.id,
-    nombre: r.person.name,
+    nombre: nombreCompleto(r.person),
     area: r.person.area,
     week: ctx.week,
     dias: p?.dias ?? r.days,

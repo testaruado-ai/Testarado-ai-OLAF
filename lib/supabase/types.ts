@@ -1038,6 +1038,8 @@ export type Database = {
         Row: {
           ine_frente: string | null
           ine_vuelta: string | null
+          apellido_materno: string | null
+          apellido_paterno: string | null
           active: boolean
           area: string | null
           created_at: string
@@ -1053,6 +1055,8 @@ export type Database = {
         Insert: {
           ine_frente?: string | null
           ine_vuelta?: string | null
+          apellido_materno?: string | null
+          apellido_paterno?: string | null
           active?: boolean
           area?: string | null
           created_at?: string
@@ -1068,6 +1072,8 @@ export type Database = {
         Update: {
           ine_frente?: string | null
           ine_vuelta?: string | null
+          apellido_materno?: string | null
+          apellido_paterno?: string | null
           active?: boolean
           area?: string | null
           created_at?: string

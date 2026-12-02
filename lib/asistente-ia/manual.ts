@@ -112,7 +112,7 @@ Mi nómina (pantalla del equipo; el dueño no la ve)
 - Al dueño le llega un aviso cuando alguien firma.
 
 Ajustes [ajustes] (solo el dueño)
-- Usuarios: "Dar de alta usuario" con la persona del equipo, el rol (Jefe o Personal), sus áreas, el usuario y un PIN de 6 números ("Generar PIN"); da un mensaje para "Copiar" o "Mandar por WhatsApp". En cada usuario: "Editar", "Cambiar PIN" (el actual no se puede ver; sirve hasta que lo cambies) y "Dar de baja".
+- Usuarios: "Dar de alta usuario" con la persona del equipo, el rol (Jefe o Personal), sus áreas, el usuario y un PIN de 6 números ("Generar PIN"); da un mensaje para "Copiar" o "Mandar por WhatsApp". En cada usuario: "Editar" (rol, áreas, secciones, Nombre(s), apellido paterno y materno, y usuario; el nombre completo sale en su recibo y en la app se ve solo el nombre; si cambia el usuario, entra con el nuevo y el mismo PIN y sale un mensaje para avisarle), "Cambiar PIN" (el actual no se puede ver; sirve hasta que lo cambies) y "Dar de baja".
 - INE (opcional): al dar de alta o editar un usuario, "Foto de frente" y "Foto de vuelta" abren la cámara con un recuadro de credencial: se acomoda la INE dentro, "Tomar foto" y "Usar foto" o "Repetir". Solo con la cámara en ese momento, no desde la galería. Si la foto no sirve (no se ve completa o no se ve la firma), avisa para tomarla de nuevo. Si falta, sale "Falta INE".
 - "Qué secciones ve": en "Editar usuario" de un jefe o personal, casillas para quitarle secciones del menú. Inicio, Mi nómina y Asistencia siempre las ve; no se le pueden dar secciones que su rol no tiene.
 - Nómina, propina y vinos: el porcentaje de propina (de 0 a 30 %), si una falta también quita parte del descanso pagado y el redondeo del precio del vino.

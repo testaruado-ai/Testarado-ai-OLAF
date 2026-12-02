@@ -29,7 +29,7 @@ export default async function Page({ params, searchParams }: {
   const [{ data: sales }, { data: staff }, { data: att }, { data: shifts }, { data: paid }, { data: adj }, { data: marks }, { data: desc }, { data: gastos }] = await Promise.all([
     supabase.from("sales_days").select("day, cash, cash_tips, debit, credit, bebidas").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
     // Sin filtrar por activo: quien se dio de baja pero tiene asistencia o pago esa semana sigue saliendo.
-    supabase.from("staff").select("id, name, area, monthly_salary, fixed_weekly, gets_tips, active, user_id, tip_offset").eq("restaurant_id", rid).order("name"),
+    supabase.from("staff").select("id, name, apellido_paterno, apellido_materno, area, monthly_salary, fixed_weekly, gets_tips, active, user_id, tip_offset").eq("restaurant_id", rid).order("name"),
     supabase.from("attendance").select("staff_id, day, points, source").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
     supabase.from("shifts").select("staff_id, day, starts_at").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
     supabase.from("week_payments").select("staff_id, week, dias, puntos, nomina, propina, sueldo_mensual, pago_fijo, bolsa, puntos_total, signed_at, signed_name, propina_paid_at, signed_firma").eq("restaurant_id", rid).in("week", [week, prev]),

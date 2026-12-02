@@ -27,6 +27,11 @@ describe("fromPayRow", () => {
     expect(rows[0].now).not.toBeNull();
     expect(fromPayRow(rows[0], ctx(totalPoints)).asistencia).toBeNull();
   });
+  it("el recibo lleva el nombre completo (0054)", () => {
+    const conApellidos = { ...person, apellido_paterno: "Pérez", apellido_materno: "López" };
+    const { rows, totalPoints } = payRows({ expected: () => true, people: [conApellidos], points, days, pool: 7000, paid: [] });
+    expect(fromPayRow(rows[0], ctx(totalPoints)).nombre).toBe("Ana Pérez López");
+  });
 });
 
 // Lunes cerrado: el empleado no ve su horario, asi que sus turnos son los dias abiertos.
