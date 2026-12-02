@@ -44,7 +44,7 @@ export function PedidoBoard({
   week: string;
   weeks: string[];
   orderId: string | null;
-  // Semana anterior (pendiente o pedido): la usa "No llegó". El historial lo usa el aprendizaje (Subir PDF y Sugerir).
+  // Semana anterior (pendiente o pedido): la usa "No llegó". El historial lo usa el aprendizaje (Subir pedido y Sugerir).
   prevItems: Item[];
   history: HistRow[];
   role: Role;

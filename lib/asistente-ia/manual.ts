@@ -11,7 +11,7 @@ export const MANUAL = `Para todos
 
 Packs de hoy (la franja de arriba)
 - Personas y reservaciones de Desayuno, Comida y Cena. Con un toque en cada servicio se cambian a mano.
-- "Subir captura": subes capturas de OpenTable (4 MB o menos cada una), la plataforma las lee, corriges lo marcado y guardas.
+- "Subir captura": reservaciones de OpenTable en captura, PDF o .md (4 MB o menos); se leen, corriges y guardas. El pedido va en "Subir pedido".
 
 Inicio [inicio]
 - El tablero de la semana; se actualiza solo.
@@ -47,7 +47,7 @@ Pedido [pedido]
 - Cada producto cambia al tocarlo: Pendiente, Pedido, Recibido. Se puede ver "Todo" o "Pendientes".
 - "Copiar pendientes": un mensaje por proveedor para "Copiar" o "Mandar por WhatsApp" (si tiene teléfono). Después, "Marcar como pedido".
 - "Proveedores": teléfonos y qué le compras a cada uno ("Agregar proveedor", "Asignar productos").
-- "Subir PDF": subes el PDF del pedido (4 MB o menos), la plataforma lo lee, revisas y se agrega.
+- "Subir pedido": el pedido del área en PDF, foto o .md (4 MB o menos); se lee, revisas y se agrega.
 - "Sugerir pedido" (Cocina y Limpieza): agrega lo que se suele pedir y aún no está. Necesita 4 semanas de historial.
 - "Agregar al pedido": un producto del catálogo del área o uno nuevo, con cantidad y unidad.
 - Lo que no llegó la semana pasada sale arriba con "Pasar todo a esta semana".

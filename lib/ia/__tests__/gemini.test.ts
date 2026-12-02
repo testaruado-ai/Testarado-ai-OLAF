@@ -5,9 +5,10 @@ vi.mock("server-only", () => ({}));
 import {
   IAError,
   generarJSON,
-  leerInventarioBarra,
+  leerPedido,
   limpiarCatalogo,
   promptBarra,
+  promptLista,
   type FilaBarra,
 } from "../gemini";
 
@@ -121,7 +122,16 @@ describe("generarJSON", () => {
   });
 });
 
-describe("leerInventarioBarra", () => {
+describe("promptLista", () => {
+  it("pide producto y cantidad y termina con el catálogo", () => {
+    const p = promptLista(["Papa", "Cebolla"]);
+    expect(p).toContain("cantidad");
+    expect(p).not.toContain("columna PEDIDO");
+    expect(p.endsWith("Lista del catálogo:\nPapa\nCebolla")).toBe(true);
+  });
+});
+
+describe("leerPedido", () => {
   const stubRespuesta = (texto: string) => {
     vi.stubEnv("GEMINI_API_KEY", "test-key");
     const f = vi.fn().mockResolvedValue({
@@ -134,7 +144,7 @@ describe("leerInventarioBarra", () => {
 
   it.each(["null", "{}", '{"productos":null}'])("JSON %s lanza fallo", async (texto) => {
     stubRespuesta(texto);
-    const e: unknown = await leerInventarioBarra("AAA", ["Lichi"]).catch((x) => x);
+    const e: unknown = await leerPedido("AAA", ["Lichi"]).catch((x) => x);
     expect(e).toBeInstanceOf(IAError);
     expect((e as IAError).tipo).toBe("fallo");
   });
@@ -148,11 +158,31 @@ describe("leerInventarioBarra", () => {
         ],
       }),
     );
-    const filas = await leerInventarioBarra("AAA", ["Lichi"]);
+    const filas = await leerPedido("AAA", ["Lichi"]);
     expect(filas.map((x) => x.producto_catalogo)).toEqual(["Lichi", ""]);
     const [, init] = f.mock.calls[0];
     expect(init.headers["x-goog-api-key"]).toBe("test-key");
     expect(init.signal).toBeInstanceOf(AbortSignal);
     expect(JSON.parse(init.body).generationConfig.responseMimeType).toBe("application/json");
+  });
+
+  const partes = (f: ReturnType<typeof stubRespuesta>) => JSON.parse(f.mock.calls[0][1].body).contents[0].parts;
+
+  it("barra en PDF: el inventario con la columna PEDIDO", async () => {
+    const f = stubRespuesta('{"productos":[]}');
+    await leerPedido("AAA", ["Lichi"], "application/pdf", "barra");
+    const [archivo, texto] = partes(f);
+    expect(archivo.inline_data.mime_type).toBe("application/pdf");
+    expect(texto.text).toContain("columna PEDIDO");
+  });
+
+  it("un .md o una lista de cocina: la lista sencilla, con su tipo", async () => {
+    for (const [mime, area] of [["text/plain", "barra"], ["image/jpeg", "cocina"]] as const) {
+      const f = stubRespuesta('{"productos":[]}');
+      await leerPedido("AAA", ["Papa"], mime, area);
+      const [archivo, texto] = partes(f);
+      expect(archivo.inline_data.mime_type).toBe(mime);
+      expect(texto.text).not.toContain("columna PEDIDO");
+    }
   });
 });

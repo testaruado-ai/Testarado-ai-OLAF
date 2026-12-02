@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { PdfReady } from "@/components/vinos/pdf-ready";
 import { MAX_ARCHIVO } from "@/app/api/packs/leer-captura/reglas";
+import { ACEPTA, tipoLegible } from "@/lib/archivos";
 import { dateEs } from "@/lib/format";
 import type { Reserva } from "@/lib/ia/tipos";
 import { createClient } from "@/lib/supabase/client";
@@ -46,12 +47,15 @@ export function SubirCaptura({
 
   // Una captura: sus reservaciones, o el mensaje de error para Andrés.
   async function leerUna(f: File): Promise<Reserva[] | string> {
-    // Las capturas largas se vuelven ilegibles al reducirlas: solo se reduce si pesa de más.
-    const archivo: Blob = f.size <= MAX_ARCHIVO ? f : await reducirFoto(f, 2000);
-    if (archivo.size > MAX_ARCHIVO) return "Sube imágenes de 4 MB o menos.";
+    const tipo = tipoLegible(f);
+    if (!tipo) return "Ese archivo no se puede leer: sube una foto, un PDF o un .md.";
+    // Las capturas largas se vuelven ilegibles al reducirlas: solo se reduce una foto que pesa de más.
+    const reducir = tipo.startsWith("image/") && f.size > MAX_ARCHIVO;
+    const archivo = reducir ? await reducirFoto(f, 2000) : new Blob([f], { type: tipo });
+    if (archivo.size > MAX_ARCHIVO) return "Sube archivos de 4 MB o menos.";
     const body = new FormData();
     body.set("slug", slug);
-    body.set("archivo", archivo, f.size <= MAX_ARCHIVO ? f.name : "captura.jpg");
+    body.set("archivo", archivo, reducir ? "captura.jpg" : f.name);
     const res = await fetch("/api/packs/leer-captura", { method: "POST", body });
     if (res.redirected) return "Tu sesión se cerró. Vuelve a entrar.";
     const json = await res.json().catch(() => null);
@@ -119,7 +123,7 @@ export function SubirCaptura({
       <input
         ref={input}
         type="file"
-        accept="image/*"
+        accept={ACEPTA}
         multiple
         className="hidden"
         onChange={async (e) => {

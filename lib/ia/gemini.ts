@@ -76,12 +76,26 @@ export type FilaBarra = {
 
 export function promptBarra(catalogo: string[]): string {
   return [
-    "Es el inventario semanal de la barra de un restaurante: una hoja de cálculo en PDF.",
+    "Es el inventario semanal de la barra de un restaurante: una hoja de cálculo en PDF o en foto.",
     "Columnas: INVENTARIO, MÁXIMO, MÍNIMO y PEDIDO (la última, a la derecha). INVENTARIO es lo que hay: BT = botellas cerradas y PT = lo que queda de la botella abierta (0.1 a 0.9); en refrescos y abarrote va en Pz (piezas).",
     'Devuelve SOLO los productos con cantidad en la columna PEDIDO. INVENTARIO, MÁXIMO y MÍNIMO no son pedido. En los vinos, las "P" de MÁXIMO y MÍNIMO no son pedido; un guion tampoco.',
     "Ignora las páginas sin cantidades: son una plantilla vacía.",
     'producto: cópialo EXACTAMENTE como está escrito. No corrijas ni inventes. "355ml" o "237ml" son parte del nombre, no la cantidad.',
     'unidad: solo la que está escrita junto a la cantidad en PEDIDO ("1 caja", "10k", "100gr"; k = kg, gr = g). Si solo hay número, déjala vacía. BT, PT y Pz son encabezados de INVENTARIO: no los copies como unidad.',
+    "producto_catalogo: el nombre EXACTO de la lista de abajo si es claramente el mismo producto; si dudas o no está, déjalo vacío.",
+    "Lista del catálogo:",
+    ...catalogo,
+  ].join("\n");
+}
+
+/** Cualquier otra lista de pedido: un .md, una foto, o un PDF de cocina o limpieza con otro formato. */
+export function promptLista(catalogo: string[]): string {
+  return [
+    "Es la lista del pedido de la semana de un restaurante: un PDF, una foto o un texto.",
+    "Devuelve cada producto que hay que pedir con su cantidad. Ignora títulos, totales, notas y renglones sin cantidad.",
+    'producto: cópialo EXACTAMENTE como está escrito. No corrijas ni inventes. "355ml" o "1 L" son parte del nombre, no la cantidad.',
+    'unidad: solo la que está escrita junto a la cantidad ("1 caja", "10k", "100gr"; k = kg, gr = g). Si solo hay número, déjala vacía.',
+    "seccion: la sección o categoría si la lista la trae; si no, déjala vacía.",
     "producto_catalogo: el nombre EXACTO de la lista de abajo si es claramente el mismo producto; si dudas o no está, déjalo vacío.",
     "Lista del catálogo:",
     ...catalogo,
@@ -118,16 +132,21 @@ export function limpiarCatalogo(filas: FilaBarra[], catalogo: string[]): FilaBar
   }));
 }
 
-export async function leerInventarioBarra(
-  pdfBase64: string,
+/** El inventario de barra (PDF o foto) con su columna PEDIDO; lo demás, como lista sencilla. */
+export async function leerPedido(
+  base64: string,
   catalogo: string[],
+  mime = "application/pdf",
+  area = "barra",
 ): Promise<FilaBarra[]> {
+  const prompt = area === "barra" && mime !== "text/plain" ? promptBarra(catalogo) : promptLista(catalogo);
   const resp = await generarJSON<{ productos?: FilaBarra[] } | null>(
     [
-      { inline_data: { mime_type: "application/pdf", data: pdfBase64 } },
-      { text: promptBarra(catalogo) },
+      { inline_data: { mime_type: mime, data: base64 } },
+      { text: prompt },
     ],
     ESQUEMA_BARRA,
+    mime.startsWith("image/") ? { mediaResolution: "MEDIA_RESOLUTION_HIGH" } : {},
   );
   if (!resp || !Array.isArray(resp.productos)) throw new IAError("fallo");
   return limpiarCatalogo(resp.productos, catalogo);
@@ -169,7 +188,7 @@ export const ESQUEMA_FACTURA = {
 };
 
 export const PROMPT_RESERVACIONES = [
-  "Es una captura de pantalla de las reservaciones de un día en OpenTable.",
+  "Son las reservaciones de un día en OpenTable: una captura de pantalla, un PDF o un texto.",
   "Devuelve una fila por reservación, una sola vez cada una. No inventes datos: si algo no se ve, déjalo en null.",
   "Ignora las canceladas, los no-show y la lista de espera, y también encabezados, totales y resúmenes.",
   "hora: en formato 24 h HH:MM (7:30 PM es 19:30). nombre: el del huésped, como aparece. personas: solo el número de comensales de esa reservación.",
