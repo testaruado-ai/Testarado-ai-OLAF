@@ -33,7 +33,9 @@ const cerrado = (d: string, cerrados: number[]) => cerrados.includes(fecha(d).ge
  * top/bottom lo compensan, así el chat va de arriba a abajo de la pantalla y `relleno` (el teclado) deja la caja a la vista.
  */
 export function conTeclado(innerHeight: number, vista: number, desplazado: number) {
-  if (innerHeight - vista - desplazado <= 80) return null; // menos de 80 px son las barras del navegador, no el teclado
+  // Hay teclado si la vista se achica más de 80 px (menos son las barras del navegador). Sin restar el recorrido:
+  // al arrastrar hasta el fondo, el recorrido iguala al teclado y el chat se soltaba (captura de Alex, iOS 26).
+  if (innerHeight - vista <= 80) return null;
   const d = Math.round(desplazado);
   return { top: d, bottom: -d, relleno: Math.round(innerHeight - vista) };
 }
@@ -336,7 +338,8 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
         </div>
 
         {/* La plática: su propia caja con scroll. */}
-        <div ref={caja} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {/* overscroll-contain: al llegar al tope, el scroll no pasa a la página de atrás. */}
+        <div ref={caja} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
           {/* mt-auto: con pocos mensajes quedan abajo, junto a la caja de texto, como en cualquier chat. */}
           <div className="mt-auto flex flex-col gap-2" aria-live="polite">
             {!msgs.length && !cargando && (

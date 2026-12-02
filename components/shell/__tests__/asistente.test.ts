@@ -15,7 +15,8 @@ describe("conTeclado", () => {
   });
 
   it("cubre toda la pantalla y la caja termina justo arriba del teclado, aunque el iPhone recorra la página", () => {
-    for (const desplazado of [0, 150, 300]) {
+    // 444 = el alto del teclado: el usuario arrastró hasta el fondo (captura de Alex, iOS 26). Sigue habiendo teclado.
+    for (const desplazado of [0, 150, 300, 444]) {
       expect(enPantalla(400, desplazado)).toEqual({ arriba: 0, abajo: H, finContenido: 400 });
     }
   });
