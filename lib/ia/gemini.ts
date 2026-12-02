@@ -188,7 +188,7 @@ export const ESQUEMA_FACTURA = {
 };
 
 export const PROMPT_RESERVACIONES = [
-  "Son las reservaciones de un día en OpenTable: una captura de pantalla, un PDF o un texto.",
+  "Es una captura de pantalla de las reservaciones de un día en OpenTable.",
   "Devuelve una fila por reservación, una sola vez cada una. No inventes datos: si algo no se ve, déjalo en null.",
   "Ignora las canceladas, los no-show y la lista de espera, y también encabezados, totales y resúmenes.",
   "hora: en formato 24 h HH:MM (7:30 PM es 19:30). nombre: el del huésped, como aparece. personas: solo el número de comensales de esa reservación.",

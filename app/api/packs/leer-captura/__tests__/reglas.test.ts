@@ -4,12 +4,11 @@ import { archivoCaptura, puedeSubir } from "../reglas";
 const MB = 1024 * 1024;
 
 describe("archivoCaptura", () => {
-  // Andrés quiso subir PDF y .md y el teléfono no lo dejaba elegir.
-  it.each(["image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain"])("acepta %s de 4 MB", (type) =>
+  it.each(["image/jpeg", "image/png", "image/webp"])("acepta %s de 4 MB", (type) =>
     expect(archivoCaptura({ type, size: 4 * MB })).toBe(true),
   );
-  it("rechaza otro tipo", () => expect(archivoCaptura({ type: "application/zip", size: 1000 })).toBe(false));
-  it("rechaza vacío", () => expect(archivoCaptura({ type: "text/plain", size: 0 })).toBe(false));
+  it("rechaza PDF", () => expect(archivoCaptura({ type: "application/pdf", size: 1000 })).toBe(false));
+  it("rechaza texto", () => expect(archivoCaptura({ type: "text/plain", size: 1000 })).toBe(false));
   it("rechaza 5 MB", () => expect(archivoCaptura({ type: "image/png", size: 5 * MB })).toBe(false));
   it("rechaza null", () => expect(archivoCaptura(null)).toBe(false));
 });

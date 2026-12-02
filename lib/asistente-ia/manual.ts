@@ -11,7 +11,7 @@ export const MANUAL = `Para todos
 
 Packs de hoy (la franja de arriba)
 - Personas y reservaciones de Desayuno, Comida y Cena. Con un toque en cada servicio se cambian a mano.
-- "Subir captura": reservaciones de OpenTable en captura, PDF o .md (4 MB o menos); se leen, corriges y guardas. El pedido va en "Subir pedido".
+- "Subir captura": capturas (fotos) de las reservaciones de OpenTable (4 MB o menos); se leen, corriges y guardas. El pedido va en "Subir pedido".
 
 Inicio [inicio]
 - El tablero de la semana; se actualiza solo.
