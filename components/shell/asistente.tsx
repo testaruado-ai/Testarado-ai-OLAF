@@ -140,6 +140,23 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
     };
   }, [open]);
 
+  // shortcut: "/diag" en el chat muestra las medidas de la pantalla cada 250 ms; quitar cuando quede el arreglo.
+  const [diag, setDiag] = useState(false);
+  const [medidas, setMedidas] = useState("");
+  useEffect(() => {
+    if (!diag || !open) return;
+    const r = (n: number) => Math.round(n);
+    const id = setInterval(() => {
+      const vv = window.visualViewport;
+      const hoja = document.querySelector("[data-slot=sheet-content]")?.getBoundingClientRect();
+      const caja = area.current?.getBoundingClientRect();
+      setMedidas(
+        `ih ${r(innerHeight)} ch ${document.documentElement.clientHeight} sh ${screen.height} · vv h ${r(vv?.height ?? 0)} top ${r(vv?.offsetTop ?? 0)} pt ${r(vv?.pageTop ?? 0)} · sy ${r(scrollY)} · hoja ${r(hoja?.top ?? 0)}–${r(hoja?.bottom ?? 0)} · caja ${r(caja?.bottom ?? 0)} · t ${teclado ? `${teclado.top}/${teclado.bottom}/${teclado.relleno}` : "no"}`,
+      );
+    }, 250);
+    return () => clearInterval(id);
+  }, [diag, open, teclado]);
+
   // Lo más nuevo siempre a la vista, dentro de la caja (sin mover la página).
   useEffect(() => {
     if (caja.current) caja.current.scrollTop = caja.current.scrollHeight;
@@ -206,6 +223,8 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
 
   function enviar() {
     const texto = borrador.trim();
+    // shortcut: medidas del teclado para depurar en el iPhone; quitar cuando quede el arreglo.
+    if (texto === "/diag") return void (setBorrador(""), setDiag((d) => !d));
     if (!texto || cargando) return;
     setBorrador("");
     devolverFoco.current = true;
@@ -360,6 +379,7 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
           </div>
         </div>
 
+        {diag && <p className="font-mono text-[11px] leading-snug break-all text-muted-foreground">{medidas || "midiendo…"}</p>}
         <form
           className="flex items-end gap-2"
           onSubmit={(e) => {
