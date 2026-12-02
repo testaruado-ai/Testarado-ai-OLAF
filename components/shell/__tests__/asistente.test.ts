@@ -1,5 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { aMensajes, saludoPorHora, ultimoAbierto } from "../asistente";
+import { aMensajes, conTeclado, saludoPorHora, ultimoAbierto } from "../asistente";
+
+// iPhone: un `fixed` se mide contra el layout viewport, que en pantalla se recorre hacia arriba `desplazado` px.
+describe("conTeclado", () => {
+  const H = 844; // innerHeight
+  const enPantalla = (vista: number, desplazado: number) => {
+    const t = conTeclado(H, vista, desplazado)!;
+    return { arriba: t.top - desplazado, abajo: H - t.bottom - desplazado, finContenido: H - t.bottom - desplazado - t.relleno };
+  };
+
+  it("sin teclado (o solo barras del navegador) no cambia nada", () => {
+    expect(conTeclado(H, 844, 0)).toBeNull();
+    expect(conTeclado(H, 790, 0)).toBeNull();
+  });
+
+  it("cubre toda la pantalla y la caja termina justo arriba del teclado, aunque el iPhone recorra la página", () => {
+    for (const desplazado of [0, 150, 300]) {
+      expect(enPantalla(400, desplazado)).toEqual({ arriba: 0, abajo: H, finContenido: 400 });
+    }
+  });
+});
 
 // 2026-11-22 domingo, 23 lunes, 24 martes. closed_weekdays usa isodow (1 = lunes … 7 = domingo).
 describe("ultimoAbierto", () => {

@@ -27,6 +27,17 @@ const diaSemana = new Intl.DateTimeFormat("es-MX", { weekday: "long", timeZone: 
 const fecha = (d: string) => new Date(`${d}T00:00:00Z`);
 const cerrado = (d: string, cerrados: number[]) => cerrados.includes(fecha(d).getUTCDay() || 7);
 
+/**
+ * Dónde va el chat con el teclado abierto, con las medidas del visualViewport (null = sin teclado).
+ * El iPhone recorre la vista `desplazado` px para mostrar la caja de texto y un `fixed` se recorre con ella:
+ * top/bottom lo compensan, así el chat va de arriba a abajo de la pantalla y `relleno` (el teclado) deja la caja a la vista.
+ */
+export function conTeclado(innerHeight: number, vista: number, desplazado: number) {
+  if (innerHeight - vista - desplazado <= 80) return null; // menos de 80 px son las barras del navegador, no el teclado
+  const d = Math.round(desplazado);
+  return { top: d, bottom: -d, relleno: Math.round(innerHeight - vista) };
+}
+
 /** Saludo según la hora del restaurante. Es texto fijo: no lo escribe la IA. */
 export const saludoPorHora = (h: number) => (h >= 6 && h < 12 ? "Buenos días" : h >= 12 && h < 19 ? "Buenas tardes" : "Buenas noches");
 const SALUDO = "olaf-saludo"; // último día laboral en que se saludó en este celular
@@ -109,14 +120,15 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
     return () => clearTimeout(t);
   }, [bienvenida]);
 
-  // Alto del teclado del celular: iPhone y Android lo ponen encima de la página sin achicarla; el chat se sube arriba de él.
-  const [teclado, setTeclado] = useState(0);
+  // Teclado del celular: iPhone y Android lo ponen encima de la página sin achicarla; null = sin teclado.
+  const [teclado, setTeclado] = useState<ReturnType<typeof conTeclado>>(null);
   useEffect(() => {
     const vv = window.visualViewport;
     if (!open || !vv) return;
     const medir = () => {
-      const alto = Math.round(window.innerHeight - vv.height - vv.offsetTop);
-      setTeclado(alto > 80 ? alto : 0); // menos de 80 px son las barras del navegador, no el teclado
+      const n = conTeclado(window.innerHeight, vv.height, vv.offsetTop);
+      // Mismas medidas: el mismo objeto, para no repintar (ni bajar la plática) en cada scroll del iPhone.
+      setTeclado((p) => (p?.top === n?.top && p?.bottom === n?.bottom && p?.relleno === n?.relleno ? p : n));
     };
     medir();
     vv.addEventListener("resize", medir);
@@ -124,7 +136,7 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
     return () => {
       vv.removeEventListener("resize", medir);
       vv.removeEventListener("scroll", medir);
-      setTeclado(0);
+      setTeclado(null);
     };
   }, [open]);
 
@@ -255,22 +267,22 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
         side="bottom"
         // Celular: casi toda la pantalla, debajo de la muesca del iPhone. Escritorio: ventana de chat abajo a la derecha.
         className="gap-3 rounded-t-2xl p-4 pb-[max(env(safe-area-inset-bottom),1rem)] data-[side=bottom]:h-[calc(100dvh-max(env(safe-area-inset-top),1.5rem))] md:w-112 md:rounded-2xl md:border md:pb-4 md:data-[side=bottom]:right-6 md:data-[side=bottom]:bottom-6 md:data-[side=bottom]:left-auto md:data-[side=bottom]:h-[min(46rem,calc(100dvh-3rem))] print:hidden"
-        // Con el teclado abierto: el chat termina justo arriba del teclado y la caja de texto queda a la vista.
-        // 12 px más abajo, con el mismo relleno: tapa el hueco transparente arriba del teclado del iPhone sin mover la caja de texto.
-        style={teclado ? { bottom: teclado - 12, height: `calc(100dvh - ${teclado - 12}px - max(env(safe-area-inset-top), 1.5rem))`, paddingBottom: "1.5rem" } : undefined}
+        // Con el teclado abierto: el chat tapa toda la pantalla (también la barra transparente de arriba del teclado del iPhone)
+        // y el relleno deja la caja de texto justo arriba del teclado. Ver conTeclado.
+        style={teclado ? { top: `calc(${teclado.top}px + max(env(safe-area-inset-top), 1.5rem))`, bottom: teclado.bottom, height: "auto", paddingBottom: teclado.relleno + 16 } : undefined}
       >
         <SheetHeader className="p-0 pr-12">
           <SheetTitle className="flex items-center gap-2 text-lg font-semibold">
             <Sparkles className="size-5 text-primary" strokeWidth={1.75} aria-hidden />
             Tu asistente
           </SheetTitle>
-          {/* Con el teclado abierto solo quedan el título y la X: más espacio para la plática. */}
-          <SheetDescription className={cn(teclado > 0 && "sr-only")}>{primer ? `Hola, ${primer}` : "Hola"}</SheetDescription>
+          {/* Con el teclado abierto se esconde el saludo; el título, la X y las preguntas rápidas se quedan. */}
+          <SheetDescription className={cn(teclado && "sr-only")}>{primer ? `Hola, ${primer}` : "Hola"}</SheetDescription>
         </SheetHeader>
 
         {/* Preguntas rápidas: una fila con scroll de lado. */}
         {/* scrollbar-width thin: en Windows quita las flechas de la barra. */}
-        <div className={cn("-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:thin]", teclado > 0 && "hidden")}>
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:thin]">
           {t ? (
             <>
               <button type="button" className={chip} onClick={() => setTema(null)}>
