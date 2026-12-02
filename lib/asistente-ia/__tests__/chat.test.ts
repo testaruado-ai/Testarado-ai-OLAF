@@ -74,6 +74,34 @@ describe("responderChat", () => {
     expect(r.lineas.join(" ")).not.toMatch(/propuesta/i);
   });
 
+  it("dice que dejó propuesta sin llamar la herramienta: reintenta una vez y sale la tarjeta", async () => {
+    // Visto con "Paga la nómina de esta semana": a la primera Haiku contestó sin llamar proponer_pago.
+    const { db, ctx } = armar(staffEdras);
+    const correr = vi.fn<Correr>()
+      .mockImplementationOnce(falso({ lineas: ["Te dejé la propuesta para confirmar"], modulo: null }))
+      .mockImplementationOnce(falso({ lineas: ["Te dejé la propuesta para confirmar"], modulo: null }, [tareaEdras]));
+    const r = await responderChat(ctx, "Dale a Edras limpiar cámara mañana", correr);
+    expect(correr).toHaveBeenCalledTimes(2);
+    expect(r.propuestas).toHaveLength(1);
+    expect(r.lineas.join(" ")).toMatch(/Te dejé la propuesta/);
+    expect(inserts(db).at(-1)).toMatchObject({ de: "asistente", tokens_in: 20, tokens_out: 10, tokens_cache: 6 });
+  });
+
+  it("si tampoco a la segunda, no insiste más y da el aviso", async () => {
+    const { ctx } = armar(staffEdras);
+    const correr = vi.fn(falso({ lineas: ["Te dejé la propuesta para confirmar"], modulo: null }));
+    const r = await responderChat(ctx, "Dale a Edras limpiar cámara mañana", correr);
+    expect(correr).toHaveBeenCalledTimes(2);
+    expect(r.lineas.join(" ")).toMatch(/No pude dejar la propuesta/);
+  });
+
+  it("si la herramienta contestó con un motivo, no reintenta", async () => {
+    const { ctx } = armar({ staff: { data: [] } });
+    const correr = vi.fn(falso({ lineas: ["Te dejé la propuesta para confirmar"], modulo: null }, [tareaEdras]));
+    await responderChat(ctx, "Dale a Edras limpiar cámara mañana", correr);
+    expect(correr).toHaveBeenCalledTimes(1);
+  });
+
   it("herramienta de propuesta no ejecuta", async () => {
     const { db, ctx } = armar(staffEdras);
     await responderChat(ctx, "Dale a Edras limpiar cámara mañana", falso({ lineas: ["Listo"], modulo: null }, [tareaEdras]));

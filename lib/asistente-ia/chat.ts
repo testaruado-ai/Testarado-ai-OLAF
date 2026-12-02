@@ -16,10 +16,15 @@ export type Correr = (params: {
   system: string;
   messages: { role: "user" | "assistant"; content: string }[];
   tools: unknown[];
+  /** ms antes de cortar; por omisión LIMITE. */
+  limite?: number;
 }) => Promise<{ texto: string; usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number } }>;
 
 /** Falla del modelo; `message` es un tipo fijo, lo único que se registra. */
 export class FallaChat extends Error {}
+
+// Antes del maxDuration de 60 s de la ruta, contando el reintento.
+const LIMITE = 50_000;
 
 // Solo pantallas que el dueño puede abrir: el link no puede llevarlo a una que no ve.
 const DEL_DUENO = MODULES.filter((m) => m.roles.includes("dueno"));
@@ -44,7 +49,7 @@ const ETIQUETAS: Record<string, string> = {
 /** La real: Claude Haiku con el tool runner del SDK (lee ANTHROPIC_API_KEY). */
 export function correrConClaude(): Correr {
   const client = new Anthropic();
-  return async ({ system, messages, tools }) => {
+  return async ({ system, messages, tools, limite = LIMITE }) => {
     const runner = client.beta.messages.toolRunner(
       {
         model: "claude-haiku-5-5",
@@ -55,8 +60,8 @@ export function correrConClaude(): Correr {
         messages,
         max_iterations: 6,
       },
-      // Antes del maxDuration de 60 s de la ruta; al vencer, el SDK lanza APIUserAbortError.
-      { signal: AbortSignal.timeout(50_000) },
+      // Al vencer, el SDK lanza APIUserAbortError.
+      { signal: AbortSignal.timeout(limite) },
     );
     // Cada vuelta del runner es una petición: se suman todas.
     const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0 };
@@ -75,11 +80,22 @@ export function correrConClaude(): Correr {
   };
 }
 
+function leerSalida(texto: string): { puntos: string[]; modulo: unknown } {
+  let s: { lineas?: unknown; modulo?: unknown } | null = null;
+  try {
+    s = JSON.parse(texto);
+  } catch {}
+  if (!Array.isArray(s?.lineas)) throw new FallaChat("formato");
+  // maxItems no lo hace cumplir la API (el SDK lo pasa a la descripción): se corta aquí.
+  return { puntos: s.lineas.map((l) => String(l).trim()).filter(Boolean).slice(0, 6), modulo: s.modulo };
+}
+
 export async function responderChat(
   ctx: Ctx,
   texto: string,
   correr: Correr,
 ): Promise<{ lineas: string[]; link: { href: string; label: string } | null; propuestas: { id: string; texto: string; detalle?: string[] }[] }> {
+  const inicio = Date.now();
   // Antes de guardar la fila nueva, para no mandarla dos veces al modelo.
   const [hoy, notas] = await Promise.all([cargarHoy(ctx), cargarNotas(ctx)]);
   const messages = armarMensajes({ hoy, notas, texto, ahora: new Date(), timezone: ctx.tenant.restaurant.settings.timezone, diaLaboral: ctx.hoy });
@@ -131,16 +147,25 @@ export async function responderChat(
     ),
   ];
 
-  const r = await correr({ system: sistema(ctx.tenant.restaurant.name), messages, tools });
-  let salida: { lineas?: unknown; modulo?: unknown } | null = null;
-  try {
-    salida = JSON.parse(r.texto);
-  } catch {}
-  if (!Array.isArray(salida?.lineas)) throw new FallaChat("formato");
-  // maxItems no lo hace cumplir la API (el SDK lo pasa a la descripción): se corta aquí.
-  let puntos = salida.lineas.map((l) => String(l).trim()).filter(Boolean).slice(0, 6);
+  const params = { system: sistema(ctx.tenant.restaurant.name), messages, tools };
+  let r = await correr(params);
+  let salida = leerSalida(r.texto);
+  const dijoPropuesta = () => salida.puntos.some((l) => /propuesta/i.test(l));
+  // Haiku a veces dice que dejó la propuesta sin llamar la herramienta (visto con "Paga la nómina"): se le pide una vez más, si queda tiempo.
+  const quedan = LIMITE - (Date.now() - inicio);
+  if (!propuestas.length && falla === null && dijoPropuesta() && quedan > 10_000) {
+    const otra = await correr({
+      ...params,
+      messages: [...messages, { role: "assistant", content: r.texto }, { role: "user", content: "(No quedó ninguna tarjeta: llama ahora la herramienta proponer_* que corresponde o di qué falta.)" }],
+      limite: quedan,
+    });
+    salida = leerSalida(otra.texto);
+    const u = r.usage;
+    r = { ...otra, usage: { input_tokens: u.input_tokens + otra.usage.input_tokens, output_tokens: u.output_tokens + otra.usage.output_tokens, cache_read_input_tokens: u.cache_read_input_tokens + otra.usage.cache_read_input_tokens } };
+  }
+  let puntos = salida.puntos;
   // Sin tarjeta no hay propuesta: si el modelo dice que dejó una, se cambia por lo que de verdad pasó.
-  if (!propuestas.length && puntos.some((l) => /propuesta/i.test(l))) puntos = [falla ?? "No pude dejar la propuesta. Dímelo de otra forma, por favor."];
+  if (!propuestas.length && dijoPropuesta()) puntos = [falla ?? "No pude dejar la propuesta. Dímelo de otra forma, por favor."];
   // Una fila vacía iría como mensaje assistant vacío y la API rechazaría el resto del día.
   if (!puntos.length) throw new FallaChat("vacio");
   const lineas = conSaludo(puntos, dueno(ctx), hoy);
