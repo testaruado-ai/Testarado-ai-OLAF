@@ -34,3 +34,14 @@ it("pide el total de la terminal y las fotos una por una; sin montos no hay avis
   for (const f of ["Foto del Corte X", "Foto del ticket de la terminal", "Otra foto (opcional)"]) expect(html).toContain(f);
   expect(html).not.toContain("No cuadra con la terminal");
 });
+
+it("reabrir un corte: la propina 0 del formulario nuevo sale escrita (el aviso se ve) y dice que las fotos se reemplazan", () => {
+  const base = { id: "c1", day: "2026-11-20", cash: 0, cash_tips: 0, debit: 4000, credit: 6000, credit_tips: 600, debit_tips: 0, fotos: ["t"] as string[], bebidas: null, nota: null, foto: "f", estado: "rechazado", motivo: "revisa", subido_por: null, subido_at: "2026-11-20T23:00:00Z" } as const;
+  const html = renderToStaticMarkup(<CorteForm restaurantId="r1" hoy="2026-11-20" cortes={[{ ...base, terminal_total: 10700 }]} onEnviado={() => {}} />);
+  expect(html).toContain("No cuadra con la terminal: trae $100.00 de más");
+  expect(html).toContain("Al reenviar se reemplazan las fotos");
+  // Un corte de antes de estos campos (sin total de terminal) no se reenvía con la propina en 0 sin que alguien la escriba.
+  const viejo = renderToStaticMarkup(<CorteForm restaurantId="r1" hoy="2026-11-20" cortes={[{ ...base, terminal_total: null, fotos: [] }]} onEnviado={() => {}} />);
+  expect(viejo).not.toMatch(/id="corte-debit_tips"[^>]*value="0"|value="0"[^>]*id="corte-debit_tips"/);
+  expect(viejo).not.toContain("No cuadra con la terminal");
+});

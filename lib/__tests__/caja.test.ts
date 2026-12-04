@@ -108,3 +108,9 @@ describe("descuadre: el corte contra el ticket de la terminal", () => {
   it("solo efectivo: terminal en 0 cuadra", () =>
     expect(descuadre({ debit: 0, credit: 0, debit_tips: 0, credit_tips: 0, terminal_total: 0 })).toBe(0));
 });
+
+describe("descuadre: cuando cuadra da 0, nunca -0", () => {
+  it("0.3 contra 0.1 + 0.2 (el flotante da −5.5e-17)", () => {
+    expect(descuadre({ debit: 0.1, credit: 0.2, debit_tips: 0, credit_tips: 0, terminal_total: 0.3 })).toBe(0);
+  });
+});

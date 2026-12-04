@@ -36,9 +36,10 @@ const texto = (c?: Corte) => ({
   cash: c ? String(c.cash) : "",
   cash_tips: c ? String(c.cash_tips) : "",
   debit: c ? String(c.debit) : "",
-  debit_tips: c?.debit_tips ? String(c.debit_tips) : "", // vacío si era 0: un corte de antes de estos campos no se reenvía en 0 sin que alguien lo escriba
+  // Vacío si era 0 en un corte de antes de estos campos: no se reenvía en 0 sin que alguien lo escriba. Con total de terminal ya salió de este formulario: el 0 es de quien lo envió.
+  debit_tips: c && (c.debit_tips || c.terminal_total != null) ? String(c.debit_tips) : "",
   credit: c ? String(c.credit) : "",
-  credit_tips: c?.credit_tips ? String(c.credit_tips) : "",
+  credit_tips: c && (c.credit_tips || c.terminal_total != null) ? String(c.credit_tips) : "",
   terminal: c?.terminal_total == null ? "" : String(c.terminal_total),
   bebidas: c?.bebidas == null ? "" : String(c.bebidas),
 });
@@ -122,6 +123,7 @@ export function CorteForm({
         if (error.code) borrar();
         return void toast.error(error.code === "P0001" ? error.message : NO_GUARDA);
       }
+      subidas.length = 0; // ya son del corte guardado: un fallo de aquí en adelante no las borra
       toast.success("Corte enviado. Andrés lo revisa.");
       setFotos({});
       form.current?.querySelectorAll<HTMLInputElement>("input[type=file]").forEach((i) => (i.value = ""));
@@ -190,6 +192,7 @@ export function CorteForm({
               {descuadreTexto(dif)}. Revisa los montos; si así salió el ticket, envíalo y Andrés lo verá.
             </p>
           )}
+          {existente && <p className="text-sm text-muted-foreground">Al reenviar se reemplazan las fotos: vuelve a tomarlas todas.</p>}
           {FOTOS.map(([k, etiqueta]) => (
             <div key={k} className="space-y-1.5">
               <label htmlFor={`corte-foto-${k}`} className="text-sm font-medium">{etiqueta}</label>

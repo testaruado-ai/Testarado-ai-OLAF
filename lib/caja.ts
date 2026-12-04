@@ -43,7 +43,7 @@ export type Corte = {
  * null = no se capturó el total de la terminal; 0 = cuadra. Igual que el aviso de enviar_corte (0055).
  */
 export const descuadre = (c: Pick<Corte, "debit" | "credit" | "debit_tips" | "credit_tips" | "terminal_total">): number | null =>
-  c.terminal_total == null ? null : round2(c.terminal_total - (c.debit + c.credit + (c.debit_tips ?? 0) + (c.credit_tips ?? 0)));
+  c.terminal_total == null ? null : round2(c.terminal_total - (c.debit + c.credit + (c.debit_tips ?? 0) + (c.credit_tips ?? 0))) || 0; // || 0: nunca -0
 
 export const descuadreTexto = (d: number) => `No cuadra con la terminal: trae ${money(Math.abs(d))} de ${d > 0 ? "más" : "menos"}`;
 
