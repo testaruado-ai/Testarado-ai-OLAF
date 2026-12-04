@@ -75,6 +75,7 @@ Barra [barra]
 - Se puede ver "Todo", "Bajo mínimo" o "Sin contar".
 - "Pasar al pedido" (dice cuántos): manda lo sugerido al pedido de Barra como Pendiente, sin repetir lo que ya estaba.
 - Cuenta y pide el jefe de barra o el dueño; el personal de barra solo ve.
+- "Subir factura": foto de la factura de licor con proveedor y monto. El dueño la ve en Caja › Gastos, en "Proveedores de barra". No mueve el conteo: los licores se anotan a mano.
 
 Vinos [vinos]
 - "Agregar vino" o el lápiz: nombre, bodega, uva, tipo y costo; el dueño también pone precio de carta (vacío = el sugerido) y por copa. Uno nuevo queda fuera de carta hasta ponerlo "En carta". Con pedidos no se quita: se deja fuera de carta.

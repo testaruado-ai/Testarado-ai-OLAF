@@ -237,7 +237,10 @@ export function CajaDueno({
     <li key={g.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
       <div className="min-w-0 flex-1 basis-40">
         <p className="text-sm font-medium [overflow-wrap:anywhere]">{g.concepto}</p>
-        <p className="text-xs text-muted-foreground">{diaCorto(g.day)}</p>
+        <p className="text-xs text-muted-foreground">
+          {diaCorto(g.day)}
+          {g.origen === "factura" && ` · Factura de barra${g.creado_por && nombres[g.creado_por] ? `, la subió ${nombres[g.creado_por]}` : ""}`}
+        </p>
       </div>
       <span className="text-sm font-medium tabular-nums">{money(g.monto)}</span>
       {g.foto && <VerFoto path={g.foto} label={g.concepto} />}

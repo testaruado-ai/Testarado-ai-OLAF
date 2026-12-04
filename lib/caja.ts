@@ -53,7 +53,8 @@ export type Gasto = {
   monto: number;
   concepto: string;
   categoria: string | null;
-  origen: "dueno" | "tarjeta";
+  /** dueno: lo captura el dueño. tarjeta: vale del jefe de sala. factura: factura de licor que sube quien manda en barra. */
+  origen: "dueno" | "tarjeta" | "factura";
   foto: string | null;
   creado_por: string | null;
   created_at: string;
