@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { WeekPicker } from "@/components/finanzas/week-picker";
 import { money } from "@/lib/format";
-import { resumenGastos, type Corte, type Gasto } from "@/lib/caja";
+import { descuadre, descuadreTexto, resumenGastos, type Corte, type Gasto } from "@/lib/caja";
 import { weekDays } from "@/lib/reglas/semana";
 import { createClient } from "@/lib/supabase/client";
 import type { Brand } from "@/lib/tenant";
@@ -23,7 +23,7 @@ const ESTADO = { pendiente: "Pendiente", aprobado: "Aprobado", rechazado: "Recha
 const hora = (iso: string, tz: string) => new Intl.DateTimeFormat("es-MX", { hour: "numeric", minute: "2-digit", timeZone: tz }).format(new Date(iso));
 
 /** "Ver foto": pide la liga firmada (60 s) al abrir y la muestra en un diálogo. */
-function VerFoto({ path, label }: { path: string; label: string }) {
+function VerFoto({ path, label, texto = "Ver foto" }: { path: string; label: string; texto?: string }) {
   const [url, setUrl] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
 
@@ -44,7 +44,7 @@ function VerFoto({ path, label }: { path: string; label: string }) {
   return (
     <>
       <Button type="button" variant="outline" className="min-h-11" onClick={abrir} disabled={cargando} aria-label={`Ver foto: ${label}`}>
-        {cargando ? "Abriendo…" : "Ver foto"}
+        {cargando ? "Abriendo…" : texto}
       </Button>
       <Dialog open={!!url} onOpenChange={(o) => !o && setUrl(null)}>
         <DialogContent className="glass max-h-[90dvh] overflow-y-auto sm:max-w-lg">
@@ -81,9 +81,12 @@ function CorteDia({
   const montos: [string, number][] = corte
     ? [
         ["Efectivo", corte.cash], ["Propina en efectivo", corte.cash_tips], ["Débito", corte.debit], ["Propina débito", corte.debit_tips ?? 0], ["Crédito", corte.credit], ["Propina crédito", corte.credit_tips ?? 0],
+        ...(corte.terminal_total == null ? [] : [["Total de la terminal", corte.terminal_total] as [string, number]]),
         ...(corte.bebidas == null ? [] : [["Venta de bebidas", corte.bebidas] as [string, number]]),
       ]
     : [];
+  // Lo que la terminal cobró de más o de menos contra las tarjetas del corte (ventas y propinas).
+  const dif = corte ? descuadre(corte) : null;
   return (
     <li className="surface p-4">
       <button
@@ -96,6 +99,7 @@ function CorteDia({
         <span className="font-medium">{diaCorto(day)}</span>
         <span className={cn("flex items-center gap-1 text-sm", corte?.estado === "pendiente" ? "font-medium text-foreground" : "text-muted-foreground")}>
           {corte ? ESTADO[corte.estado] : "Sin corte"}
+          {!!dif && <span className="text-destructive">· No cuadra</span>}
           {corte && <ChevronDown className={cn("size-4 text-brand transition-transform", abierto && "rotate-180")} strokeWidth={1.75} aria-hidden />}
         </span>
       </button>
@@ -112,10 +116,14 @@ function CorteDia({
               </div>
             ))}
           </dl>
+          {!!dif && <p role="status" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{descuadreTexto(dif)}.</p>}
           {corte.nota && <p className="text-sm [overflow-wrap:anywhere]">Nota: {corte.nota}</p>}
           {corte.estado === "rechazado" && <p className="text-sm text-destructive [overflow-wrap:anywhere]">Motivo: {corte.motivo}</p>}
           <div className="flex flex-col gap-2 sm:flex-row">
-            <VerFoto path={corte.foto} label={`corte del ${diaCorto(day)}`} />
+            <VerFoto path={corte.foto} label={`corte del ${diaCorto(day)}`} texto={corte.fotos?.length ? "Ver Corte X" : "Ver foto"} />
+            {(corte.fotos ?? []).map((f, i) => (
+              <VerFoto key={f} path={f} label={`${i === 0 ? "ticket de la terminal" : "otra foto"} del ${diaCorto(day)}`} texto={i === 0 ? "Ver ticket" : "Ver otra"} />
+            ))}
             {corte.estado === "pendiente" && (
               <>
                 <Button type="button" className="min-h-11" onClick={() => onAprobar(corte)} disabled={ocupado}>Aprobar</Button>

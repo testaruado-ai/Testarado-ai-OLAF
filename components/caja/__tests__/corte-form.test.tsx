@@ -20,7 +20,17 @@ it("venta de bebidas: opcional, con su ayuda y precargada del corte pendiente", 
   expect(vacio).toContain("Venta de bebidas (opcional)");
   expect(vacio).toContain("Wansoft: la parte de bebidas de la venta del día, con IVA");
   expect(vacio).toContain('aria-describedby="corte-bebidas-ayuda"');
-  const corte = { id: "c1", day: "2026-11-20", cash: 60000, cash_tips: 500, debit: 30000, credit: 26000, credit_tips: 3900, debit_tips: 0, bebidas: 34800, nota: null, foto: "f", estado: "pendiente", motivo: null, subido_por: null, subido_at: "2026-11-20T23:00:00Z" } as const;
+  const corte = { id: "c1", day: "2026-11-20", cash: 60000, cash_tips: 500, debit: 30000, credit: 26000, credit_tips: 3900, debit_tips: 100, terminal_total: 60075.75, fotos: [] as string[], bebidas: 34800, nota: null, foto: "f", estado: "pendiente", motivo: null, subido_por: null, subido_at: "2026-11-20T23:00:00Z" } as const;
   const html = renderToStaticMarkup(<CorteForm restaurantId="r1" hoy="2026-11-20" cortes={[corte]} onEnviado={() => {}} />);
   expect(html).toMatch(/id="corte-bebidas"[^>]*value="34800"|value="34800"[^>]*id="corte-bebidas"/);
+  // Tarjetas 30,000 + 26,000 + 3,900 + 100 = 60,000 contra 60,075.75 de la terminal: avisa sin bloquear el envío.
+  expect(html).toContain("No cuadra con la terminal: trae $75.75 de más");
+  expect(html).toContain("Enviar corte");
+});
+
+it("pide el total de la terminal y las fotos una por una; sin montos no hay aviso", () => {
+  const html = renderToStaticMarkup(<CorteForm restaurantId="r1" hoy="2026-11-20" cortes={[]} onEnviado={() => {}} />);
+  expect(html).toContain("Total del ticket de la terminal");
+  for (const f of ["Foto del Corte X", "Foto del ticket de la terminal", "Otra foto (opcional)"]) expect(html).toContain(f);
+  expect(html).not.toContain("No cuadra con la terminal");
 });

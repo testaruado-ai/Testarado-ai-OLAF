@@ -1,7 +1,7 @@
 import { countableDays, fillFromShifts, pagoNomina, pagoPropina, pagoSemana, type PayRow } from "@/components/finanzas/cierre";
 import { isoWeekday, pointKey } from "@/components/finanzas/types";
 import { weekWhen } from "@/components/horarios/horario";
-import { CATEGORIAS_OMISION, diasPermitidos, montoValido } from "@/lib/caja";
+import { CATEGORIAS_OMISION, descuadre, descuadreTexto, diasPermitidos, montoValido } from "@/lib/caja";
 import { money } from "@/lib/format";
 import { round2 } from "@/lib/reglas/dinero";
 import { restFraction } from "@/lib/reglas/nomina";
@@ -21,7 +21,7 @@ const lunes = (dia: string) => weekStart(new Date(`${dia}T00:00:00Z`), "UTC");
 const plural = (n: number, uno1: string, varios: string) => `${n} ${n === 1 ? uno1 : varios}`;
 const finito = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
-const MONTOS = [["Efectivo", "cash"], ["Propina en efectivo", "cash_tips"], ["Débito", "debit"], ["Propina débito", "debit_tips"], ["Crédito", "credit"], ["Propina crédito", "credit_tips"], ["Venta de bebidas", "bebidas"]] as const;
+const MONTOS = [["Efectivo", "cash"], ["Propina en efectivo", "cash_tips"], ["Débito", "debit"], ["Propina débito", "debit_tips"], ["Crédito", "credit"], ["Propina crédito", "credit_tips"], ["Total de la terminal", "terminal_total"], ["Venta de bebidas", "bebidas"]] as const;
 
 export const CORTE: Accion = {
   tipo: "corte",
@@ -38,12 +38,13 @@ export const CORTE: Accion = {
     const motivo = txt(i.motivo);
     if (!aprobar && (!motivo || motivo.length > 120)) return falla("Dime el motivo para rechazarlo (máximo 120 letras).");
     const { data: c } = leer(
-      await ctx.db.from("cortes").select("id, cash, cash_tips, debit, credit, debit_tips, credit_tips, bebidas, estado, subido_at").eq("restaurant_id", ctx.tenant.restaurant.id).eq("day", i.dia).maybeSingle(),
+      await ctx.db.from("cortes").select("id, cash, cash_tips, debit, credit, debit_tips, credit_tips, terminal_total, bebidas, estado, subido_at").eq("restaurant_id", ctx.tenant.restaurant.id).eq("day", i.dia).maybeSingle(),
     );
     if (!c) return falla(`No hay corte del ${diaCorto(i.dia)}.`);
     // Como la pantalla: solo los pendientes tienen Aprobar y Rechazar.
     if (c.estado !== "pendiente") return falla(`El corte del ${diaCorto(i.dia)} ya está ${c.estado}.`);
     const venta = daySale({ day: i.dia, cash: Number(c.cash), cash_tips: Number(c.cash_tips), debit: Number(c.debit), credit: Number(c.credit) });
+    const dif = descuadre({ debit: Number(c.debit), credit: Number(c.credit), debit_tips: Number(c.debit_tips ?? 0), credit_tips: Number(c.credit_tips ?? 0), terminal_total: c.terminal_total == null ? null : Number(c.terminal_total) });
     return {
       ok: true,
       propuesta: {
@@ -54,6 +55,7 @@ export const CORTE: Accion = {
         detalle: [
           `Venta: ${money(venta)}`,
           ...MONTOS.filter(([, k]) => c[k] != null).map(([e, k]) => `${e}: ${money(Number(c[k]))}`),
+          ...(dif ? [descuadreTexto(dif)] : []),
           ...(aprobar ? [] : [`Motivo: ${motivo}`]),
         ],
       },

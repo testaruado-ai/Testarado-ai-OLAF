@@ -86,7 +86,7 @@ Vinos [vinos]
 - El jefe de barra edita y pide; el personal de barra solo ve.
 
 Caja [caja]
-- El jefe de sala, al cerrar, manda el "Corte del día": efectivo, propina en efectivo, débito y crédito (sin propina), propina débito y propina crédito, la venta de bebidas (opcional) y la foto del corte, que es obligatoria. Debajo de cada cantidad dice de qué parte del corte de Wansoft sale.
+- El jefe de sala, al cerrar, manda el "Corte del día": efectivo, propina en efectivo, débito y crédito (sin propina), propina débito y propina crédito, el total del ticket de la terminal, la venta de bebidas (opcional) y las fotos: Corte X y ticket de la terminal (obligatorias) y una más. Si las tarjetas no cuadran con la terminal, lo avisa antes de enviar y al dueño, con la diferencia. Debajo de cada cantidad dice de qué parte del corte de Wansoft sale.
 - La venta de bebidas es la parte de bebidas de la venta del día, con IVA; no puede ser mayor que la venta. Sirve para el costo de alimentos y de bebidas del reporte.
 - También sube cada "Vale de tarjeta" con monto, concepto y foto.
 - El dueño, en "Cortes", ve la foto y toca "Aprobar" o "Rechazar" con el motivo. Aprobado, pasa como la venta de ese día en Finanzas, con sus bebidas. Rechazado, el jefe ve el motivo y lo vuelve a mandar. Un corte se puede mandar hasta 7 días después.

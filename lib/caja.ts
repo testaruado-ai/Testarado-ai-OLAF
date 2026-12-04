@@ -1,4 +1,5 @@
 import { diaLaboral } from "./reglas/asistencia";
+import { money } from "./format";
 import { round2 } from "./reglas/dinero";
 
 export const CATEGORIAS_OMISION = [
@@ -22,15 +23,29 @@ export type Corte = {
   /** Propina con tarjeta, como sale en el Corte X: "Propina por forma de pago". */
   credit_tips: number;
   debit_tips: number;
+  /** TOTAL del ticket de la terminal (ventas y propinas con tarjeta); null = no se capturó. */
+  terminal_total: number | null;
   /** Parte de bebidas de la venta, con IVA; null = no se separó. */
   bebidas: number | null;
   nota: string | null;
+  /** Foto del Corte X. */
   foto: string;
+  /** Fotos de más: el ticket de la terminal y, si hay, otra. */
+  fotos: string[];
   estado: "pendiente" | "aprobado" | "rechazado";
   motivo: string | null;
   subido_por: string | null;
   subido_at: string;
 };
+
+/**
+ * Lo que la terminal cobró de más (+) o de menos (−) contra lo que Wansoft dice que entró por tarjeta (ventas y propinas).
+ * null = no se capturó el total de la terminal; 0 = cuadra. Igual que el aviso de enviar_corte (0055).
+ */
+export const descuadre = (c: Pick<Corte, "debit" | "credit" | "debit_tips" | "credit_tips" | "terminal_total">): number | null =>
+  c.terminal_total == null ? null : round2(c.terminal_total - (c.debit + c.credit + (c.debit_tips ?? 0) + (c.credit_tips ?? 0)));
+
+export const descuadreTexto = (d: number) => `No cuadra con la terminal: trae ${money(Math.abs(d))} de ${d > 0 ? "más" : "menos"}`;
 
 export type Gasto = {
   id: string;

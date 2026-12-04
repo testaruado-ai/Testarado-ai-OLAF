@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   CATEGORIAS_OMISION,
+  descuadre,
+  descuadreTexto,
   diaPorOmision,
   diasPermitidos,
   montoValido,
@@ -85,4 +87,24 @@ describe("resumenGastos", () => {
 it("rutaCaja y categorías", () => {
   expect(rutaCaja("r1", "cortes", "2026-11-19")).toMatch(/^r1\/cortes\/2026-11-19\/[0-9a-f-]+\.jpg$/);
   expect(CATEGORIAS_OMISION).toHaveLength(8);
+});
+
+// Cortes reales de Olaf (fotos del 27 nov al 1 dic): el TOTAL del ticket de Mercado Pago es ventas + propinas con tarjeta.
+describe("descuadre: el corte contra el ticket de la terminal", () => {
+  it("1 dic: cuadra al centavo", () =>
+    expect(descuadre({ debit: 3950, credit: 6190, debit_tips: 395, credit_tips: 700.55, terminal_total: 11235.55 })).toBe(0));
+  it("28 nov: la terminal trae $75.75 de más (propina que no está en Wansoft)", () => {
+    const d = descuadre({ debit: 12886.6, credit: 25815.56, debit_tips: 1654.95, credit_tips: 3092.09, terminal_total: 43524.95 });
+    expect(d).toBe(75.75);
+    expect(descuadreTexto(d!)).toBe("No cuadra con la terminal: trae $75.75 de más");
+  });
+  it("27 nov: trae de menos", () => {
+    const d = descuadre({ debit: 11741, credit: 21531, debit_tips: 1645.68, credit_tips: 3306.9, terminal_total: 38043.98 });
+    expect(d).toBe(-180.6);
+    expect(descuadreTexto(d!)).toBe("No cuadra con la terminal: trae $180.60 de menos");
+  });
+  it("sin total de terminal no se compara", () =>
+    expect(descuadre({ debit: 100, credit: 100, debit_tips: 0, credit_tips: 0, terminal_total: null })).toBeNull());
+  it("solo efectivo: terminal en 0 cuadra", () =>
+    expect(descuadre({ debit: 0, credit: 0, debit_tips: 0, credit_tips: 0, terminal_total: 0 })).toBe(0));
 });
