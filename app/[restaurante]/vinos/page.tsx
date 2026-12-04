@@ -6,7 +6,6 @@ import { WineOrder } from "@/components/vinos/wine-order";
 import { SubirFactura } from "@/components/vinos/subir-factura";
 import { AgregarVino } from "@/components/vinos/vino-dialog";
 import { WineTable } from "@/components/vinos/wine-table";
-import { puedeSubir } from "@/app/api/vinos/leer-factura/reglas";
 import type { SavedOrder } from "@/components/vinos/order-doc";
 import { WINE_SELECT, type Wine } from "@/components/vinos/types";
 import { createClient } from "@/lib/supabase/server";
@@ -41,7 +40,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
         actions={
           <div className="flex flex-wrap gap-2">
             {canEdit && <AgregarVino restaurantId={restaurant.id} wines={wines} isOwner={membership.role === "dueno"} />}
-            {puedeSubir(membership.role) && <SubirFactura restaurantId={restaurant.id} slug={restaurant.slug} vinos={wines} proveedores={sup ?? []} pedidos={orders} />}
+            {canEdit && <SubirFactura restaurantId={restaurant.id} slug={restaurant.slug} vinos={wines} proveedores={sup ?? []} />}
           </div>
         }
       />

@@ -1711,6 +1711,10 @@ export type Database = {
         Args: { p_auth: string; p_endpoint: string; p_p256dh: string }
         Returns: undefined
       }
+      guardar_factura_vinos: {
+        Args: { p_restaurant: string; p_proveedor: string | null; p_lineas: Json; p_forzar?: boolean }
+        Returns: Json
+      }
       guardar_modulos: {
         Args: { p_restaurant: string; p_user: string; p_modulos: string[] | null }
         Returns: undefined

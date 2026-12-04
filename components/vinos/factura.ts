@@ -1,7 +1,7 @@
 import type { LineaFactura } from "@/lib/ia/tipos";
 import type { Wine } from "./types";
 
-export type Renglon = LineaFactura & { incluir: boolean; existente: Wine | null; hecho?: boolean };
+export type Renglon = LineaFactura & { incluir: boolean; existente: Wine | null };
 
 // Sin acentos, en minúsculas y con la puntuación como espacio: "D'ABRUZZO" y "D ABRUZZO" son lo mismo.
 export const normalizar = (s: string) =>
@@ -33,11 +33,11 @@ export const listo = (r: Renglon) =>
   Number.isFinite(r.costo) &&
   r.costo! >= 0;
 
-/** Renglones por guardar (incluidos, listos, sin guardar), juntando el mismo vino: suma cantidades, gana el último costo mayor que 0. `idx` = posiciones originales. */
+/** Renglones por guardar (incluidos y listos), juntando el mismo vino: suma cantidades, gana el último costo mayor que 0. `idx` = posiciones originales. */
 export function agrupar(rs: Renglon[]): { r: Renglon; idx: number[] }[] {
   const grupos = new Map<string, { r: Renglon; idx: number[] }>();
   rs.forEach((r, i) => {
-    if (!r.incluir || r.hecho || !listo(r)) return;
+    if (!r.incluir || !listo(r)) return;
     const k = r.existente ? `e:${r.existente.id}` : `n:${normalizar(r.nombre)}|${normalizar(r.bodega ?? "")}`;
     const g = grupos.get(k);
     if (!g) grupos.set(k, { r: { ...r }, idx: [i] });
@@ -50,20 +50,12 @@ export function agrupar(rs: Renglon[]): { r: Renglon; idx: number[] }[] {
   return [...grupos.values()];
 }
 
-/**
- * Reparte lo que trae la factura entre los renglones abiertos del pedido de ese vino (del más viejo al más nuevo).
- * Un renglón se da por recibido solo si alcanza completo; lo que sobra (`resto`) se suma directo al inventario.
- * Así la factura y "Recibir" no cuentan dos veces la misma entrega.
- */
-export function repartir(cantidad: number, abiertos: { id: string; qty: number }[]): { recibir: string[]; resto: number } {
-  const recibir: string[] = [];
-  let resto = cantidad;
-  for (const l of abiertos)
-    if (l.qty <= resto) {
-      recibir.push(l.id);
-      resto -= l.qty;
-    }
-  return { recibir, resto };
+/** "hoy a las 14:28" o "el viernes a las 14:28": cuándo se guardó la factura que la base reconoció como repetida. */
+export function cuando(iso: string, ahora = new Date(), timeZone?: string) {
+  const d = new Date(iso);
+  const dia = (x: Date) => new Intl.DateTimeFormat("es-MX", { dateStyle: "short", timeZone }).format(x);
+  const hora = new Intl.DateTimeFormat("es-MX", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(d);
+  return `${dia(d) === dia(ahora) ? "hoy" : `el ${new Intl.DateTimeFormat("es-MX", { weekday: "long", timeZone }).format(d)}`} a las ${hora}`;
 }
 
 /** Texto del toast al guardar; `r` = renglones del pedido que la factura dio por recibidos. */

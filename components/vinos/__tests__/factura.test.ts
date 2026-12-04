@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { normalizarFactura } from "@/lib/ia/normalizar";
 import type { LineaFactura } from "@/lib/ia/tipos";
 import type { Wine } from "../types";
-import { agrupar, emparejar, repartir, resumen, listo, normalizar, type Renglon } from "../factura";
+import { agrupar, cuando, emparejar, resumen, listo, normalizar, type Renglon } from "../factura";
 
 const L = (o: Partial<LineaFactura>): LineaFactura => ({ nombre: "Malbec", bodega: "Zuccardi", tipo: "tinto", uva: null, cantidad: 6, costo: 300, ...o });
 const W = { id: "w1", name: "Malbec", winery: "Zuccardi", stock: 2 } as Wine;
@@ -38,14 +38,13 @@ test("listo rechaza valores no finitos", () => {
   expect(listo(r({ cantidad: 1e999 }))).toBe(false);
 });
 
-test("agrupar junta repetidos: suma cantidades, gana el último costo, ignora hechos y no incluidos", () => {
+test("agrupar junta repetidos: suma cantidades, gana el último costo, ignora los no incluidos", () => {
   const R = (o: Partial<Renglon>): Renglon => ({ ...L({}), incluir: true, existente: null, ...o });
   const g = agrupar([
     R({ existente: W, cantidad: 2, costo: 100 }),
     R({ nombre: "Otro", cantidad: 1 }),
     R({ existente: W, cantidad: 3, costo: 120 }),
     R({ nombre: " OTRO ", bodega: "zuccardí", cantidad: 4 }),
-    R({ nombre: "Hecho", hecho: true }),
     R({ nombre: "Fuera", incluir: false }),
   ]);
   expect(g.map((x) => x.idx)).toEqual([[0, 2], [1, 3]]);
@@ -72,14 +71,11 @@ test("emparejar: el existente puede ser el inicio del nombre leído, en palabras
   expect(emparejar([L({ nombre: "Amarone della", bodega: "Otra" })], [A])[0].existente).toBeNull();
 });
 
-test("repartir: la factura da por recibidos los renglones del pedido que alcanza completos, del más viejo al más nuevo", () => {
-  expect(repartir(6, [{ id: "a", qty: 6 }])).toEqual({ recibir: ["a"], resto: 0 });
-  expect(repartir(8, [{ id: "a", qty: 6 }])).toEqual({ recibir: ["a"], resto: 2 });
-  // Llegó menos de lo pedido: el renglón sigue en camino y lo que llegó se suma directo.
-  expect(repartir(4, [{ id: "a", qty: 6 }])).toEqual({ recibir: [], resto: 4 });
-  expect(repartir(9, [{ id: "a", qty: 3 }, { id: "b", qty: 6 }])).toEqual({ recibir: ["a", "b"], resto: 0 });
-  expect(repartir(5, [{ id: "a", qty: 3 }, { id: "b", qty: 6 }])).toEqual({ recibir: ["a"], resto: 2 });
-  expect(repartir(3, [])).toEqual({ recibir: [], resto: 3 });
+test("cuando: el aviso de factura repetida dice hoy o el día de la semana", () => {
+  const tz = "America/Mexico_City";
+  const ahora = new Date("2026-12-04T22:00:00Z"); // viernes 16:00 en CDMX
+  expect(cuando("2026-12-04T20:28:51Z", ahora, tz)).toBe("hoy a las 14:28");
+  expect(cuando("2026-12-03T02:05:00Z", ahora, tz)).toBe("el miércoles a las 20:05");
 });
 
 test("resumen en singular y plural", () => {
