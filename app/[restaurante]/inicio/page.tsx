@@ -6,7 +6,7 @@ import { LoUltimo } from "@/components/inicio/lo-ultimo";
 import { LiveRefresh } from "@/components/inicio/live-refresh";
 import { OrderProgressTable } from "@/components/inicio/order-progress-table";
 import { Ring } from "@/components/inicio/ring";
-import { SalesChart } from "@/components/inicio/sales-chart";
+import { SalesChartLazy } from "@/components/inicio/sales-chart-lazy";
 import { SalesTable } from "@/components/inicio/sales-table";
 import { PageHeader } from "@/components/shell/page-header";
 import { limitesDia, type Evento } from "@/lib/actividad";
@@ -119,7 +119,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
             />
           )}
         </div>
-        {p.ventaDiaria && <SalesChart data={p.ventaDiaria} />}
+        {p.ventaDiaria && <SalesChartLazy data={p.ventaDiaria} />}
         <div className="grid gap-5 lg:grid-cols-2">
           {ve.has("pedido") && <OrderProgressTable rows={p.pedidoPorArea} semana={p.pedidoSemana} />}
           {barra && <BarAlertsTable rows={p.alertasBarra} total={p.alertasTotal} slug={restaurant.slug} />}

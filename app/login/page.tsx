@@ -18,7 +18,7 @@ export default function LoginPage() {
     <main className="grid min-h-svh place-items-center px-4 py-10">
       <GlassPanel className="w-full max-w-sm p-6 sm:p-8">
         <h1>
-          <Image src="/brand/olaf/logotipo.png" alt="OLAF" width={1970} height={628} priority className="mx-auto h-12 w-auto" />
+          <Image src="/brand/olaf/logotipo.png" alt="OLAF" width={1970} height={628} sizes="160px" priority className="mx-auto h-12 w-auto" />
         </h1>
         <p className="mt-5 text-center font-display text-xl leading-tight text-balance">Te damos la bienvenida a Olaf Osteria</p>
         <p className="mt-1 text-center text-sm text-muted-foreground">Entra con tu usuario y PIN</p>
