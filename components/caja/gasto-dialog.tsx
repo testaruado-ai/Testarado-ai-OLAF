@@ -72,7 +72,8 @@ export function GastoDialog({
         foto: path,
       });
       if (error) {
-        if (path) borrarFotoCaja(path);
+        // Con error de red ambiguo (sin code) el gasto pudo guardarse: la foto se queda, como en el corte.
+        if (path && error.code) borrarFotoCaja(path);
         return void toast.error(NO_GUARDA);
       }
       toast.success("Gasto guardado.");

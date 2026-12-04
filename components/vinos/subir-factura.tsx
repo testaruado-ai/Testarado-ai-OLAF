@@ -111,7 +111,7 @@ export function SubirFactura({
             winery: r.bodega?.trim() || null,
             color: r.tipo,
             grape: r.uva?.trim() || null,
-            cost: r.costo,
+            cost: r.costo! > 0 ? r.costo : null, // en $0 queda "Sin costo": con costo 0 la carta saldría en $0
             supplier_id: proveedor || null,
             stock: r.cantidad!,
             is_new: true,
@@ -131,7 +131,6 @@ export function SubirFactura({
           .filter((l) => l.wine_id === e.id && l.received_at === null && !recibidos.current.has(l.id));
         const pendiente = Math.max(0, r.cantidad! - (cubierto.current.get(e.id) ?? 0));
         const { recibir } = repartir(pendiente, abiertos);
-        let base = e.stock;
         let cubre = 0;
         if (recibir.length) {
           // El trigger de wine_order_lines suma esas botellas a wines.stock. Solo cuentan los renglones que sí se marcaron.
@@ -148,15 +147,17 @@ export function SubirFactura({
           }
           cubierto.current.set(e.id, (cubierto.current.get(e.id) ?? 0) + cubre);
           total.current.r += hechos?.length ?? 0;
-          const { data: w, error: e2 } = await db.from("wines").select("stock").eq("id", e.id).single();
-          if (e2) throw e2;
-          base = Number(w.stock);
         }
+        // Siempre el stock de la base: el de la pantalla puede venir de hace rato (otro celular movió botellas) y,
+        // si se usaba ese, el guardado se quedaba a medias y volver a subir la factura duplicaba lo ya guardado.
+        const { data: w, error: e2 } = await db.from("wines").select("stock").eq("id", e.id).single();
+        if (e2) throw e2;
+        const base = Number(w.stock);
         const { data, error } = await db
           .from("wines")
           .update({
             stock: base + pendiente - cubre,
-            cost: r.costo,
+            ...(r.costo! > 0 ? { cost: r.costo } : {}), // un renglón en $0 no borra el costo que ya tenía
             ...(e.winery == null && r.bodega ? { winery: r.bodega.trim() } : {}),
             ...(e.color == null && r.tipo ? { color: r.tipo } : {}),
             ...(e.grape == null && r.uva ? { grape: r.uva.trim() } : {}),

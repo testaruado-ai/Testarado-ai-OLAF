@@ -53,6 +53,14 @@ test("agrupar junta repetidos: suma cantidades, gana el último costo, ignora he
   expect(g[1].r.cantidad).toBe(5);
 });
 
+test("agrupar: un renglón en $0 (bonificación) no borra el costo del mismo vino", () => {
+  const R = (o: Partial<Renglon>): Renglon => ({ ...L({}), incluir: true, existente: null, ...o });
+  const g = agrupar([R({ existente: W, cantidad: 12, costo: 300 }), R({ existente: W, cantidad: 1, costo: 0 })]);
+  expect(g[0].r.cantidad).toBe(13);
+  expect(g[0].r.costo).toBe(300);
+  expect(agrupar([R({ existente: W, cantidad: 1, costo: 0 }), R({ existente: W, cantidad: 12, costo: 300 })])[0].r.costo).toBe(300);
+});
+
 test("emparejar: el existente puede ser el inicio del nombre leído, en palabras completas; gana el más largo", () => {
   const A = { ...W, id: "a", name: "Amarone", winery: "Zenato" } as Wine;
   const B = { ...W, id: "b", name: "Amarone della Valpolicella", winery: "Zenato" } as Wine;

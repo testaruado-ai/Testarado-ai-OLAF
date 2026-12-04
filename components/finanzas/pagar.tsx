@@ -37,7 +37,7 @@ const firmadoCorto = (iso: string) => {
   return `Firmado ${p.day} ${p.month.replace(".", "")}, ${p.hour}:${p.minute}`;
 };
 
-export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days, rows, points, expected, ajuste, fijo, rest, pointValue, totalPoints, pool, grossPool, deductions, onDeductionAdded, onDeductionRemoved, ingreso, fee, tipPct, salesComplete, missingSaleDays, enCurso, onPaid, equipo }: {
+export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days, rows, points, expected, ajuste, fijo, rest, pointValue, totalPoints, pool, grossPool, deductions, onDeductionAdded, onDeductionRemoved, ingreso, fee, tipPct, salesComplete, missingSaleDays, enCurso, reciboEnCurso, onPaid, equipo }: {
   restaurantId: string;
   restaurantName: string;
   brand: Brand;
@@ -51,6 +51,8 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
   expected: (id: string, day: string) => boolean;
   /** La semana no ha terminado: los montos son lo ganado hasta hoy. */
   enCurso: boolean;
+  /** Para el recibo impreso: el domingo ya trae "Tu semana", igual que el buzón del empleado. */
+  reciboEnCurso: boolean;
   /** Asistencias que el dueño dejó fijas: el recibo no las explica día por día. */
   fijo: Record<string, number>;
   ajuste: Record<string, number>;
@@ -144,9 +146,20 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
     try {
       const mark = !r.paid.propina_paid_at;
       const patch = mark ? pagoPropina(r, pool, totalPoints, new Date().toISOString()) : { propina_paid_at: null };
-      const { data, error } = await createClient().from("week_payments").update(patch).eq("restaurant_id", restaurantId).eq("week", week).eq("staff_id", id).is("signed_at", null).select(COLS);
-      if (error?.message.includes("firmado") || (!error && data.length === 0)) return void toast.error(SIGNED_MSG);
+      const db = createClient();
+      const fila = () => db.from("week_payments").update(patch).eq("restaurant_id", restaurantId).eq("week", week).eq("staff_id", id).is("signed_at", null);
+      // Al marcar: solo si sigue sin pagar. Si ya se pagó en otro lado (el asistente, otro aparato) y esta pantalla no lo sabía, no se pisa lo guardado.
+      const { data, error } = await (mark ? fila().is("propina_paid_at", null) : fila()).select(COLS);
+      if (error?.message.includes("firmado")) return void toast.error(SIGNED_MSG);
       if (error) return void toast.error(FAIL);
+      if (data.length === 0) {
+        // 0 filas: ya está firmado o la propina ya estaba pagada. Se relee para enseñar lo que quedó guardado.
+        const { data: ya, error: e2 } = await db.from("week_payments").select(COLS).eq("restaurant_id", restaurantId).eq("week", week).eq("staff_id", id).maybeSingle();
+        if (e2) return void toast.error(FAIL);
+        onPaid(ya ? toPaid(ya) : null, id);
+        if (!ya) return void toast.error("Ese pago se quitó desde otro aparato. Ya se ve lo que quedó guardado.");
+        return void toast.error(!ya.signed_at && ya.propina_paid_at ? "Esa propina ya estaba pagada. Ya se ve lo que quedó guardado." : SIGNED_MSG);
+      }
       onPaid(toPaid(data[0]), id);
       if (!mark) {
         toast(`Se quitó la propina pagada de ${r.person.name}`, {
@@ -159,11 +172,14 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
       setPending(new Map(kinds.current));
     }
   }
-  /** Deshacer de "quitar propina": la marca otra vez, con la propina de hoy. */
+  /** Deshacer de "quitar propina": regresa lo que estaba pagado (monto, bolsa, puntos y fecha), no la propina de hoy. */
   async function toggleTipBack(r: PayRow) {
-    const { data, error } = await createClient().from("week_payments").update(pagoPropina(r, pool, totalPoints, new Date().toISOString())).eq("restaurant_id", restaurantId).eq("week", week).eq("staff_id", r.person.id).is("signed_at", null).select(COLS);
-    if (error?.message.includes("firmado") || (!error && data.length === 0)) return void toast.error(SIGNED_MSG);
+    const antes = r.paid!;
+    const patch = { propina: antes.propina, bolsa: antes.bolsa, puntos: antes.puntos, puntos_total: antes.puntos_total, propina_paid_at: antes.propina_paid_at };
+    const { data, error } = await createClient().from("week_payments").update(patch).eq("restaurant_id", restaurantId).eq("week", week).eq("staff_id", r.person.id).is("signed_at", null).is("propina_paid_at", null).select(COLS);
+    if (error?.message.includes("firmado")) return void toast.error(SIGNED_MSG);
     if (error) return void toast.error(FAIL);
+    if (data.length === 0) return void toast.error("No se pudo deshacer: ese pago ya cambió. Recarga para ver cómo quedó.");
     onPaid(toPaid(data[0]), r.person.id);
   }
 
@@ -206,7 +222,7 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
     try {
       if (kind === "recibos") {
         const [{ recibosPdfFile }, { conFirmas, fromPayRow }] = await Promise.all([import("./recibos-pdf"), import("./recibo")]);
-        const recibos = await conFirmas(createClient(), rows.map((r) => fromPayRow(r, { week, days, points, pool, totalPoints, expected, ajuste, rest, enCurso, fijo })));
+        const recibos = await conFirmas(createClient(), rows.map((r) => fromPayRow(r, { week, days, points, pool, totalPoints, expected, ajuste, rest, enCurso: reciboEnCurso, fijo })));
         setReady({ kind, file: await recibosPdfFile({ restaurant: restaurantName, brand, recibos, fiscal }) });
       } else {
         const { nominaPdfFile } = await import("./nomina-pdf");
@@ -279,7 +295,7 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
                         type="checkbox"
                         className="size-6 accent-[var(--brand)]"
                         checked={waitKind === "nomina" ? !r.paid : !!r.paid}
-                        disabled={wait || !!r.paid?.signed_at || (!!r.paid?.propina_paid_at && r.paid.propina > 0)}
+                        disabled={wait || savingDeduction || !!r.paid?.signed_at || (!!r.paid?.propina_paid_at && r.paid.propina > 0)}
                         onChange={() => toggle(r)}
                         aria-label={`Nómina pagada: ${r.person.name}`}
                         title={r.paid?.signed_at ? SIGNED : undefined}
@@ -292,7 +308,7 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
                           type="checkbox"
                           className="size-6 accent-[var(--brand)]"
                           checked={waitKind === "propina" ? !r.paid?.propina_paid_at : !!r.paid?.propina_paid_at}
-                          disabled={wait || !r.paid || !!r.paid.signed_at}
+                          disabled={wait || savingDeduction || !r.paid || !!r.paid.signed_at}
                           onChange={() => toggleTip(r)}
                           aria-label={`Propina pagada: ${r.person.name}`}
                           title={r.paid?.signed_at ? SIGNED : undefined}

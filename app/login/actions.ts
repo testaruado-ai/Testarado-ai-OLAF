@@ -15,7 +15,8 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   const supabase = await createClient();
 
   const { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail(email), password });
-  if (error || !data.user) return { error: "Usuario o PIN incorrectos", email };
+  // 429: el límite de intentos es por IP y el login sale del servidor; no es que el PIN esté mal.
+  if (error || !data.user) return { error: error?.status === 429 ? "Demasiados intentos. Espera unos minutos." : "Usuario o PIN incorrectos", email };
 
   const slug = await firstSlug(supabase, data.user.id);
   if (!slug) {

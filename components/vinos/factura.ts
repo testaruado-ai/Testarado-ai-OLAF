@@ -29,7 +29,7 @@ export const listo = (r: Renglon) =>
   Number.isFinite(r.costo) &&
   r.costo! >= 0;
 
-/** Renglones por guardar (incluidos, listos, sin guardar), juntando el mismo vino: suma cantidades, gana el último costo. `idx` = posiciones originales. */
+/** Renglones por guardar (incluidos, listos, sin guardar), juntando el mismo vino: suma cantidades, gana el último costo mayor que 0. `idx` = posiciones originales. */
 export function agrupar(rs: Renglon[]): { r: Renglon; idx: number[] }[] {
   const grupos = new Map<string, { r: Renglon; idx: number[] }>();
   rs.forEach((r, i) => {
@@ -39,7 +39,7 @@ export function agrupar(rs: Renglon[]): { r: Renglon; idx: number[] }[] {
     if (!g) grupos.set(k, { r: { ...r }, idx: [i] });
     else {
       g.r.cantidad! += r.cantidad!;
-      g.r.costo = r.costo;
+      if (r.costo! > 0) g.r.costo = r.costo; // un renglón en $0 (bonificación) no borra el costo
       g.idx.push(i);
     }
   });

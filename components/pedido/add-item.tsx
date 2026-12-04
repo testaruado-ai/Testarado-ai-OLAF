@@ -166,6 +166,9 @@ export function AddItem({
       }
       product = data as Product;
       onProductCreated(product);
+      // Ya existe en el catálogo: si lo que sigue falla, el reintento lo agrega al pedido sin crearlo otra vez.
+      setPicked(product);
+      setCreating(false);
     }
     const orderId = await getOrderId();
     if (!orderId) {

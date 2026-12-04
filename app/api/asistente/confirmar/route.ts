@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireModule } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // pagar la propina va persona por persona: que no se corte a medias
 
 const err = (error: string, status: number) => Response.json({ error }, { status });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

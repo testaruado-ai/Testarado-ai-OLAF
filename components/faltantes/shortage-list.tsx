@@ -78,7 +78,7 @@ export function ShortageList({
   );
 
   const canApprove = (s: Shortage) => role === "dueno" || (role === "jefe" && areas.includes(s.area));
-  const visible = (s: Shortage) => (role === "personal" ? s.created_by === userId : role === "dueno" || areas.includes(s.area));
+  const visible = (s: Shortage) => s.created_by === userId || (role !== "personal" && (role === "dueno" || areas.includes(s.area)));
   const [weekAgo] = useState(() => Date.now() - 7 * 864e5); // shortcut: se fija al montar, basta para una sesion
   const [now, setNow] = useState(() => Date.now()); // avanza para que la senal de 2 h funcione en una pantalla que queda abierta
   useEffect(() => {
@@ -105,7 +105,8 @@ export function ShortageList({
   const myAreas = AREAS.filter((a) => areas.includes(a.key));
   const formProps = {
     restaurantId,
-    areas,
+    // Sala no tiene área propia aquí: sin esto el formulario salía sin área y nunca guardaba. La base deja reportar a cualquier miembro.
+    areas: areas.length ? areas : AREAS.map((a) => a.key),
     catalog,
     onAdded: (s: Shortage) => {
       upsert(s);
