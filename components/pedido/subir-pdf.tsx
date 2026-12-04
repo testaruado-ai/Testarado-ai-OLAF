@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { FileUp, LoaderCircle } from "lucide-react";
+import { FileUp, LoaderCircle, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,7 +11,7 @@ import { MAX_PDF } from "@/app/api/pedido/leer-barra/reglas";
 import { createClient } from "@/lib/supabase/client";
 import { ACEPTA, fotoDirecta, tipoLegible } from "@/lib/archivos";
 import { reducirFoto } from "@/components/tareas/foto";
-import { filasDesdeIA, matchRows, parseLista, toPdfItems, type Match, type PdfItem } from "./lista-pdf";
+import { cantidadValida, filasDesdeIA, matchRows, parseLista, toPdfItems, type Match, type PdfItem } from "./lista-pdf";
 import { TONES } from "./tones";
 import { addToOrder } from "./orden";
 import { AREAS, type Area, type Item, type Product } from "./types";
@@ -213,7 +213,35 @@ export function SubirPdf({
                       </span>
                       <span className="flex shrink-0 items-center gap-2 tabular-nums">
                         {m.unsure && <span className="rounded-full bg-down/12 px-1.5 text-[11px]">Revisar</span>}
-                        {num(m.qty)} {m.unit}
+                        {/* La lectura puede venir mal: la cantidad se corrige aquí y el renglón se puede quitar antes de guardar. */}
+                        <input
+                          key={m.qty}
+                          className="h-11 w-16 rounded-lg border border-input bg-white px-2 text-right text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                          inputMode="decimal"
+                          defaultValue={String(m.qty)}
+                          aria-label={`Cantidad de ${m.product!.name}`}
+                          onFocus={(e) => e.currentTarget.select()}
+                          onBlur={(e) => {
+                            if (e.currentTarget.value === String(m.qty)) return; // no la tocó
+                            const n = cantidadValida(e.currentTarget.value);
+                            if (n === null) {
+                              e.currentTarget.value = String(m.qty);
+                              return void toast.error("Escribe una cantidad mayor que 0, por ejemplo 2 o 1.5.");
+                            }
+                            if (n !== m.qty) setReview({ ...review, add: review.add.map((x) => (x === m ? { ...x, qty: n } : x)) });
+                          }}
+                        />
+                        {m.unit}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-11 shrink-0"
+                          aria-label={`Quitar ${m.product!.name}`}
+                          onClick={() => setReview({ ...review, add: review.add.filter((x) => x !== m) })}
+                        >
+                          <X strokeWidth={1.75} aria-hidden />
+                        </Button>
                       </span>
                     </li>
                   ))}

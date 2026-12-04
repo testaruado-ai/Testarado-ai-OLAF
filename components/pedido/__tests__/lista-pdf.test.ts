@@ -203,3 +203,12 @@ describe("filasDesdeIA", () => {
     expect(r.map((m) => m.unsure)).toEqual([true, false]);
   });
 });
+
+import { cantidadValida } from "../lista-pdf";
+
+test("cantidadValida: lo que se escribe al corregir un renglón leído", () => {
+  expect(cantidadValida("2")).toBe(2);
+  expect(cantidadValida(" 1.5 ")).toBe(1.5);
+  expect(cantidadValida("1000")).toBe(1000);
+  for (const mal of ["", "0", "-1", "1,5", "1.555", "abc", "100000", "1e3"]) expect(cantidadValida(mal)).toBeNull();
+});

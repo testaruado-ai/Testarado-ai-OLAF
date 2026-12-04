@@ -1,4 +1,5 @@
 import { BookOpen, Truck } from "lucide-react";
+import { LiveRefresh } from "@/components/inicio/live-refresh";
 import { PageHeader } from "@/components/shell/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WineOrder } from "@/components/vinos/wine-order";
@@ -35,6 +36,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
 
   return (
     <>
+      <LiveRefresh restaurantId={restaurant.id} tablas={["actividad"]} />
       <PageHeader title="Vinos" subtitle={`${wines.length} etiquetas · ${wines.filter((w) => w.on_list).length} en carta`}
         actions={
           <div className="flex flex-wrap gap-2">

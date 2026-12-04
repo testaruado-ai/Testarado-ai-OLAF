@@ -152,6 +152,14 @@ function normUnidad(u: string | null | undefined): string {
   return UNIDAD_ALIAS[x] ?? UNITS[x] ?? x;
 }
 
+/** La cantidad que alguien escribe al revisar el pedido leído: mayor que 0, hasta 2 decimales y sin pasar del tope de la base. null = no vale. */
+export function cantidadValida(texto: string): number | null {
+  const t = texto.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  const n = Number(t);
+  return n > 0 && n <= 99_999 ? n : null;
+}
+
 /** Convierte lo que leyo la IA en el mismo formato que matchRows: un producto por fila y una fila por producto. Sin producto_catalogo exacto, cae al emparejador y queda dudoso. La unidad es la del catalogo; si la escrita en el PDF es otra, gana la del PDF y sale dudosa. */
 export function filasDesdeIA(filas: FilaBarra[], catalog: Product[]): Match[] {
   const used = new Set<string>();

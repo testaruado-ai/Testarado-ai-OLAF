@@ -349,15 +349,17 @@ describe("pagoSemana, pagoNomina y pagoPropina", () => {
     expect(pool).toBe(2025);
   });
 
-  test("pagoNomina guarda lo de la fila; sin propina la marca pagada", () => {
+  test("pagoNomina guarda lo de la fila; quien no lleva puntos de propina queda con la propina pagada", () => {
     const { rows, pool, totalPoints } = pagoSemana(datos);
     const a = rows.find((r) => r.person.id === "a")!;
     expect(pagoNomina(a, pool, totalPoints, "T")).toEqual({
       staff_id: "a", dias: a.days, puntos: a.points, nomina: a.nomina, propina: a.propina,
       sueldo_mensual: 15000, pago_fijo: false, bolsa: pool, puntos_total: totalPoints, propina_paid_at: null,
     });
-    const sinPropina = { ...a, propina: 0 };
-    expect(pagoNomina(sinPropina, pool, totalPoints, "T").propina_paid_at).toBe("T");
+    expect(pagoNomina({ ...a, propina: 0, points: 0 }, pool, totalPoints, "T").propina_paid_at).toBe("T");
+    // Con puntos y la bolsa todavía en $0 (aún no entra la venta) se deja abierta: antes quedaba sellada en $0 y sin casilla.
+    expect(a.points).toBeGreaterThan(0);
+    expect(pagoNomina({ ...a, propina: 0 }, pool, totalPoints, "T").propina_paid_at).toBeNull();
   });
 
   test("pagoPropina congela la propina de hoy", () => {

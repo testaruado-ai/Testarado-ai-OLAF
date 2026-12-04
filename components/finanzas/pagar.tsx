@@ -37,7 +37,7 @@ const firmadoCorto = (iso: string) => {
   return `Firmado ${p.day} ${p.month.replace(".", "")}, ${p.hour}:${p.minute}`;
 };
 
-export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days, rows, points, expected, ajuste, fijo, rest, pointValue, totalPoints, pool, grossPool, deductions, onDeductionAdded, onDeductionRemoved, ingreso, fee, tipPct, salesComplete, missingSaleDays, enCurso, reciboEnCurso, onPaid, equipo }: {
+export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days, rows, points, expected, ajuste, fijo, rest, pointValue, totalPoints, pool, grossPool, deductions, onDeductionAdded, onDeductionRemoved, ingreso, fee, tipPct, salesComplete, missingSaleDays, enCurso, reciboEnCurso, espera, onPaid, equipo }: {
   restaurantId: string;
   restaurantName: string;
   brand: Brand;
@@ -53,6 +53,8 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
   enCurso: boolean;
   /** Para el recibo impreso: el domingo ya trae "Tu semana", igual que el buzón del empleado. */
   reciboEnCurso: boolean;
+  /** Texto de espera: se están pidiendo los datos al servidor, o no cargaron. Mientras no esté vacío, las casillas no dejan marcar. */
+  espera: string;
   /** Asistencias que el dueño dejó fijas: el recibo no las explica día por día. */
   fijo: Record<string, number>;
   ajuste: Record<string, number>;
@@ -260,6 +262,7 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
         </form>
       </div>
       {equipo}
+      <p className="min-h-5 px-1 text-xs text-muted-foreground" aria-live="polite">{espera}</p>
       {enCurso && (
         <p className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${GOLD}`}>
           <TriangleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden />
@@ -295,7 +298,7 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
                         type="checkbox"
                         className="size-6 accent-[var(--brand)]"
                         checked={waitKind === "nomina" ? !r.paid : !!r.paid}
-                        disabled={wait || savingDeduction || !!r.paid?.signed_at || (!!r.paid?.propina_paid_at && r.paid.propina > 0)}
+                        disabled={wait || !!espera || savingDeduction || !!r.paid?.signed_at || (!!r.paid?.propina_paid_at && r.paid.propina > 0)}
                         onChange={() => toggle(r)}
                         aria-label={`Nómina pagada: ${r.person.name}`}
                         title={r.paid?.signed_at ? SIGNED : undefined}
@@ -308,7 +311,7 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
                           type="checkbox"
                           className="size-6 accent-[var(--brand)]"
                           checked={waitKind === "propina" ? !r.paid?.propina_paid_at : !!r.paid?.propina_paid_at}
-                          disabled={wait || savingDeduction || !r.paid || !!r.paid.signed_at}
+                          disabled={wait || !!espera || savingDeduction || !r.paid || !!r.paid.signed_at}
                           onChange={() => toggleTip(r)}
                           aria-label={`Propina pagada: ${r.person.name}`}
                           title={r.paid?.signed_at ? SIGNED : undefined}

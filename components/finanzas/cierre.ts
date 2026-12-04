@@ -187,11 +187,12 @@ export function pagoSemana(i: {
   return { pool, ...payRows({ people, points: i.points, days: i.days, pool, paid: i.paid, expected, ajuste: i.ajuste, rest: i.rest, tipAjuste: i.tipAjuste, fijo: i.fijo, tipFijo: i.tipFijo }) };
 }
 
-/** Lo que guarda "Nómina pagada" de una fila; sin propina, la propina queda pagada de una vez. */
+/** Lo que guarda "Nómina pagada" de una fila. Quien no lleva puntos de propina queda con la propina pagada de una vez;
+ * con puntos y la bolsa todavía en $0 se deja abierta, para marcarla cuando entre la venta. */
 export const pagoNomina = (r: PayRow, pool: number, totalPoints: number, ahora: string): Paid => ({
   staff_id: r.person.id, dias: r.days, puntos: r.points, nomina: r.nomina, propina: r.propina,
   sueldo_mensual: r.person.monthly_salary, pago_fijo: r.person.fixed_weekly !== null, bolsa: pool, puntos_total: totalPoints,
-  propina_paid_at: r.propina > 0 ? null : ahora,
+  propina_paid_at: r.propina > 0 || r.points > 0 ? null : ahora,
 });
 
 /** Lo que cambia "Propina pagada": congela la propina de hoy. */

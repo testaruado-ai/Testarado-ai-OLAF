@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Banknote, ChevronDown, HandCoins, TriangleAlert, Users } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { KpiCard } from "@/components/inicio/kpi-card";
@@ -9,6 +10,7 @@ import { MiniBars } from "@/components/inicio/mini-bars";
 import { Ring } from "@/components/inicio/ring";
 import type { Gasto } from "@/lib/caja";
 import { money } from "@/lib/format";
+import { ACTUALIZA, useRealtime } from "@/lib/realtime";
 import { expectedDays } from "@/lib/reglas/nomina";
 import { pctChange, shiftWeek, weekDays } from "@/lib/reglas/semana";
 import { dayIncome, dayTone, daySale, saleAverage, weekTotals, type SaleDay } from "@/lib/reglas/ventas";
@@ -19,6 +21,7 @@ import {
   countableDays, pagoSemana, payRows, prevElapsed, payTotals, saleAlertText, saleAlerts, scheduleDiffs, sectionToOpen, stepTone, weekPeople,
   type Mark, type Paid, type Section, type Shift, type Tone,
 } from "./cierre";
+import { afectaFinanzas, alLlegar } from "./en-vivo";
 import { cerrada, reporteSemana } from "./reporte";
 import { ReporteVista } from "./reporte-vista";
 import { weekWhen } from "../horarios/horario";
@@ -42,13 +45,15 @@ const dias = (n: number, m: number) => `${n} de ${m} ${m === 1 ? "día" : "días
 const conFijo = (x: Record<string, number>, id: string, v: number | null): Record<string, number> =>
   Object.fromEntries([...Object.entries(x).filter(([k]) => k !== id), ...(v === null ? [] : [[id, v] as [string, number]])]);
 
-export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fiscal, week, today, initialSection, staff, sales: initialSales, prevSales, points: initialPoints, sources: initialSources, marcas, asistenciaCfg, timezone, prevPoints, shifts, prevShifts, paid: initialPaid, prevPaid, ajuste: initialAjuste, prevAjuste, closedWeekdays, tipPct, fee, rest, tipAjuste: initialTipAjuste, prevTipAjuste, fijo: initialFijo, prevFijo, tipFijo: initialTipFijo, prevTipFijo, deductions: initialDeductions, prevDeductions, gastos }: {
+export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fiscal, week, fallo, today, initialSection, staff, sales: initialSales, prevSales, points: initialPoints, sources: initialSources, marcas, asistenciaCfg, timezone, prevPoints, shifts, prevShifts, paid: initialPaid, prevPaid, ajuste: initialAjuste, prevAjuste, closedWeekdays, tipPct, fee, rest, tipAjuste: initialTipAjuste, prevTipAjuste, fijo: initialFijo, prevFijo, tipFijo: initialTipFijo, prevTipFijo, deductions: initialDeductions, prevDeductions, gastos }: {
   slug: string;
   restaurantId: string;
   restaurantName: string;
   brand: Brand;
   fiscal?: Fiscal; // razón social y RFC de Ajustes, para los recibos
   week: string;
+  /** Alguna consulta de la página no cargó: no se aplica nada a medias y Pagar no deja marcar. */
+  fallo: boolean;
   today: string;
   initialSection: Section | null;
   staff: Person[];
@@ -92,6 +97,54 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
   const [fijo, setFijo] = useState(initialFijo);
   const [tipFijo, setTipFijo] = useState(initialTipFijo);
   const [deductions, setDeductions] = useState(initialDeductions);
+
+  // En vivo. Cuando el equipo cambia algo (queda en Actividad: marcas del QR, cortes, pagos, descuentos), al volver a la
+  // pestaña o cuando el asistente hace algo, se pide la pantalla otra vez y se toman los datos del servidor.
+  // `pedido`: null = nada pendiente; 0 = programado; mayor que 0 = la hora en que se pidió. Mientras no es null, Pagar espera.
+  const router = useRouter();
+  const [visto, setVisto] = useState(initialPaid);
+  const [pedido, setPedido] = useState<number | null>(null);
+  const [escrito, setEscrito] = useState(0); // último guardado hecho desde esta pantalla
+  const tocar = () => setEscrito(Date.now());
+  if (visto !== initialPaid) {
+    setVisto(initialPaid); // llegaron datos del servidor
+    const que = alLlegar(pedido, escrito, fallo);
+    if (que === "aplicar") {
+      setSales(Object.fromEntries(initialSales.map((s) => [s.day, s])));
+      setPoints(initialPoints);
+      setSources(initialSources);
+      setPaid(initialPaid);
+      setAjuste(initialAjuste);
+      setTipAjuste(initialTipAjuste);
+      setFijo(initialFijo);
+      setTipFijo(initialTipFijo);
+      setDeductions(initialDeductions);
+      setPedido(null);
+    } else if (que === "repetir") setPedido(0);
+    else if (que === "soltar") setPedido(null);
+  }
+  const refrescar = () => {
+    if (document.visibilityState === "visible") setPedido(0);
+  };
+  const lanzar = useEffectEvent(() => {
+    // Sin red, router.refresh() termina recargando la página entera (y se pierde lo que se esté tecleando): mejor no pedir.
+    if (!navigator.onLine) return void setPedido(null);
+    setPedido(Date.now());
+    router.refresh();
+  });
+  const alAviso = useEffectEvent(refrescar);
+  useEffect(() => {
+    if (pedido === null) return;
+    // Programado: junta los cambios de 600 ms. Pedido: si no llega respuesta (sin señal), a los 10 s deja de esperar.
+    const t = pedido === 0 ? setTimeout(lanzar, 600) : setTimeout(() => setPedido(null), 10_000);
+    return () => clearTimeout(t);
+  }, [pedido]);
+  useEffect(() => {
+    const aviso = () => alAviso();
+    window.addEventListener(ACTUALIZA, aviso);
+    return () => window.removeEventListener(ACTUALIZA, aviso);
+  }, []);
+  useRealtime("actividad", restaurantId, (p) => afectaFinanzas((p.new as { tipo?: unknown } | null)?.tipo) && refrescar(), refrescar);
   const reduce = useReducedMotion();
   const days = weekDays(week);
   const prevDays = weekDays(shiftWeek(week, -1));
@@ -201,7 +254,10 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
           days={days}
           sales={sales}
           closedWeekdays={closedWeekdays}
-          onSaved={(day, field, v) => setSales((s) => ({ ...s, [day]: { ...(s[day] ?? empty(day)), [field]: v } }))}
+          onSaved={(day, field, v) => {
+            tocar();
+            setSales((s) => ({ ...s, [day]: { ...(s[day] ?? empty(day)), [field]: v } }));
+          }}
         />
       </div>
     ),
@@ -227,12 +283,14 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
           fijo={fijo}
           tipFijo={tipFijo}
           onAjuste={(id, a) => {
+            tocar();
             setAjuste((x) => ({ ...x, [id]: a.delta }));
             setTipAjuste((x) => ({ ...x, [id]: a.tipDelta }));
             setFijo((x) => conFijo(x, id, a.total));
             setTipFijo((x) => conFijo(x, id, a.tipTotal));
           }}
           onSaved={(rows) => {
+            tocar();
             setSources((s) => ({ ...s, ...Object.fromEntries(rows.map((r) => [pointKey(r.staff_id, r.day), "manual"])) }));
             setPoints((p) => ({ ...p, ...Object.fromEntries(rows.map((r) => [pointKey(r.staff_id, r.day), r.points])) }));
           }}
@@ -258,8 +316,14 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
         pool={pool}
         grossPool={grossPool}
         deductions={deductions}
-        onDeductionAdded={(d) => setDeductions((a) => [...a, d])}
-        onDeductionRemoved={(id) => setDeductions((a) => a.filter((d) => d.id !== id))}
+        onDeductionAdded={(d) => {
+          tocar();
+          setDeductions((a) => [...a.filter((x) => x.id !== d.id), d]); // sin repetir si un refresco ya lo trajo
+        }}
+        onDeductionRemoved={(id) => {
+          tocar();
+          setDeductions((a) => a.filter((d) => d.id !== id));
+        }}
         ingreso={weekIncome}
         fee={fee}
         tipPct={tipPct}
@@ -267,7 +331,11 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
         missingSaleDays={countable.length - ventaDays}
         enCurso={enCurso}
         reciboEnCurso={today < days[days.length - 1]}
-        onPaid={(p, id) => setPaid((a) => [...a.filter((x) => x.staff_id !== id), ...(p ? [p] : [])])}
+        espera={fallo ? "No se pudieron leer todos los datos. Recarga la página antes de pagar." : pedido !== null ? "Actualizando los datos…" : ""}
+        onPaid={(p, id) => {
+          tocar();
+          setPaid((a) => [...a.filter((x) => x.staff_id !== id), ...(p ? [p] : [])]);
+        }}
         equipo={<EquipoDialog restaurantId={restaurantId} staff={staff} />}
       />
     ),

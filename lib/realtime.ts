@@ -2,6 +2,9 @@ import { useEffect, useEffectEvent, useId } from "react";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 
+/** Evento de ventana: el asistente hizo algo y las pantallas abiertas vuelven a pedir sus datos. */
+export const ACTUALIZA = "olaf:actualiza";
+
 let canales = 0;
 // Una sola espera de sesion para todos los hooks montados juntos: cada setAuth() nuevo deja sin token
 // a los anteriores (se descartan por generacion), y esos canales se unirian como anonimos.

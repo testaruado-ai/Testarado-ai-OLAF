@@ -27,7 +27,7 @@ export default async function Page({ params, searchParams }: {
   const supabase = await createClient();
   const rid = restaurant.id;
 
-  const [{ data: sales }, { data: staff }, { data: att }, { data: shifts }, { data: paid }, { data: adj }, { data: marks }, { data: desc }, { data: gastos }] = await Promise.all([
+  const respuestas = await Promise.all([
     supabase.from("sales_days").select("day, cash, cash_tips, debit, credit, credit_tips, debit_tips, bebidas").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
     // Sin filtrar por activo: quien se dio de baja pero tiene asistencia o pago esa semana sigue saliendo.
     supabase.from("staff").select("id, name, apellido_paterno, apellido_materno, area, monthly_salary, fixed_weekly, gets_tips, active, user_id, tip_offset").eq("restaurant_id", rid).order("name"),
@@ -40,6 +40,8 @@ export default async function Page({ params, searchParams }: {
     supabase.from("tip_deductions").select("id, week, amount, note").eq("restaurant_id", rid).in("week", [week, prev]).order("created_at"),
     supabase.from("gastos").select("id, day, monto, concepto, categoria, origen, foto, creado_por, created_at").eq("restaurant_id", rid).in("day", days).order("day").order("created_at"),
   ]);
+  const [{ data: sales }, { data: staff }, { data: att }, { data: shifts }, { data: paid }, { data: adj }, { data: marks }, { data: desc }, { data: gastos }] = respuestas;
+  const fallo = respuestas.some((r) => r.error);
 
   const toSale = (s: NonNullable<typeof sales>[number]) => ({ day: s.day, cash: Number(s.cash), cash_tips: Number(s.cash_tips), debit: Number(s.debit), credit: Number(s.credit), credit_tips: Number(s.credit_tips ?? 0), debit_tips: Number(s.debit_tips ?? 0), bebidas: s.bebidas === null ? null : Number(s.bebidas) });
   const points: Points = {};
@@ -66,6 +68,7 @@ export default async function Page({ params, searchParams }: {
       <PageHeader title="Finanzas" subtitle="Cierre de la semana" />
       <FinanzasBoard
         key={week}
+        fallo={fallo}
         slug={restaurant.slug}
         restaurantId={rid}
         restaurantName={restaurant.name}

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { TarjetaAccion, type EstadoAccion } from "@/components/shell/tarjeta-accion";
 import { TEMAS, type PreguntaId, type Respuesta } from "@/lib/asistente-temas";
+import { ACTUALIZA } from "@/lib/realtime";
 import { diaLaboral } from "@/lib/reglas/asistencia";
 import { mueve } from "@/lib/resumen-reglas";
 import { cn } from "@/lib/utils";
@@ -251,6 +252,8 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
       })
       .catch((): { estado: EstadoAccion; mensaje?: string } => ({ estado: "fallo" }));
     setMsgs((ms) => ms.map((m) => (m.tarjeta?.id === id ? { ...m, tarjeta: { ...m.tarjeta, estado, mensaje } } : m)));
+    // Lo que hizo (aprobar un corte, pagar, mover asistencia) cambia la pantalla de abajo: que traiga lo nuevo.
+    if (estado === "hecha") window.dispatchEvent(new Event(ACTUALIZA));
   }
 
   return (

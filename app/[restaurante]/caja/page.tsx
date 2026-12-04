@@ -2,6 +2,7 @@ import { CajaDueno } from "@/components/caja/caja-dueno";
 import { CajaJefe } from "@/components/caja/caja-jefe";
 import { defaultWeek } from "@/components/finanzas/cierre";
 import { isoWeekday } from "@/components/finanzas/types";
+import { LiveRefresh } from "@/components/inicio/live-refresh";
 import { PageHeader } from "@/components/shell/page-header";
 import { CATEGORIAS_OMISION, diaPorOmision, diasPermitidos, type Corte, type Gasto } from "@/lib/caja";
 import { parseWeek, weekDays, weekStart } from "@/lib/reglas/semana";
@@ -37,6 +38,7 @@ export default async function Page({ params, searchParams }: {
     return (
       <>
         <PageHeader title="Caja" subtitle="Cortes por aprobar y gastos de la semana" />
+        <LiveRefresh restaurantId={restaurant.id} tablas={["actividad"]} />
         {cortes.error || gastos.error ? (
           <p className="surface p-6 text-center text-muted-foreground">{NO_CARGA}</p>
         ) : (
@@ -72,6 +74,7 @@ export default async function Page({ params, searchParams }: {
   return (
     <>
       <PageHeader title="Caja" subtitle="Corte del día y vales de tarjeta" />
+      <LiveRefresh restaurantId={restaurant.id} tablas={["actividad"]} />
       {cortes.error || vales.error ? (
         <p className="surface p-6 text-center text-muted-foreground">{NO_CARGA}</p>
       ) : (
