@@ -411,7 +411,7 @@ export function WineTable({ restaurantId, wines, step, canEdit, isOwner }: { res
           </div>
         </>
       )}
-      {canEdit && <VinoDialog restaurantId={restaurantId} wine={editing} wines={list} open={editOpen} onOpenChange={setEditOpen} />}
+      {canEdit && <VinoDialog restaurantId={restaurantId} wine={editing} wines={list} isOwner={isOwner} open={editOpen} onOpenChange={setEditOpen} />}
     </div>
   );
 }

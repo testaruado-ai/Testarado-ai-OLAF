@@ -38,7 +38,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
       <PageHeader title="Vinos" subtitle={`${wines.length} etiquetas · ${wines.filter((w) => w.on_list).length} en carta`}
         actions={
           <div className="flex flex-wrap gap-2">
-            {canEdit && <AgregarVino restaurantId={restaurant.id} wines={wines} />}
+            {canEdit && <AgregarVino restaurantId={restaurant.id} wines={wines} isOwner={membership.role === "dueno"} />}
             {puedeSubir(membership.role) && <SubirFactura restaurantId={restaurant.id} slug={restaurant.slug} vinos={wines} proveedores={sup ?? []} pedidos={orders} />}
           </div>
         }

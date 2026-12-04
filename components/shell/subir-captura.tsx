@@ -27,6 +27,7 @@ export function SubirCaptura({
   day,
   restaurant,
   timezone,
+  conBoton,
   onGuardado,
 }: {
   restaurantId: string;
@@ -35,6 +36,8 @@ export function SubirCaptura({
   day: string;
   restaurant: { name: string; brand: Brand };
   timezone: string;
+  /** El botón sale solo en Inicio; el diálogo sigue vivo en las demás pantallas para no perder una lectura en curso. */
+  conBoton: boolean;
   onGuardado: (rows: Pick<Tables<"packs">, "service" | "people" | "reservations" | "updated_at">[]) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -128,14 +131,16 @@ export function SubirCaptura({
           if (fs.length) await leer(fs);
         }}
       />
-      <Button type="button" variant="outline" className="min-h-11" disabled={leyendo} onClick={() => input.current?.click()}>
-        {leyendo ? <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden /> : <Upload strokeWidth={1.75} aria-hidden />}
-        {leyendo ? "Leyendo…" : "Subir captura"}
-      </Button>
+      {conBoton && (
+        <Button type="button" variant="outline" className="min-h-11" disabled={leyendo} onClick={() => input.current?.click()}>
+          {leyendo ? <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden /> : <Upload strokeWidth={1.75} aria-hidden />}
+          {leyendo ? "Leyendo…" : "Subir captura de reservaciones"}
+        </Button>
+      )}
       <Dialog open={!!filas} onOpenChange={(o) => !o && !guardando && setFilas(null)}>
         <DialogContent className="glass max-h-[90dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Subir captura</DialogTitle>
+            <DialogTitle>Captura de reservaciones</DialogTitle>
             <DialogDescription>Lo leyó la IA: revisa antes de guardar. Reservaciones del {dateEs(day)}.</DialogDescription>
           </DialogHeader>
           {SERVICIOS.map((s) => {

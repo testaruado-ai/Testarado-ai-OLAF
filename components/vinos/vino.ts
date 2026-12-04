@@ -1,3 +1,4 @@
+import { montoValido } from "@/lib/caja";
 import { COLORS } from "./order-text";
 
 /** stock = botellas cerradas + botella abierta (0 a .9), en décimas. */
@@ -9,6 +10,20 @@ export function partesStock(stock: number): { botellas: number; abierta: number 
 export const juntarStock = (botellas: number, abierta: number) => Math.round((botellas + abierta) * 10) / 10;
 
 export type VinoForm = { color: string; name: string; winery: string; grape: string };
+
+export type PreciosForm = { cost: string; price: string; glass: string };
+
+/** Costo por botella, precio de carta y precio por copa. Vacío = null (sin costo, o precio de carta por fórmula). */
+export function validarPrecios(
+  f: PreciosForm,
+): { ok: true; value: { cost: number | null; bottle_price_override: number | null; glass_price: number | null } } | { ok: false; error: string } {
+  const textos = [f.cost, f.price, f.glass].map((t) => t.trim());
+  if (textos.some((t) => t && !montoValido(t))) return { ok: false, error: "Escribe los montos sin comas, por ejemplo 1500 o 1500.50." };
+  // Un 0 saldría como $0.00 en la carta: sin monto se deja vacío.
+  if (textos.some((t) => t && Number(t) === 0)) return { ok: false, error: "Los montos van mayores que 0; si no hay, deja el campo vacío." };
+  const [cost, bottle_price_override, glass_price] = textos.map((t) => (t ? Number(t) : null));
+  return { ok: true, value: { cost, bottle_price_override, glass_price } };
+}
 
 const clave = (s: string | null) => (s ?? "").trim().toLocaleLowerCase("es");
 

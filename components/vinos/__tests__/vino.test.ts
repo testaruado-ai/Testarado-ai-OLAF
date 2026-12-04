@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { juntarStock, partesStock, validarVino } from "../vino";
+import { juntarStock, partesStock, validarPrecios, validarVino } from "../vino";
+
+describe("validarPrecios", () => {
+  it.each(["0", "0.00"])("rechaza %s: la carta saldría en $0.00", (cero) => {
+    expect(validarPrecios({ cost: "", price: cero, glass: "" })).toEqual({ ok: false, error: "Los montos van mayores que 0; si no hay, deja el campo vacío." });
+  });
+  it("vacío es null y los montos pasan a número", () => {
+    expect(validarPrecios({ cost: " 350.50 ", price: "", glass: "180" })).toEqual({ ok: true, value: { cost: 350.5, bottle_price_override: null, glass_price: 180 } });
+  });
+  it.each(["1,500", "-5", "abc", "12.345"])("rechaza %s", (mal) => {
+    expect(validarPrecios({ cost: mal, price: "", glass: "" })).toEqual({ ok: false, error: "Escribe los montos sin comas, por ejemplo 1500 o 1500.50." });
+  });
+});
 
 describe("partes", () => {
   it("separa botellas y abierta", () => {

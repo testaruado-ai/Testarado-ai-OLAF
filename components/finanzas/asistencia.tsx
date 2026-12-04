@@ -344,7 +344,7 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
         <section className="surface" aria-labelledby="asis-semana">
           <div className="border-b border-border px-3 py-2">
             <h3 id="asis-semana" className="text-sm font-medium">Asistencias de la semana</h3>
-            <p className="text-xs text-muted-foreground">Salen solas: 7 menos faltas. Toca un número para escribir otro, por ejemplo 7.2.</p>
+            <p className="text-xs text-muted-foreground">Salen solas: 7 menos faltas. Puedes escribir el número que quieras, con decimales (por ejemplo 5.83). Los botones − y + mueven de medio en medio.</p>
           </div>
           <ul>
             {people.filter((p) => p.fixed_weekly === null).map((p) => {

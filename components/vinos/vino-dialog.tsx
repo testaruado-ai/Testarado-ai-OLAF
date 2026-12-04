@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { round2 } from "@/lib/reglas/dinero";
 import { createClient } from "@/lib/supabase/client";
 import { COLORS } from "./order-text";
 import type { Wine } from "./types";
-import { validarVino, type VinoForm } from "./vino";
+import { validarPrecios, validarVino, type PreciosForm, type VinoForm } from "./vino";
 
 const field = "h-11 text-base";
 // data-[size=default]: la variante trae h-8 y le gana a h-11
@@ -23,8 +24,12 @@ const TIPOS: Record<string, string> = { blanco: "Blanco", rosado: "Rosado", tint
 
 const vacio: VinoForm = { color: "", name: "", winery: "", grape: "" };
 const deVino = (w: Wine): VinoForm => ({ color: w.color ?? "", name: w.name, winery: w.winery ?? "", grape: w.grape ?? "" });
+// A 2 decimales: un costo leído de factura con más decimales no debe trabar el guardado.
+const txt = (n: number | null | undefined) => (n == null ? "" : String(round2(n)));
+const preciosDe = (w: Wine | null): PreciosForm => ({ cost: txt(w?.cost), price: txt(w?.bottle_price_override), glass: txt(w?.glass_price) });
 
-type Props = { restaurantId: string; wine: Wine | null; wines: Wine[]; onOpenChange: (o: boolean) => void };
+/** `isOwner`: los precios de carta y por copa son solo del dueño; el costo, de quien puede editar. */
+type Props = { restaurantId: string; wine: Wine | null; wines: Wine[]; isOwner: boolean; onOpenChange: (o: boolean) => void };
 
 export function VinoDialog({ open, ...props }: Props & { open: boolean }) {
   return (
@@ -37,9 +42,11 @@ export function VinoDialog({ open, ...props }: Props & { open: boolean }) {
 }
 
 // Se monta al abrir el diálogo y se desmonta al cerrarlo: el formulario siempre arranca limpio.
-function Cuerpo({ restaurantId, wine, wines, onOpenChange }: Props) {
+function Cuerpo({ restaurantId, wine, wines, isOwner, onOpenChange }: Props) {
   const router = useRouter();
   const [form, setForm] = useState<VinoForm>(() => (wine ? deVino(wine) : vacio));
+  const [precios, setPrecios] = useState<PreciosForm>(() => preciosDe(wine));
+  const setPrecio = (k: keyof PreciosForm) => (v: string) => setPrecios((p) => ({ ...p, [k]: v }));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -64,11 +71,23 @@ function Cuerpo({ restaurantId, wine, wines, onOpenChange }: Props) {
   async function guardar() {
     const v = validarVino(form, wines.filter((w) => w.id !== wine?.id));
     if (!v.ok) return setError(v.error);
+    const p = validarPrecios(precios);
+    if (!p.ok) return setError(p.error);
     setError("");
+    // En edición solo va el monto que se tocó: una pestaña abierta desde antes no regresa un costo o precio viejo.
+    // El jefe de barra nunca manda los precios: son del dueño.
+    const ini = preciosDe(wine);
+    const toco = (k: keyof PreciosForm) => !wine || precios[k].trim() !== ini[k];
+    const datos = {
+      ...v.value,
+      ...(toco("cost") && { cost: p.value.cost }),
+      ...(isOwner && toco("price") && { bottle_price_override: p.value.bottle_price_override }),
+      ...(isOwner && toco("glass") && { glass_price: p.value.glass_price }),
+    };
     const tabla = () => createClient().from("wines");
-    if (wine) return run(() => tabla().update(v.value).eq("id", wine.id).select("id"), () => toast.success("Vino guardado"));
+    if (wine) return run(() => tabla().update(datos).eq("id", wine.id).select("id"), () => toast.success("Vino guardado"));
     return run(
-      () => tabla().insert({ restaurant_id: restaurantId, ...v.value, on_list: false, cost: null }).select("id"),
+      () => tabla().insert({ restaurant_id: restaurantId, ...datos, on_list: false }).select("id"),
       () => toast.success("Vino agregado, fuera de carta"),
     );
   }
@@ -145,6 +164,23 @@ function Cuerpo({ restaurantId, wine, wines, onOpenChange }: Props) {
             Uva
             <Input className={field} value={form.grape} onChange={(e) => set("grape")(e.target.value)} autoComplete="off" />
           </label>
+          <label className="grid gap-1 text-sm">
+            Costo por botella
+            <Input className={field} inputMode="decimal" placeholder="Sin costo" value={precios.cost} onChange={(e) => setPrecio("cost")(e.target.value)} autoComplete="off" />
+          </label>
+          {isOwner && (
+            <>
+              <label className="grid gap-1 text-sm">
+                Precio de carta
+                <Input className={field} inputMode="decimal" placeholder="El sugerido" value={precios.price} onChange={(e) => setPrecio("price")(e.target.value)} autoComplete="off" />
+                <span className="text-xs text-muted-foreground">Vacío: se usa el sugerido por el costo.</span>
+              </label>
+              <label className="grid gap-1 text-sm">
+                Precio por copa
+                <Input className={field} inputMode="decimal" placeholder="Sin precio por copa" value={precios.glass} onChange={(e) => setPrecio("glass")(e.target.value)} autoComplete="off" />
+              </label>
+            </>
+          )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap items-center justify-between gap-2">
             {wine ? (
@@ -169,7 +205,7 @@ function Cuerpo({ restaurantId, wine, wines, onOpenChange }: Props) {
   );
 }
 
-export function AgregarVino({ restaurantId, wines }: { restaurantId: string; wines: Wine[] }) {
+export function AgregarVino({ restaurantId, wines, isOwner }: { restaurantId: string; wines: Wine[]; isOwner: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -177,7 +213,7 @@ export function AgregarVino({ restaurantId, wines }: { restaurantId: string; win
         <Plus strokeWidth={1.75} aria-hidden />
         Agregar vino
       </Button>
-      <VinoDialog restaurantId={restaurantId} wine={null} wines={wines} open={open} onOpenChange={setOpen} />
+      <VinoDialog restaurantId={restaurantId} wine={null} wines={wines} isOwner={isOwner} open={open} onOpenChange={setOpen} />
     </>
   );
 }

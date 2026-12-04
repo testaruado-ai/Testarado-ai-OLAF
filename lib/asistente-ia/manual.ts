@@ -11,7 +11,7 @@ export const MANUAL = `Para todos
 
 Packs de hoy (la franja de arriba)
 - Personas y reservaciones de Desayuno, Comida y Cena. Con un toque en cada servicio se cambian a mano.
-- "Subir captura": capturas (fotos) de las reservaciones de OpenTable (4 MB o menos); se leen, corriges y guardas. El pedido va en "Subir pedido".
+- "Subir captura de reservaciones" (solo en Inicio): fotos de OpenTable (4 MB o menos); se leen, corriges y guardas. El pedido va en "Subir pedido".
 
 Inicio [inicio]
 - El tablero de la semana; se actualiza solo.
@@ -77,10 +77,10 @@ Barra [barra]
 - Cuenta y pide el jefe de barra o el dueño; el personal de barra solo ve.
 
 Vinos [vinos]
-- "Agregar vino": nombre, bodega, uva y tipo. Un vino nuevo queda fuera de carta hasta que lo pongas "En carta". Uno que ya tiene pedidos no se puede quitar: se deja fuera de carta.
-- Cada vino muestra botellas, la abierta, precio por copa y costo. "Usar $…" pone como precio de carta el sugerido: el costo por 3 si cuesta menos de $800, si no por 2.5, más IVA.
+- "Agregar vino" o el lápiz: nombre, bodega, uva, tipo y costo; el dueño también pone precio de carta (vacío = el sugerido) y por copa. Uno nuevo queda fuera de carta hasta ponerlo "En carta". Con pedidos no se quita: se deja fuera de carta.
+- Cada vino muestra botellas, la abierta, precio por copa y costo. "Usar $…" pone el precio sugerido: costo por 3 si cuesta menos de $800, si no por 2.5, más IVA.
 - "Copiar carta para el punto de venta": la carta lista para pasarla a la caja.
-- "Subir factura": foto o PDF (4 MB o menos). La plataforma la lee, revisas y "Guardar": suma las botellas y, si ese vino venía en un pedido, lo da por recibido.
+- "Subir factura": foto o PDF (4 MB o menos). Se lee, revisas y "Guardar": suma las botellas y, si ese vino venía en un pedido, lo da por recibido.
 - Pedido al proveedor: en "Vinos" eliges cuántas botellas; en "Pedido", "Guardar pedido" (sale el PDF para WhatsApp, compartir o descargar) o "Copiar"; en "Historial", cuando llega, "Recibir" y las botellas se suman solas.
 - Si un pedido de vino no llega, a las 10 de la mañana avisa al dueño y al jefe de barra.
 - El jefe de barra edita y pide; el personal de barra solo ve.
@@ -96,7 +96,7 @@ Caja [caja]
 Finanzas [finanzas]
 - El cierre de la semana, solo del dueño. Arriba eliges la semana. Cuatro partes, cada una con su resumen y su color: Venta, Asistencia, Pagar y Reporte.
 - Venta: cada día con efectivo, propina en efectivo, tarjeta, total y bebidas (opcional). Se llena sola con los cortes aprobados y se puede corregir.
-- Asistencia: a cada persona, cada día, 1 (completo), ½ o 0. Las marcas del QR traen sus avisos y el dueño decide "Está bien" o lo cambia. "Llenar con el horario" llena los días sin asistencia hasta hoy con los turnos. Las asistencias y los puntos de propina de la semana salen solos; se toca el número para escribir otro y "Volver al cálculo" lo regresa.
+- Asistencia: a cada persona, cada día, 1 (completo), ½ o 0. Las marcas del QR traen sus avisos y el dueño decide "Está bien" o lo cambia. "Llenar con el horario" llena los días sin asistencia hasta hoy con los turnos. Las asistencias y los puntos de propina de la semana salen solos; se escribe otro número, con decimales, y "Volver al cálculo" lo regresa.
 - Pagar: cada persona con su nómina, su propina y el total. La nómina se paga el domingo: se palomea "Nómina". La propina de esa semana se paga el martes siguiente: se palomea "Propina" (solo después de la nómina) y se calcula con los datos de ese momento. Al marcarla, a la persona le llega su recibo para firmar.
 - "Agregar descuento" (motivo y monto) se resta de la propina. Si falta la venta de algún día, sale "Propina provisional".
 - "Equipo": sueldo mensual o pago fijo semanal, puntos fijos de propina, si recibe propina, "Agregar persona" y "Dar de baja".

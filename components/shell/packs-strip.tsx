@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { usePathname } from "next/navigation";
 import { ChevronRight, LoaderCircle, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -54,6 +55,8 @@ export function PacksStrip({
 }) {
   // shortcut: `day` se fija al cargar; si la pagina queda abierta pasada la medianoche, sigue mostrando ayer hasta recargar.
   const [packs, setPacks] = useState<Pack[]>(initial);
+  // El botón de subir solo sale en Inicio: en las demás pantallas se confundía con "Subir pedido".
+  const enInicio = usePathname() === `/${slug}/inicio`;
 
   const put = (row: Pack) => setPacks((prev) => [...prev.filter((p) => p.service !== row.service), row]);
 
@@ -108,6 +111,7 @@ export function PacksStrip({
       </p>
       {canEdit && (
         <SubirCaptura
+          conBoton={enInicio}
           restaurantId={restaurantId}
           userId={userId}
           slug={slug}
