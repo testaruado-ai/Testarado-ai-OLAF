@@ -9,7 +9,7 @@ import { dateEs, num } from "@/lib/format";
 import { forgotten, learn, MIN_WEEKS, outliers } from "@/lib/reglas/pedido";
 import { MAX_PDF } from "@/app/api/pedido/leer-barra/reglas";
 import { createClient } from "@/lib/supabase/client";
-import { ACEPTA, tipoLegible } from "@/lib/archivos";
+import { ACEPTA, fotoDirecta, tipoLegible } from "@/lib/archivos";
 import { reducirFoto } from "@/components/tareas/foto";
 import { filasDesdeIA, matchRows, parseLista, toPdfItems, type Match, type PdfItem } from "./lista-pdf";
 import { TONES } from "./tones";
@@ -80,8 +80,9 @@ export function SubirPdf({
 
   /** Lo lee la IA: el inventario de barra, una foto, un .md o un PDF con otro formato. Devuelve las filas o el error. */
   async function leerConIA(file: File, tipo: string): Promise<Match[] | string> {
-    const reducir = tipo.startsWith("image/") && file.size > MAX_PDF;
-    const archivo = reducir ? await reducirFoto(file, 2000) : new Blob([file], { type: tipo });
+    const reducir = tipo.startsWith("image/") && (file.size > MAX_PDF || !fotoDirecta(file));
+    const archivo = reducir ? await reducirFoto(file, 2000).catch(() => null) : new Blob([file], { type: tipo });
+    if (!archivo) return "No se pudo abrir esa foto. Tómala de nuevo o envíala como JPG.";
     if (archivo.size > MAX_PDF) return "Sube un archivo de 4 MB o menos.";
     const body = new FormData();
     body.set("slug", slug);

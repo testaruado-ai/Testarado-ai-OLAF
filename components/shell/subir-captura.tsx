@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { FileText, LoaderCircle, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { reducirFoto } from "@/components/tareas/foto";
@@ -9,8 +10,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { PdfReady } from "@/components/vinos/pdf-ready";
 import { MAX_ARCHIVO } from "@/app/api/packs/leer-captura/reglas";
+import { fotoDirecta } from "@/lib/archivos";
 import { dateEs } from "@/lib/format";
 import type { Reserva } from "@/lib/ia/tipos";
+import { todayIso } from "@/lib/reglas/semana";
 import { createClient } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/supabase/types";
 import type { Brand } from "@/lib/tenant";
@@ -40,8 +43,10 @@ export function SubirCaptura({
   conBoton: boolean;
   onGuardado: (rows: Pick<Tables<"packs">, "service" | "people" | "reservations" | "updated_at">[]) => void;
 }) {
+  const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [filas, setFilas] = useState<Reserva[] | null>(null);
+  const [dia, setDia] = useState(day); // el día al leer la captura: es el que enseña el diálogo
   const [leyendo, setLeyendo] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -50,11 +55,14 @@ export function SubirCaptura({
   // Una captura: sus reservaciones, o el mensaje de error para Andrés.
   async function leerUna(f: File): Promise<Reserva[] | string> {
     // Las capturas largas se vuelven ilegibles al reducirlas: solo se reduce si pesa de más.
-    const archivo: Blob = f.size <= MAX_ARCHIVO ? f : await reducirFoto(f, 2000);
+    // Otra foto (HEIC, HEIF) también pasa por aquí: sale en JPEG, que es lo que lee el servidor.
+    const directa = fotoDirecta(f) && f.size <= MAX_ARCHIVO;
+    const archivo: Blob | null = directa ? f : await reducirFoto(f, 2000).catch(() => null);
+    if (!archivo) return "No se pudo abrir esa imagen. Tómala de nuevo o envíala como JPG.";
     if (archivo.size > MAX_ARCHIVO) return "Sube imágenes de 4 MB o menos.";
     const body = new FormData();
     body.set("slug", slug);
-    body.set("archivo", archivo, f.size <= MAX_ARCHIVO ? f.name : "captura.jpg");
+    body.set("archivo", archivo, directa ? f.name : "captura.jpg");
     const res = await fetch("/api/packs/leer-captura", { method: "POST", body });
     if (res.redirected) return "Tu sesión se cerró. Vuelve a entrar.";
     const json = await res.json().catch(() => null);
@@ -70,6 +78,7 @@ export function SubirCaptura({
       if (error) return void toast.error(error);
       const todas = juntarReservas(leidas as Reserva[][]);
       if (!todas.length) return void toast(fs.length > 1 ? "No encontré reservaciones en esas capturas." : "No encontré reservaciones en esa captura.");
+      setDia(todayIso(new Date(), timezone));
       setFilas(todas);
     } catch {
       toast.error("No se pudo leer el archivo. Intenta de nuevo.");
@@ -85,12 +94,14 @@ export function SubirCaptura({
 
   async function guardar() {
     if (guardando || malas || !activos.length) return; // candado
+    // La app pudo quedar abierta desde ayer: se guarda en el día de hoy, no en el que tenía la pantalla al cargar.
+    const hoy = todayIso(new Date(), timezone);
     setGuardando(true);
     try {
       const { data, error } = await createClient()
         .from("packs")
         .upsert(
-          activos.map((service) => ({ restaurant_id: restaurantId, day, service, people: r[service].personas, reservations: r[service].reservaciones, updated_by: userId })),
+          activos.map((service) => ({ restaurant_id: restaurantId, day: hoy, service, people: r[service].personas, reservations: r[service].reservaciones, updated_by: userId })),
           { onConflict: "restaurant_id,day,service" },
         )
         .select(COLUMNS);
@@ -98,6 +109,7 @@ export function SubirCaptura({
       onGuardado(data);
       toast("Packs de hoy actualizados.");
       setFilas(null);
+      if (hoy !== day) router.refresh(); // la pantalla venía de ayer: la franja se arma otra vez con el día de hoy
     } catch {
       toast.error("No se pudo guardar. Intenta de nuevo.");
     } finally {
@@ -110,7 +122,7 @@ export function SubirCaptura({
     try {
       // react-pdf se carga solo aqui para no entrar al bundle inicial.
       const { reservasPdfFile } = await import("./reservas-pdf");
-      setFile(await reservasPdfFile({ restaurant: restaurant.name, brand: restaurant.brand, dia: day, resumen: r, timezone }));
+      setFile(await reservasPdfFile({ restaurant: restaurant.name, brand: restaurant.brand, dia, resumen: r, timezone }));
     } catch {
       toast.error("No se pudo crear el PDF. Intenta de nuevo.");
     }
@@ -141,7 +153,7 @@ export function SubirCaptura({
         <DialogContent className="glass max-h-[90dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Captura de reservaciones</DialogTitle>
-            <DialogDescription>Lo leyó la IA: revisa antes de guardar. Reservaciones del {dateEs(day)}.</DialogDescription>
+            <DialogDescription>Lo leyó la IA: revisa antes de guardar. Reservaciones del {dateEs(dia)}.</DialogDescription>
           </DialogHeader>
           {SERVICIOS.map((s) => {
             const idx = (filas ?? []).flatMap((x, i) => {
@@ -173,7 +185,7 @@ export function SubirCaptura({
           </div>
         </DialogContent>
       </Dialog>
-      {file && <PdfReady file={file} title="Reservaciones listas" whatsapp={`Reservaciones del ${dateEs(day)}`} onClose={() => setFile(null)} />}
+      {file && <PdfReady file={file} title="Reservaciones listas" whatsapp={`Reservaciones del ${dateEs(dia)}`} onClose={() => setFile(null)} />}
     </>
   );
 }

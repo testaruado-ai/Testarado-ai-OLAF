@@ -67,6 +67,48 @@ describe("generarJSON", () => {
     log.mockRestore();
   });
 
+  const ok = (obj: unknown) => ({ ok: true, status: 200, json: async () => ({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(obj) }] } }] }) });
+
+  it("si Google no contesta a tiempo o falla de su lado, reintenta una vez y sale", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const sinRespuesta = vi.fn().mockRejectedValueOnce(new DOMException("timeout", "TimeoutError")).mockResolvedValueOnce(ok({ a: 1 }));
+    vi.stubGlobal("fetch", sinRespuesta);
+    await expect(generarJSON([], {})).resolves.toEqual({ a: 1 });
+    expect(sinRespuesta).toHaveBeenCalledTimes(2);
+    const saturado = vi.fn().mockResolvedValueOnce({ ok: false, status: 503 }).mockResolvedValueOnce(ok({ b: 2 }));
+    vi.stubGlobal("fetch", saturado);
+    await expect(generarJSON([], {})).resolves.toEqual({ b: 2 });
+    expect(saturado).toHaveBeenCalledTimes(2);
+    expect(log).not.toHaveBeenCalled(); // al final salió: no hay nada que registrar
+    log.mockRestore();
+  });
+
+  it("si los dos intentos fallan, lanza fallo tras 2 llamadas y registra una sola línea", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const caido = vi.fn().mockResolvedValue({ ok: false, status: 503 });
+    vi.stubGlobal("fetch", caido);
+    await expect(generarJSON([], {})).rejects.toMatchObject({ tipo: "fallo" });
+    expect(caido).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledExactlyOnceWith("gemini", 503);
+    const mudo = vi.fn().mockRejectedValue(new DOMException("timeout", "TimeoutError"));
+    vi.stubGlobal("fetch", mudo);
+    await expect(generarJSON([], {})).rejects.toMatchObject({ tipo: "fallo" });
+    expect(mudo).toHaveBeenCalledTimes(2);
+    log.mockRestore();
+  });
+
+  it("un error de la petición (400) no se reintenta", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    const f = vi.fn().mockResolvedValue({ ok: false, status: 400 });
+    vi.stubGlobal("fetch", f);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(generarJSON([], {})).rejects.toMatchObject({ tipo: "fallo" });
+    expect(f).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+  });
+
   it("regresa el JSON y manda la configuración correcta", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test-key");
     const f = vi.fn().mockResolvedValue({

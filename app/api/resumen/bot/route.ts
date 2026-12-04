@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireModule } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 45; // más que los 30 s de espera a Gemini
+export const maxDuration = 60; // más que la espera a Gemini con su reintento (30 s + 25 s)
 
 // Súbela al cambiar sistemaBot o ESQUEMA_BOT.
 const VERSION = "v5:";

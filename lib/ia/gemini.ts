@@ -28,26 +28,32 @@ export async function generarJSON<T>(
   const llave = process.env.GEMINI_API_KEY;
   if (!llave) throw new IAError("sin-llave");
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
-      {
+    // undefined no entra al JSON: sin opciones, el cuerpo es el mismo de antes.
+    const body = JSON.stringify({
+      systemInstruction: opts.system ? { parts: [{ text: opts.system }] } : undefined,
+      contents: [{ parts }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema,
+        maxOutputTokens: opts.maxTokens,
+        mediaResolution: opts.mediaResolution,
+        thinkingConfig: { thinkingLevel: "low" },
+      },
+    });
+    // Un reintento si Google no contesta a tiempo o falla de su lado (429 o 5xx): pasa de vez en cuando y a la segunda sale
+    // (4 dic: 2 de 13 lecturas se colgaron más de 20 s). El primer intento conserva sus 30 s; con 25 s del segundo
+    // caben en los 60 s de maxDuration de las rutas.
+    let res: Response | null = null;
+    for (const ms of [30_000, 25_000]) {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": llave },
-        // undefined no entra al JSON: sin opciones, el cuerpo es el mismo de antes.
-        body: JSON.stringify({
-          systemInstruction: opts.system ? { parts: [{ text: opts.system }] } : undefined,
-          contents: [{ parts }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseSchema,
-            maxOutputTokens: opts.maxTokens,
-            mediaResolution: opts.mediaResolution,
-            thinkingConfig: { thinkingLevel: "low" },
-          },
-        }),
-        signal: AbortSignal.timeout(30_000),
-      },
-    );
+        body,
+        signal: AbortSignal.timeout(ms),
+      }).catch(() => null);
+      if (res && res.status !== 429 && res.status < 500) break;
+    }
+    if (!res) throw new Error("red");
     if (!res.ok) {
       console.error("gemini", res.status); // solo el codigo: el cuerpo de Google no se registra
       throw new Error("http");

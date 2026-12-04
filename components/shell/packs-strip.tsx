@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ChevronRight, LoaderCircle, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { dateEs } from "@/lib/format";
 import { useRealtime } from "@/lib/realtime";
+import { todayIso } from "@/lib/reglas/semana";
 import { createClient } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/supabase/types";
 import type { Brand } from "@/lib/tenant";
@@ -53,8 +54,15 @@ export function PacksStrip({
   canEdit: boolean;
   initial: Pack[];
 }) {
-  // shortcut: `day` se fija al cargar; si la pagina queda abierta pasada la medianoche, sigue mostrando ayer hasta recargar.
+  // `day` se fija al cargar. Si la app queda abierta pasada la medianoche: al volver se pide la pantalla otra vez,
+  // el layout manda el día nuevo y aquí se reinician los packs; lo que se guarde va siempre al día de hoy.
+  const router = useRouter();
   const [packs, setPacks] = useState<Pack[]>(initial);
+  const [visto, setVisto] = useState(day);
+  if (visto !== day) {
+    setVisto(day);
+    setPacks(initial);
+  }
   // El botón de subir solo sale en Inicio: en las demás pantallas se confundía con "Subir pedido".
   const enInicio = usePathname() === `/${slug}/inicio`;
 
@@ -70,6 +78,7 @@ export function PacksStrip({
     },
     // Al volver o reconectar: se reemplazan con lo que hay en la base.
     async () => {
+      if (todayIso(new Date(), timezone) !== day) router.refresh();
       const { data } = await createClient().from("packs").select(COLUMNS).eq("restaurant_id", restaurantId).eq("day", day);
       if (data) setPacks(data);
     },
@@ -90,16 +99,18 @@ export function PacksStrip({
             pack={packs.find((p) => p.service === s.key) ?? { service: s.key, people: 0, reservations: 0, updated_at: "" }}
             canEdit={canEdit}
             onSave={async (people, reservations) => {
+              const hoy = todayIso(new Date(), timezone);
               const { data, error } = await createClient()
                 .from("packs")
                 .upsert(
-                  { restaurant_id: restaurantId, day, service: s.key, people, reservations, updated_by: userId },
+                  { restaurant_id: restaurantId, day: hoy, service: s.key, people, reservations, updated_by: userId },
                   { onConflict: "restaurant_id,day,service" },
                 )
                 .select(COLUMNS)
                 .single();
               if (error || !data) return false;
               put(data);
+              if (hoy !== day) router.refresh();
               return true;
             }}
             day={day}
