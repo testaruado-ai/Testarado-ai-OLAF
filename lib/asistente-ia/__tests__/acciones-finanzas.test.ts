@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectedDays } from "@/lib/reglas/nomina";
-import { netPool, tipPool } from "@/lib/reglas/propinas";
+import { cardFee, netPool, tipPool } from "@/lib/reglas/propinas";
 import { weekTotals } from "@/lib/reglas/ventas";
 import { payRows, weekPeople } from "@/components/finanzas/cierre";
 import { pointKey, type Person } from "@/components/finanzas/types";
@@ -208,8 +208,9 @@ describe("pago", () => {
     const staff: Person[] = staffDb.map((p) => ({ ...p, monthly_salary: Number(p.monthly_salary), fixed_weekly: p.fixed_weekly === null ? null : Number(p.fixed_weekly), tip_offset: Number(p.tip_offset) }));
     const points = Object.fromEntries(att.map((a) => [pointKey(a.staff_id, a.day), Number(a.points)]));
     const sales = Object.fromEntries(ventas.map((s) => [s.day, { day: s.day, cash: Number(s.cash), cash_tips: Number(s.cash_tips), debit: Number(s.debit), credit: Number(s.credit) }]));
-    const weekSale = weekTotals(DIAS.map((d) => sales[d] ?? { day: d, cash: 0, cash_tips: 0, debit: 0, credit: 0 })).total;
-    const pool = netPool(tipPool(weekSale, 0.05), [100]);
+    // Como la pantalla: la bolsa sale del ingreso (venta y propinas) menos la comisión de Ajustes (2.49 % si no hay otra).
+    const ingreso = weekTotals(DIAS.map((d) => sales[d] ?? { day: d, cash: 0, cash_tips: 0, debit: 0, credit: 0 })).ingreso;
+    const pool = netPool(tipPool(ingreso, 0.05, cardFee({})), [100]);
     const people = weekPeople(staff, points, DIAS, paid.map((p) => p.staff_id));
     const expected = expectedDays(shifts, (d) => d !== "2026-11-23", "2026-11-27");
     return { pool, ...payRows({ people, points, days: DIAS, pool, paid, expected, ajuste: { s2: 0.5 }, rest: 0, tipAjuste: { s2: 1 } }) };

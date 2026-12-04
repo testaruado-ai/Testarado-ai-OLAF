@@ -17,7 +17,9 @@ export type NominaPdfProps = {
   tipPct: number;
   pointValue: number;
   totalPoints: number;
-  weekSale: number;
+  /** Venta y propinas de la semana: la base de la bolsa. */
+  ingreso: number;
+  fee?: number;
 };
 
 const MUTED = "#6B6860";
@@ -53,7 +55,7 @@ const s = StyleSheet.create({
 const W = { name: 160, area: 80, days: 42, money: 80 }; // 522 pt + 8 de relleno caben en 532
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
-export function NominaPdf({ restaurant, brand, days, rows, totals, pool, grossPool = pool, deductions = 0, tipPct, pointValue, totalPoints, weekSale }: NominaPdfProps) {
+export function NominaPdf({ restaurant, brand, days, rows, totals, pool, grossPool = pool, deductions = 0, tipPct, pointValue, totalPoints, ingreso, fee }: NominaPdfProps) {
   const when = weekWhen(days);
   const letterhead = [brand.address, brand.phone, brand.email].filter(Boolean).join(" · ");
   const tot: [string, number][] = [["Total nómina", totals.nomina], ["Total propinas", totals.propina], ["Total a pagar", totals.total]];
@@ -101,7 +103,7 @@ export function NominaPdf({ restaurant, brand, days, rows, totals, pool, grossPo
               <Text style={s.totalValue}>{money(v)}</Text>
             </View>
           ))}
-          <Text style={s.bolsa}>{bolsaLine({ tipPct, weekSale, gross: grossPool, deductions, net: pool, totalPoints, pointValue })}</Text>
+          <Text style={s.bolsa}>{bolsaLine({ tipPct, fee, ingreso, gross: grossPool, deductions, net: pool, totalPoints, pointValue })}</Text>
         </View>
       </Page>
     </Document>

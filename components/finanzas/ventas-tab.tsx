@@ -7,12 +7,17 @@ import { round2 } from "@/lib/reglas/dinero";
 import { cashWithTips, daySale, weekTotals, type SaleDay } from "@/lib/reglas/ventas";
 import { isoWeekday } from "./types";
 
-type Field = "cash" | "cash_tips" | "debit" | "credit" | "bebidas";
+type Field = "cash" | "cash_tips" | "debit" | "credit" | "debit_tips" | "credit_tips" | "bebidas";
 const FIELDS: { key: Field; label: string }[] = [
   { key: "cash", label: "Ingreso" },
   { key: "cash_tips", label: "Propina" },
   { key: "debit", label: "Débito" },
   { key: "credit", label: "Crédito" },
+];
+// Propina con tarjeta (Corte X): entra a la bolsa de propina, no a la venta.
+const PROPINAS: { key: Field; label: string }[] = [
+  { key: "debit_tips", label: "Prop. débito" },
+  { key: "credit_tips", label: "Prop. crédito" },
 ];
 const BEBIDAS = { key: "bebidas", label: "Bebidas" } as const;
 const BEBIDAS_MAYOR = "La venta de bebidas no puede ser mayor que la venta del día";
@@ -57,6 +62,7 @@ export function VentasTab({ restaurantId, days, sales, closedWeekdays, onSaved }
   const rows = days.map((d) => sales[d] ?? empty(d));
   const t = weekTotals(rows);
   const sum = (f: "debit" | "credit") => round2(rows.reduce((a, r) => a + r[f], 0));
+  const tips = (f: "debit_tips" | "credit_tips") => round2(rows.reduce((a, r) => a + (r[f] ?? 0), 0));
   const isClosed = (d: string) => closedWeekdays.includes(isoWeekday(d));
   const totEf = round2(t.cash + t.cashTips);
 
@@ -84,7 +90,7 @@ export function VentasTab({ restaurantId, days, sales, closedWeekdays, onSaved }
 
   return (
     <div className="grid gap-4">
-      <p className="text-xs text-muted-foreground">Bebidas (opcional). Wansoft: la parte de bebidas de la venta del día, con IVA. Sirve para el costo de alimentos y de bebidas.</p>
+      <p className="text-xs text-muted-foreground">Bebidas (opcional). Wansoft: la parte de bebidas de la venta del día, con IVA. Sirve para el costo de alimentos y de bebidas. La propina con tarjeta (Wansoft: Propina por forma de pago) no es venta: cuenta para la bolsa de propina.</p>
       <div className="surface hidden overflow-x-auto md:block">
         <table className="w-full text-sm">
           <thead className="text-xs text-muted-foreground">
@@ -94,11 +100,12 @@ export function VentasTab({ restaurantId, days, sales, closedWeekdays, onSaved }
               <th rowSpan={2} className="px-3 py-2 text-right font-medium">Tot. Ef.</th>
               <th colSpan={2} className="px-3 pt-2 font-medium">Tarjeta</th>
               <th rowSpan={2} className="px-3 py-2 text-right font-medium">Tot. Tj.</th>
+              <th colSpan={2} className="px-3 pt-2 font-medium">Propina con tarjeta</th>
               <th rowSpan={2} className="px-3 py-2 text-right font-medium">Total día</th>
               <th rowSpan={2} className="px-3 py-2 text-right font-medium">Bebidas</th>
             </tr>
             <tr className="border-b border-border">
-              {FIELDS.map((f) => (
+              {[...FIELDS, ...PROPINAS].map((f) => (
                 <th key={f.key} className="px-3 pb-2 text-right font-medium">{f.label}</th>
               ))}
             </tr>
@@ -108,7 +115,7 @@ export function VentasTab({ restaurantId, days, sales, closedWeekdays, onSaved }
               isClosed(r.day) ? (
                 <tr key={r.day} className="border-b border-border text-muted-foreground">
                   <td className="px-3 py-2 whitespace-nowrap capitalize">{dateEs(r.day)}</td>
-                  <td colSpan={8} className="px-3 py-2 text-center">Cerrado</td>
+                  <td colSpan={10} className="px-3 py-2 text-center">Cerrado</td>
                 </tr>
               ) : (
                 <tr key={r.day} className="border-b border-border">
@@ -119,6 +126,8 @@ export function VentasTab({ restaurantId, days, sales, closedWeekdays, onSaved }
                   <td className="px-2 py-1.5">{cell(r, FIELDS[2])}</td>
                   <td className="px-2 py-1.5">{cell(r, FIELDS[3])}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{money(card(r))}</td>
+                  <td className="px-2 py-1.5">{cell(r, PROPINAS[0])}</td>
+                  <td className="px-2 py-1.5">{cell(r, PROPINAS[1])}</td>
                   <td className="px-3 py-2 text-right font-medium tabular-nums">{money(daySale(r))}</td>
                   <td className="px-2 py-1.5">{cell(r, BEBIDAS)}</td>
                 </tr>
@@ -134,6 +143,8 @@ export function VentasTab({ restaurantId, days, sales, closedWeekdays, onSaved }
               <td className="px-3 py-3 text-right tabular-nums">{money(sum("debit"))}</td>
               <td className="px-3 py-3 text-right tabular-nums">{money(sum("credit"))}</td>
               <td className="px-3 py-3 text-right tabular-nums">{money(t.card)}</td>
+              <td className="px-3 py-3 text-right tabular-nums">{money(tips("debit_tips"))}</td>
+              <td className="px-3 py-3 text-right tabular-nums">{money(tips("credit_tips"))}</td>
               <td className="px-3 py-3 text-right tabular-nums">{money(t.total)}</td>
               <td className="px-3 py-3 text-right tabular-nums">{money(totBebidas)}</td>
             </tr>
@@ -150,7 +161,7 @@ export function VentasTab({ restaurantId, days, sales, closedWeekdays, onSaved }
             ) : (
               <>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  {[...FIELDS, BEBIDAS].map((f) => (
+                  {[...FIELDS, ...PROPINAS, BEBIDAS].map((f) => (
                     <label key={f.key} className="grid gap-1 text-xs text-muted-foreground">
                       {f.label}
                       {cell(r, f)}

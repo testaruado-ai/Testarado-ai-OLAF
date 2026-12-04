@@ -3,6 +3,7 @@ import { FacturaCardButton } from "@/components/marca/factura-card-button";
 import { AsistenciaForm, FiscalForm, GastosForm, PropinaForm } from "@/components/finanzas/settings-form";
 import { PageHeader } from "@/components/shell/page-header";
 import { CATEGORIAS_OMISION } from "@/lib/caja";
+import { cardFee } from "@/lib/reglas/propinas";
 import { asistenciaCfg } from "@/lib/reglas/asistencia";
 import { createClient } from "@/lib/supabase/server";
 import { requireModule, type Role } from "@/lib/tenant";
@@ -33,7 +34,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
         </div>
         <div className="grid gap-6">
           <PropinaForm
-            restaurantId={restaurant.id} tipPct={settings.tip_pct} wineStep={settings.wine_rounding_step}
+            restaurantId={restaurant.id} tipPct={settings.tip_pct} cardFeePct={cardFee(settings)} wineStep={settings.wine_rounding_step}
             faltaDescanso={settings.falta_descanso ?? false}
             openDays={7 - settings.closed_weekdays.length}
           />

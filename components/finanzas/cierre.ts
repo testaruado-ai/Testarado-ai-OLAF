@@ -175,9 +175,9 @@ export function payRows(input: { people: Person[]; points: Points; days: string[
 /** Filas de Pagar de una semana, igual que Finanzas: bolsa neta de la venta y payRows con lo esperado hasta `today`. Pantalla y asistente. */
 export function pagoSemana(i: {
   staff: Person[]; sales: SaleDay[]; points: Points; shifts: Mark[]; paid: Paid[]; ajuste: Record<string, number>; tipAjuste: Record<string, number>;
-  deductions: number[]; days: string[]; today: string; closed: (day: string) => boolean; tipPct: number; rest: number;
+  deductions: number[]; days: string[]; today: string; closed: (day: string) => boolean; tipPct: number; rest: number; fee?: number;
 }) {
-  const pool = netPool(tipPool(weekTotals(i.sales.filter((s) => i.days.includes(s.day))).total, i.tipPct), i.deductions);
+  const pool = netPool(tipPool(weekTotals(i.sales.filter((s) => i.days.includes(s.day))).ingreso, i.tipPct, i.fee), i.deductions);
   const people = weekPeople(i.staff, i.points, i.days, i.paid.map((p) => p.staff_id));
   const expected = expectedDays(i.shifts, (d) => !i.closed(d), i.today);
   return { pool, ...payRows({ people, points: i.points, days: i.days, pool, paid: i.paid, expected, ajuste: i.ajuste, rest: i.rest, tipAjuste: i.tipAjuste }) };
@@ -247,7 +247,9 @@ export function nominaFileName(restaurant: string, weekIso: string, prefix: "Nom
 }
 
 /** Linea de la bolsa (Pagar y PDF): la parte de descuentos solo sale si hay. */
-export function bolsaLine(i: { tipPct: number; weekSale: number; gross: number; deductions: number; net: number; totalPoints: number; pointValue: number }): string {
+export function bolsaLine(i: { tipPct: number; fee?: number; ingreso: number; gross: number; deductions: number; net: number; totalPoints: number; pointValue: number }): string {
   const desc = i.deductions > 0 ? ` − descuentos ${money(i.deductions)} = ${money(i.net)}` : "";
-  return `Bolsa ${Math.round(i.tipPct * 1000) / 10}% de ${money(i.weekSale)} = ${money(i.gross)}${desc} · ${num(i.totalPoints)} puntos · ${money(i.pointValue)} el punto`;
+  // Con comisión se ve la cuenta de Andrés: ingreso − comisión, y de eso el porcentaje.
+  const base = i.fee ? `${money(round2(i.ingreso * (1 - i.fee)))} (ingreso ${money(i.ingreso)} − ${Math.round(i.fee * 10000) / 100}% de comisión)` : money(i.ingreso);
+  return `Bolsa ${Math.round(i.tipPct * 1000) / 10}% de ${base} = ${money(i.gross)}${desc} · ${num(i.totalPoints)} puntos · ${money(i.pointValue)} el punto`;
 }

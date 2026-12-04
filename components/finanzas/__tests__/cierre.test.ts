@@ -265,13 +265,23 @@ describe("equipo y pdf", () => {
 });
 
 describe("bolsaLine", () => {
-  const base = { tipPct: 0.1, weekSale: 10000, gross: 1000, deductions: 0, net: 1000, totalPoints: 10, pointValue: 100 };
+  const base = { tipPct: 0.1, ingreso: 10000, gross: 1000, deductions: 0, net: 1000, totalPoints: 10, pointValue: 100 };
   test("sin descuentos no los menciona", () => {
     expect(bolsaLine(base)).not.toContain("descuentos");
   });
   test("con descuentos muestra bruta, descuentos y neta", () => {
     const t = bolsaLine({ ...base, deductions: 400, net: 600 });
     expect(t).toContain("= $1,000.00 − descuentos $400.00 = $600.00 · 10 puntos");
+  });
+  test("con comisión muestra la cuenta de Andrés completa", () => {
+    expect(bolsaLine({ tipPct: 0.12, fee: 0.0249, ingreso: 100000, gross: 11701.2, deductions: 0, net: 11701.2, totalPoints: 28, pointValue: 417.9 })).toBe(
+      "Bolsa 12% de $97,510.00 (ingreso $100,000.00 − 2.49% de comisión) = $11,701.20 · 28 puntos · $417.90 el punto",
+    );
+  });
+  test("pagoSemana: la bolsa sale del ingreso con propinas menos la comisión", () => {
+    const sales = [{ day: semana[1], cash: 0, cash_tips: 0, debit: 3950, credit: 6190, debit_tips: 395, credit_tips: 700.55 }];
+    const s = pagoSemana({ staff: [], sales, points: {}, shifts: [], paid: [], ajuste: {}, tipAjuste: {}, deductions: [], days: semana, today: semana[6], closed: () => false, tipPct: 0.12, rest: 0, fee: 0.0249 });
+    expect(s.pool).toBe(1314.69); // 11,235.55 × 0.9751 × 0.12
   });
 });
 

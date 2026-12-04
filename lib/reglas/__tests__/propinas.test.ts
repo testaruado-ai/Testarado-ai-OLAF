@@ -1,8 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { netPool, tipPool, tipShares } from "../propinas";
+import { cardFee, netPool, tipPool, tipShares } from "../propinas";
 
 describe("propinas", () => {
   test("tipPool", () => expect(tipPool(121642.27, 0.1)).toBe(12164.23));
+  // Llamada del 3 dic: del ingreso total se quita la comisión de la terminal y de lo que queda sale el 12 %.
+  test("fórmula de Andrés: $100,000 − 2.49 % = $97,510; por 12 % = $11,701.20", () => expect(tipPool(100000, 0.12, 0.0249)).toBe(11701.2));
+  test("cardFee: 2.49 % si Ajustes no trae otra; 0 es un valor", () => {
+    expect([cardFee({}), cardFee({ card_fee_pct: 0.03 }), cardFee({ card_fee_pct: 0 })]).toEqual([0.0249, 0.03, 0]);
+  });
   test("tipShares reparte por puntos", () => {
     const r = tipShares(1000, [{ id: "a", points: 3 }, { id: "b", points: 1 }]);
     expect(r.pointValue).toBe(250);

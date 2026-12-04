@@ -15,7 +15,9 @@ const CAMPOS = [
   ["cash", "Efectivo", "Wansoft: Ventas por forma de pago › Efectivo"],
   ["cash_tips", "Propina en efectivo", "Wansoft: Propina por forma de pago › Efectivo"],
   ["debit", "Débito", "Wansoft: Ventas por forma de pago › Tarjeta de débito (sin propina)"],
+  ["debit_tips", "Propina débito", "Wansoft: Propina por forma de pago › Tarjeta de débito (0 si no hubo)"],
   ["credit", "Crédito", "Wansoft: Ventas por forma de pago › Tarjeta de crédito (sin propina)"],
+  ["credit_tips", "Propina crédito", "Wansoft: Propina por forma de pago › Tarjeta de crédito (0 si no hubo)"],
   ["bebidas", "Venta de bebidas (opcional)", "Wansoft: la parte de bebidas de la venta del día, con IVA"],
 ] as const;
 type Campo = (typeof CAMPOS)[number][0];
@@ -25,7 +27,9 @@ const texto = (c?: Corte) => ({
   cash: c ? String(c.cash) : "",
   cash_tips: c ? String(c.cash_tips) : "",
   debit: c ? String(c.debit) : "",
+  debit_tips: c ? String(c.debit_tips ?? 0) : "",
   credit: c ? String(c.credit) : "",
+  credit_tips: c ? String(c.credit_tips ?? 0) : "",
   bebidas: c?.bebidas == null ? "" : String(c.bebidas),
 });
 
@@ -91,6 +95,8 @@ export function CorteForm({
         p_cash_tips: Number(montos.cash_tips.trim()),
         p_debit: Number(montos.debit.trim()),
         p_credit: Number(montos.credit.trim()),
+        p_credit_tips: Number(montos.credit_tips.trim()),
+        p_debit_tips: Number(montos.debit_tips.trim()),
         p_nota: nota.trim() || null,
         p_foto: path,
         p_bebidas: bebidas,

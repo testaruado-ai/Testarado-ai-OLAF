@@ -32,17 +32,21 @@ async function guardarAjustes(restaurantId: string, cambio: (actual: Settings) =
 export function PropinaForm({
   restaurantId,
   tipPct,
+  cardFeePct,
   wineStep,
   faltaDescanso,
   openDays,
 }: {
   restaurantId: string;
   tipPct: number;
+  /** Comisión de la terminal, en fracción (0.0249 = 2.49 %). */
+  cardFeePct: number;
   wineStep: number;
   faltaDescanso: boolean;
   openDays: number;
 }) {
   const [tip, setTip] = useState(String(Math.round(tipPct * 10000) / 100));
+  const [fee, setFee] = useState(String(Math.round(cardFeePct * 10000) / 100));
   const [falta, setFalta] = useState(faltaDescanso);
   const [step, setStep] = useState(String(wineStep));
   const [busy, setBusy] = useState(false);
@@ -54,9 +58,14 @@ export function PropinaForm({
       toast.error("La propina debe estar entre 0 y 30 %.");
       return;
     }
+    const f = Number(fee);
+    if (fee.trim() === "" || !Number.isFinite(f) || f < 0 || f > 10) {
+      toast.error("La comisión de la terminal debe estar entre 0 y 10 %.");
+      return;
+    }
     setBusy(true);
     try {
-      await guardarAjustes(restaurantId, (s) => ({ ...s, tip_pct: Math.round(n * 100) / 10000, wine_rounding_step: Number(step), falta_descanso: falta }));
+      await guardarAjustes(restaurantId, (s) => ({ ...s, tip_pct: Math.round(n * 100) / 10000, card_fee_pct: Math.round(f * 100) / 10000, wine_rounding_step: Number(step), falta_descanso: falta }));
       toast.success("Ajustes guardados");
     } catch {
       toast.error("No se pudieron guardar los ajustes. Intenta de nuevo.");
@@ -80,6 +89,11 @@ export function PropinaForm({
       <label className="grid gap-1.5 text-sm font-medium">
         Propina (%)
         <Input className="h-11" type="number" inputMode="decimal" min={0} max={30} step="0.5" value={tip} onChange={(e) => setTip(e.target.value)} />
+      </label>
+      <label className="grid gap-1.5 text-sm font-medium">
+        Comisión de la terminal (%)
+        <Input className="h-11" type="number" inputMode="decimal" min={0} max={10} step="0.01" value={fee} onChange={(e) => setFee(e.target.value)} />
+        <span className="text-xs font-normal text-muted-foreground">La bolsa de propina sale así: al ingreso de la semana (venta y propinas) se le quita esta comisión y de lo que queda se toma el porcentaje de propina.</span>
       </label>
       <div className="grid gap-1.5 text-sm font-medium">
         <span id="redondeo">Redondeo de precio de vino</span>

@@ -69,7 +69,8 @@ describe("sistema", () => {
 });
 
 describe("MANUAL", () => {
-  it("compacto: máximo ~2,800 palabras", () => expect(MANUAL.split(/\s+/).length).toBeLessThanOrEqual(2800));
+  // Subió de 2,800 a 3,000 el 4 dic 2026: la fórmula de propina y el corte contra la terminal no cabían. Sigue siendo un tope.
+  it("compacto: máximo ~3,000 palabras", () => expect(MANUAL.split(/\s+/).length).toBeLessThanOrEqual(3000));
   it("sin palabras técnicas que el prompt prohíbe", () => {
     for (const w of ["tabla", "columna", "filtro", "búsqueda", "consulta", "bitácora", "actor", "herramienta", "base de datos", "id", "UTC", "zona horaria"])
       expect(MANUAL).not.toMatch(new RegExp(`(^|[^a-záéíóúñ])${w}([^a-záéíóúñ]|$)`, "i"));

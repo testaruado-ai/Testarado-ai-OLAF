@@ -26,6 +26,8 @@ export type Settings = {
   week_start: string;
   closed_weekdays: number[];
   falta_descanso?: boolean;
+  /** Comisión de la terminal sobre el ingreso, en fracción (0.0249 = 2.49 %); se quita antes de sacar la bolsa de propina. */
+  card_fee_pct?: number;
   gastos_categorias?: string[];
   demo?: boolean;
   asistencia?: Partial<AsistenciaCfg>;

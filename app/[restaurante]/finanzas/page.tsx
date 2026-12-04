@@ -4,6 +4,7 @@ import { defaultWeek, sectionFromParams } from "@/components/finanzas/cierre";
 import { isoWeekday, pointKey, type Points } from "@/components/finanzas/types";
 import { PageHeader } from "@/components/shell/page-header";
 import { restFraction } from "@/lib/reglas/nomina";
+import { cardFee } from "@/lib/reglas/propinas";
 import { asistenciaCfg, type Marca } from "@/lib/reglas/asistencia";
 import { parseWeek, shiftWeek, todayIso, weekDays, weekStart } from "@/lib/reglas/semana";
 import { createClient } from "@/lib/supabase/server";
@@ -27,7 +28,7 @@ export default async function Page({ params, searchParams }: {
   const rid = restaurant.id;
 
   const [{ data: sales }, { data: staff }, { data: att }, { data: shifts }, { data: paid }, { data: adj }, { data: marks }, { data: desc }, { data: gastos }] = await Promise.all([
-    supabase.from("sales_days").select("day, cash, cash_tips, debit, credit, bebidas").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
+    supabase.from("sales_days").select("day, cash, cash_tips, debit, credit, credit_tips, debit_tips, bebidas").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
     // Sin filtrar por activo: quien se dio de baja pero tiene asistencia o pago esa semana sigue saliendo.
     supabase.from("staff").select("id, name, apellido_paterno, apellido_materno, area, monthly_salary, fixed_weekly, gets_tips, active, user_id, tip_offset").eq("restaurant_id", rid).order("name"),
     supabase.from("attendance").select("staff_id, day, points, source").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
@@ -40,7 +41,7 @@ export default async function Page({ params, searchParams }: {
     supabase.from("gastos").select("id, day, monto, concepto, categoria, origen, foto, creado_por, created_at").eq("restaurant_id", rid).in("day", days).order("day").order("created_at"),
   ]);
 
-  const toSale = (s: NonNullable<typeof sales>[number]) => ({ day: s.day, cash: Number(s.cash), cash_tips: Number(s.cash_tips), debit: Number(s.debit), credit: Number(s.credit), bebidas: s.bebidas === null ? null : Number(s.bebidas) });
+  const toSale = (s: NonNullable<typeof sales>[number]) => ({ day: s.day, cash: Number(s.cash), cash_tips: Number(s.cash_tips), debit: Number(s.debit), credit: Number(s.credit), credit_tips: Number(s.credit_tips ?? 0), debit_tips: Number(s.debit_tips ?? 0), bebidas: s.bebidas === null ? null : Number(s.bebidas) });
   const points: Points = {};
   const prevPoints: Points = {};
   const sources: Record<string, string> = {};
@@ -88,6 +89,7 @@ export default async function Page({ params, searchParams }: {
         closedWeekdays={restaurant.settings.closed_weekdays}
         fiscal={{ razon_social: restaurant.settings.razon_social, rfc: restaurant.settings.rfc }}
         tipPct={restaurant.settings.tip_pct}
+        fee={cardFee(restaurant.settings)}
         rest={restFraction(restaurant.settings)}
         tipAjuste={tipAjustes(week)}
         prevTipAjuste={tipAjustes(prev)}

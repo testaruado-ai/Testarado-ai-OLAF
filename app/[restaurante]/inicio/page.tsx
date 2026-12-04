@@ -12,10 +12,10 @@ import { PageHeader } from "@/components/shell/page-header";
 import { limitesDia, type Evento } from "@/lib/actividad";
 import { visibleModules } from "@/lib/modulos";
 import { getPanel } from "@/lib/panel";
-import { tipPool } from "@/lib/reglas/propinas";
+import { cardFee, tipPool } from "@/lib/reglas/propinas";
 import { diaLaboral } from "@/lib/reglas/asistencia";
 import { pctChange, weekDays } from "@/lib/reglas/semana";
-import { dayTone, saleAverage } from "@/lib/reglas/ventas";
+import { dayIncome, dayTone, saleAverage } from "@/lib/reglas/ventas";
 import { createClient } from "@/lib/supabase/server";
 import { requireModule } from "@/lib/tenant";
 
@@ -75,7 +75,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
               <KpiCard
                 label="Propinas a repartir"
                 value={p.propinas} format="money" deltaPct={delta(p.propinas, p.propinasPrev)}
-                spark={<MiniBars values={actual.map((a) => tipPool(a, restaurant.settings.tip_pct))} />}
+                spark={<MiniBars values={(p.ventaSemana ?? []).map((d) => tipPool(dayIncome(d), restaurant.settings.tip_pct, cardFee(restaurant.settings)))} />}
                 icon={<HandCoins {...icon} />}
               />
               <KpiCard

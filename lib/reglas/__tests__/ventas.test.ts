@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cashWithTips, dayTone, daySale, saleAverage, weekTotals, type SaleDay } from "../ventas";
+import { cashWithTips, dayIncome, dayTone, daySale, saleAverage, weekTotals, type SaleDay } from "../ventas";
 
 const d: SaleDay = { day: "2026-11-09", cash: 1000, cash_tips: 100, debit: 500, credit: 400 };
 
@@ -7,8 +7,15 @@ describe("ventas", () => {
   test("daySale", () => expect(daySale(d)).toBe(1900));
   test("cashWithTips", () => expect(cashWithTips(d)).toBe(1100));
   test("weekTotals", () => {
-    expect(weekTotals([d, d])).toEqual({ cash: 2000, cashTips: 200, card: 1800, total: 3800 });
-    expect(weekTotals([])).toEqual({ cash: 0, cashTips: 0, card: 0, total: 0 });
+    expect(weekTotals([d, d])).toEqual({ cash: 2000, cashTips: 200, card: 1800, total: 3800, cardTips: 0, ingreso: 4000 });
+    expect(weekTotals([])).toEqual({ cash: 0, cashTips: 0, card: 0, total: 0, cardTips: 0, ingreso: 0 });
+  });
+  // Corte real del 1 dic 2026: el ingreso es lo que cobró la terminal ($11,235.55) más el efectivo ($0).
+  test("el ingreso lleva ventas y propinas, en efectivo y con tarjeta", () => {
+    const corte: SaleDay = { day: "2026-12-01", cash: 0, cash_tips: 0, debit: 3950, credit: 6190, debit_tips: 395, credit_tips: 700.55 };
+    expect(dayIncome(corte)).toBe(11235.55);
+    expect(daySale(corte)).toBe(10140);
+    expect(weekTotals([corte, { ...corte, cash: 100, cash_tips: 20 }])).toMatchObject({ total: 20380, cardTips: 2191.1, ingreso: 22591.1 });
   });
 });
 

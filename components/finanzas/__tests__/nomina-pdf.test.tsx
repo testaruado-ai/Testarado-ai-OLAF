@@ -23,7 +23,7 @@ describe("NominaPdf", () => {
     const points = Object.fromEntries(people.flatMap((p) => days.slice(1).map((d) => [`${p.id}|${d}`, 1])));
     const { rows, pointValue, totalPoints } = payRows({ expected: () => true, people, points, days, pool: 13929.6, paid: [] });
     const buf = await renderToBuffer(
-      <NominaPdf restaurant="Olaf Osteria" brand={brand} days={days} rows={rows} totals={payTotals(rows)} pool={13929.6} tipPct={0.1} pointValue={pointValue} totalPoints={totalPoints} weekSale={139296} />,
+      <NominaPdf restaurant="Olaf Osteria" brand={brand} days={days} rows={rows} totals={payTotals(rows)} pool={13929.6} tipPct={0.1} pointValue={pointValue} totalPoints={totalPoints} ingreso={139296} />,
     );
     const txt = buf.toString("latin1");
     const bad = warn.mock.calls.filter((c) => String(c[0]).includes("can't wrap"));
@@ -37,7 +37,7 @@ describe("NominaPdf", () => {
   it("con descuentos a la bolsa se arma el PDF", async () => {
     const { rows, pointValue, totalPoints } = payRows({ expected: () => true, people, points: {}, days, pool: 12429.6, paid: [] });
     const buf = await renderToBuffer(
-      <NominaPdf restaurant="Olaf Osteria" brand={brand} days={days} rows={rows} totals={payTotals(rows)} pool={12429.6} grossPool={13929.6} deductions={1500} tipPct={0.1} pointValue={pointValue} totalPoints={totalPoints} weekSale={139296} />,
+      <NominaPdf restaurant="Olaf Osteria" brand={brand} days={days} rows={rows} totals={payTotals(rows)} pool={12429.6} grossPool={13929.6} deductions={1500} tipPct={0.1} pointValue={pointValue} totalPoints={totalPoints} ingreso={139296} />,
     );
     expect(buf.subarray(0, 4).toString()).toBe("%PDF");
   });

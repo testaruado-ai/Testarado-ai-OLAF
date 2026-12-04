@@ -1,6 +1,10 @@
 import { round2 } from "./dinero";
 
-export const tipPool = (weekSale: number, tipPct: number): number => round2(weekSale * tipPct);
+/** Bolsa de propina como la saca Andrés: al ingreso total (venta y propinas) se le quita la comisión de la terminal y de lo que queda se toma el porcentaje. */
+export const tipPool = (ingreso: number, tipPct: number, fee = 0): number => round2(ingreso * (1 - fee) * tipPct);
+
+/** Comisión de la terminal, de Ajustes; 2.49 % (la de Olaf) si no se ha escrito otra. */
+export const cardFee = (s: { card_fee_pct?: number }): number => s.card_fee_pct ?? 0.0249;
 
 /** Bolsa neta: la bolsa menos los descuentos de la semana; nunca baja de 0. */
 export const netPool = (gross: number, deductions: number[]): number => Math.max(0, round2(gross - deductions.reduce((a, b) => a + b, 0)));

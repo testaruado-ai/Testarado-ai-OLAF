@@ -37,7 +37,7 @@ const firmadoCorto = (iso: string) => {
   return `Firmado ${p.day} ${p.month.replace(".", "")}, ${p.hour}:${p.minute}`;
 };
 
-export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days, rows, points, expected, ajuste, rest, pointValue, totalPoints, pool, grossPool, deductions, onDeductionAdded, onDeductionRemoved, weekSale, tipPct, salesComplete, missingSaleDays, enCurso, onPaid, equipo }: {
+export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days, rows, points, expected, ajuste, rest, pointValue, totalPoints, pool, grossPool, deductions, onDeductionAdded, onDeductionRemoved, ingreso, fee, tipPct, salesComplete, missingSaleDays, enCurso, onPaid, equipo }: {
   restaurantId: string;
   restaurantName: string;
   brand: Brand;
@@ -61,7 +61,10 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
   deductions: Deduction[];
   onDeductionAdded: (d: Deduction) => void;
   onDeductionRemoved: (id: string) => void;
-  weekSale: number;
+  /** Venta y propinas de la semana: la base de la bolsa. */
+  ingreso: number;
+  /** Comisión de la terminal, en fracción. */
+  fee: number;
   tipPct: number;
   salesComplete: boolean;
   missingSaleDays: number;
@@ -205,7 +208,7 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
         setReady({ kind, file: await recibosPdfFile({ restaurant: restaurantName, brand, recibos, fiscal }) });
       } else {
         const { nominaPdfFile } = await import("./nomina-pdf");
-        setReady({ kind, file: await nominaPdfFile({ restaurant: restaurantName, brand, days, rows, totals, pool, grossPool, deductions: deductionsTotal, tipPct, pointValue, totalPoints, weekSale }) });
+        setReady({ kind, file: await nominaPdfFile({ restaurant: restaurantName, brand, days, rows, totals, pool, grossPool, deductions: deductionsTotal, tipPct, pointValue, totalPoints, ingreso, fee }) });
       }
     } catch {
       toast.error("No se pudo crear el PDF. Intenta de nuevo.");
@@ -216,7 +219,7 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
   return (
     <div className="grid gap-3 p-3">
       <p className="text-sm text-muted-foreground tabular-nums">
-        {bolsaLine({ tipPct, weekSale, gross: grossPool, deductions: deductionsTotal, net: pool, totalPoints, pointValue })}
+        {bolsaLine({ tipPct, fee, ingreso, gross: grossPool, deductions: deductionsTotal, net: pool, totalPoints, pointValue })}
       </p>
       <div className="surface grid gap-2 p-3">
         {deductions.length > 0 && (

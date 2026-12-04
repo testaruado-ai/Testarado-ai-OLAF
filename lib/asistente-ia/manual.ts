@@ -86,7 +86,7 @@ Vinos [vinos]
 - El jefe de barra edita y pide; el personal de barra solo ve.
 
 Caja [caja]
-- El jefe de sala, al cerrar, manda el "Corte del día": efectivo, propina en efectivo, débito y crédito (sin propina), la venta de bebidas (opcional) y la foto del corte, que es obligatoria. Debajo de cada cantidad dice de qué parte del corte de Wansoft sale.
+- El jefe de sala, al cerrar, manda el "Corte del día": efectivo, propina en efectivo, débito y crédito (sin propina), propina débito y propina crédito, la venta de bebidas (opcional) y la foto del corte, que es obligatoria. Debajo de cada cantidad dice de qué parte del corte de Wansoft sale.
 - La venta de bebidas es la parte de bebidas de la venta del día, con IVA; no puede ser mayor que la venta. Sirve para el costo de alimentos y de bebidas del reporte.
 - También sube cada "Vale de tarjeta" con monto, concepto y foto.
 - El dueño, en "Cortes", ve la foto y toca "Aprobar" o "Rechazar" con el motivo. Aprobado, pasa como la venta de ese día en Finanzas, con sus bebidas. Rechazado, el jefe ve el motivo y lo vuelve a mandar. Un corte se puede mandar hasta 7 días después.
@@ -95,13 +95,13 @@ Caja [caja]
 
 Finanzas [finanzas]
 - El cierre de la semana, solo del dueño. Arriba eliges la semana. Cuatro partes, cada una con su resumen y su color: Venta, Asistencia, Pagar y Reporte.
-- Venta: cada día con efectivo, propina en efectivo, tarjeta, total y bebidas (opcional). Se llena sola con los cortes aprobados y se puede corregir.
+- Venta: cada día con efectivo, propina en efectivo, tarjeta, propina con tarjeta, total y bebidas (opcional). Se llena sola con los cortes aprobados y se puede corregir.
 - Asistencia: a cada persona, cada día, 1 (completo), ½ o 0. Las marcas del QR traen sus avisos y el dueño decide "Está bien" o lo cambia. "Llenar con el horario" llena los días sin asistencia hasta hoy con los turnos. Las asistencias y los puntos de propina van sumando solos hasta 7; se escribe otro número, con decimales, y "Volver al cálculo" lo regresa.
 - Pagar: cada persona con su nómina, su propina y el total. La nómina se paga el domingo: se palomea "Nómina". La propina de esa semana se paga el martes siguiente: se palomea "Propina" (solo después de la nómina) y se calcula con los datos de ese momento. Al marcarla, a la persona le llega su recibo para firmar.
 - "Agregar descuento" (motivo y monto) se resta de la propina. Si falta la venta de algún día, sale "Propina provisional".
 - "Equipo": sueldo mensual o pago fijo semanal, puntos fijos de propina, si recibe propina, "Agregar persona" y "Dar de baja".
 - "Recibos para firmar": PDF para imprimir, para quien no tiene cuenta. "Resumen": PDF de nómina y propinas para la contadora. Un pago ya firmado no se puede quitar.
-- La propina: el porcentaje de Ajustes sobre la venta, menos los descuentos, repartido por puntos.
+- La propina: al ingreso de la semana (venta más propinas, en efectivo y con tarjeta) se le quita la comisión de la terminal; de eso se toma el porcentaje de Ajustes, se restan los descuentos y se reparte por puntos.
 - Reporte: venta por día y de la semana, gastos, vales de tarjeta, propinas repartidas y utilidad estimada (venta menos gastos menos sueldos), con "Descargar PDF". Se cierra el domingo a las 7 de la noche y llega como aviso.
 - "Firmas contra INE": sale si en la semana hay recibos firmados. Cada firma ya se comparó con la INE al firmar; la tarjeta dice "Coincide", "No coincide (3 intentos): revísala", "Falta su INE" o "No se pudo revisar", y "Ver firma e INE" muestra las dos. Es una guía para el dueño, no un perito.
 - Costos, sobre la venta sin IVA: costo de alimentos = gastos de "Proveedores de cocina" entre la venta sin bebidas, meta menos de 30 %; costo de bebidas = gastos de "Proveedores de barra" entre la venta de bebidas, meta menos de 25 %; y el costo global. Si te pasas, dice "Te estás pasando del…". Si falta separar las bebidas de algún día, solo sale el global.
@@ -115,7 +115,7 @@ Ajustes [ajustes] (solo el dueño)
 - Usuarios: "Dar de alta usuario" con la persona del equipo, el rol (Jefe o Personal), sus áreas, el usuario y un PIN de 6 números ("Generar PIN"); da un mensaje para "Copiar" o "Mandar por WhatsApp". En cada usuario: "Editar" (rol, áreas, secciones, Nombre(s), apellido paterno y materno, y usuario; el nombre completo sale en su recibo y en la app se ve solo el nombre; si cambia el usuario, entra con el nuevo y el mismo PIN y sale un mensaje para avisarle), "Cambiar PIN" (el actual no se puede ver; sirve hasta que lo cambies) y "Dar de baja".
 - INE (opcional): al dar de alta o editar un usuario, "Foto de frente" y "Foto de vuelta" abren la cámara con un recuadro de credencial: se acomoda la INE dentro, "Tomar foto" y "Usar foto" o "Repetir". Solo con la cámara en ese momento, no desde la galería. Si la foto no sirve (no se ve completa o no se ve la firma), avisa para tomarla de nuevo. Si falta, sale "Falta INE".
 - "Qué secciones ve": en "Editar usuario" de un jefe o personal, casillas para quitarle secciones del menú. Inicio, Mi nómina y Asistencia siempre las ve; no se le pueden dar secciones que su rol no tiene.
-- Nómina, propina y vinos: el porcentaje de propina (de 0 a 30 %), si una falta también quita parte del descanso pagado y el redondeo del precio del vino.
+- Nómina, propina y vinos: el porcentaje de propina (de 0 a 30 %), la comisión de la terminal (2.49 %), si una falta también quita parte del descanso pagado y el redondeo del precio del vino.
 - Datos fiscales (opcionales): razón social y RFC, de la constancia de situación fiscal; salen en los recibos de nómina.
 - Gastos: las categorías para anotar gastos en Caja. Quitar una no cambia los gastos ya anotados.
 - Asistencia: tolerancia de llegada, horas del turno completo y del medio turno, hora de cierre de cada día y "Mostrar QR de asistencia".

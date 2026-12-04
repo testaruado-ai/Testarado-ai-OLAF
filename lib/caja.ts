@@ -19,6 +19,9 @@ export type Corte = {
   cash_tips: number;
   debit: number;
   credit: number;
+  /** Propina con tarjeta, como sale en el Corte X: "Propina por forma de pago". */
+  credit_tips: number;
+  debit_tips: number;
   /** Parte de bebidas de la venta, con IVA; null = no se separó. */
   bebidas: number | null;
   nota: string | null;

@@ -6,6 +6,7 @@ import { money } from "@/lib/format";
 import { round2 } from "@/lib/reglas/dinero";
 import { restFraction } from "@/lib/reglas/nomina";
 import { parseWeek, todayIso, weekDays, weekStart } from "@/lib/reglas/semana";
+import { cardFee } from "@/lib/reglas/propinas";
 import { daySale } from "@/lib/reglas/ventas";
 import { cambio, diaCorto, dueno, encabezado, esDia, esFallo, falla, NOK, obj, schema, sdb, txt, uno } from "./ayudas";
 import { leer, normalizar } from "./nombres";
@@ -209,7 +210,7 @@ async function semanaPagar(ctx: Ctx, week: string, hoy: string) {
   const { id: rid, settings } = ctx.tenant.restaurant;
   const days = weekDays(week);
   const [sales, staff, att, shifts, paid, adj, desc] = await Promise.all([
-    ctx.db.from("sales_days").select("day, cash, cash_tips, debit, credit").eq("restaurant_id", rid).in("day", days),
+    ctx.db.from("sales_days").select("day, cash, cash_tips, debit, credit, credit_tips, debit_tips").eq("restaurant_id", rid).in("day", days),
     // Sin filtrar por activo: quien se dio de baja pero tiene asistencia o pago esa semana sigue saliendo.
     ctx.db.from("staff").select("id, name, area, monthly_salary, fixed_weekly, gets_tips, active, user_id, tip_offset").eq("restaurant_id", rid).order("name"),
     ctx.db.from("attendance").select("staff_id, day, points").eq("restaurant_id", rid).in("day", days),
@@ -218,7 +219,7 @@ async function semanaPagar(ctx: Ctx, week: string, hoy: string) {
     ctx.db.from("attendance_adjust").select("staff_id, delta, tip_delta").eq("restaurant_id", rid).eq("week", week),
     ctx.db.from("tip_deductions").select("amount").eq("restaurant_id", rid).eq("week", week),
   ]);
-  const ventas = (leer(sales).data ?? []).map((s) => ({ day: s.day, cash: Number(s.cash), cash_tips: Number(s.cash_tips), debit: Number(s.debit), credit: Number(s.credit) }));
+  const ventas = (leer(sales).data ?? []).map((s) => ({ day: s.day, cash: Number(s.cash), cash_tips: Number(s.cash_tips), debit: Number(s.debit), credit: Number(s.credit), credit_tips: Number(s.credit_tips ?? 0), debit_tips: Number(s.debit_tips ?? 0) }));
   const ajustes = leer(adj).data ?? [];
   const closed = (d: string) => cerrado(ctx, d);
   const s = pagoSemana({
@@ -234,6 +235,7 @@ async function semanaPagar(ctx: Ctx, week: string, hoy: string) {
     today: hoy,
     closed,
     tipPct: settings.tip_pct,
+    fee: cardFee(settings),
     rest: restFraction(settings),
   });
   // Como el aviso de Pagar: días abiertos hasta hoy sin venta = propina provisional.

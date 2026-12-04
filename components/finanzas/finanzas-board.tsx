@@ -11,7 +11,7 @@ import type { Gasto } from "@/lib/caja";
 import { money } from "@/lib/format";
 import { expectedDays } from "@/lib/reglas/nomina";
 import { pctChange, shiftWeek, weekDays } from "@/lib/reglas/semana";
-import { dayTone, daySale, saleAverage, weekTotals, type SaleDay } from "@/lib/reglas/ventas";
+import { dayIncome, dayTone, daySale, saleAverage, weekTotals, type SaleDay } from "@/lib/reglas/ventas";
 import type { AsistenciaCfg, Marca } from "@/lib/reglas/asistencia";
 import { netPool, tipPool } from "@/lib/reglas/propinas";
 import type { Brand } from "@/lib/tenant";
@@ -38,7 +38,7 @@ const empty = (day: string): SaleDay => ({ day, cash: 0, cash_tips: 0, debit: 0,
 const dias = (n: number, m: number) => `${n} de ${m} ${m === 1 ? "día" : "días"}`;
 
 /** Estado de la semana: semaforo, tarjetas y secciones se recalculan de aqui al instante, sin recargar. */
-export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fiscal, week, today, initialSection, staff, sales: initialSales, prevSales, points: initialPoints, sources: initialSources, marcas, asistenciaCfg, timezone, prevPoints, shifts, prevShifts, paid: initialPaid, prevPaid, ajuste: initialAjuste, prevAjuste, closedWeekdays, tipPct, rest, tipAjuste: initialTipAjuste, prevTipAjuste, deductions: initialDeductions, prevDeductions, gastos }: {
+export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fiscal, week, today, initialSection, staff, sales: initialSales, prevSales, points: initialPoints, sources: initialSources, marcas, asistenciaCfg, timezone, prevPoints, shifts, prevShifts, paid: initialPaid, prevPaid, ajuste: initialAjuste, prevAjuste, closedWeekdays, tipPct, fee, rest, tipAjuste: initialTipAjuste, prevTipAjuste, deductions: initialDeductions, prevDeductions, gastos }: {
   slug: string;
   restaurantId: string;
   restaurantName: string;
@@ -65,6 +65,8 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
   prevAjuste: Record<string, number>;
   closedWeekdays: number[];
   tipPct: number;
+  /** Comisión de la terminal, en fracción: se quita del ingreso antes de sacar la bolsa. */
+  fee: number;
   rest: number; // fraccion extra por falta (0 = regla apagada)
   tipAjuste: Record<string, number>;
   prevTipAjuste: Record<string, number>;
@@ -89,12 +91,13 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
 
   const saleRows = days.map((d) => sales[d] ?? empty(d));
   const weekSale = weekTotals(saleRows).total;
+  const weekIncome = weekTotals(saleRows).ingreso; // venta y propinas: la base de la bolsa
   const attended = new Set(Object.keys(points).map((k) => k.split("|")[1]));
   const people = weekPeople(staff, points, days, paid.map((p) => p.staff_id));
   const expected = expectedDays(shifts, isOpen, today);
-  const grossPool = tipPool(weekSale, tipPct);
+  const grossPool = tipPool(weekIncome, tipPct, fee);
   // El mismo cálculo que usa el asistente para pagar (cierre.ts): pantalla y asistente nunca dan montos distintos.
-  const pay = pagoSemana({ staff, sales: saleRows, points, shifts, paid, ajuste, tipAjuste, deductions: deductions.map((d) => d.amount), days, today, closed, tipPct, rest });
+  const pay = pagoSemana({ staff, sales: saleRows, points, shifts, paid, ajuste, tipAjuste, deductions: deductions.map((d) => d.amount), days, today, closed, tipPct, rest, fee });
   const { pool } = pay; // bolsa neta: la que se reparte
   const totals = payTotals(pay.rows);
 
@@ -104,8 +107,8 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
   const prevSale = weekTotals(prevSales).total;
   const prevSaleSame = weekTotals(prevSales.filter((s) => sameDays.includes(s.day))).total;
   const prevDeduct = prevDeductions.map((d) => d.amount);
-  const prevPool = netPool(tipPool(prevSale, tipPct), prevDeduct);
-  const prevPoolSame = netPool(tipPool(prevSaleSame, tipPct), prevDeduct);
+  const prevPool = netPool(tipPool(weekTotals(prevSales).ingreso, tipPct, fee), prevDeduct);
+  const prevPoolSame = netPool(tipPool(weekTotals(prevSales.filter((s) => sameDays.includes(s.day))).ingreso, tipPct, fee), prevDeduct);
   const prevPay = payRows({
     people: weekPeople(staff, prevPoints, prevDays, prevPaid.map((p) => p.staff_id)),
     points: prevPoints,
@@ -239,7 +242,8 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
         deductions={deductions}
         onDeductionAdded={(d) => setDeductions((a) => [...a, d])}
         onDeductionRemoved={(id) => setDeductions((a) => a.filter((d) => d.id !== id))}
-        weekSale={weekSale}
+        ingreso={weekIncome}
+        fee={fee}
         tipPct={tipPct}
         salesComplete={countable.length === ventaDays}
         missingSaleDays={countable.length - ventaDays}
@@ -293,7 +297,7 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
           value={pool}
           format="money"
           deltaPct={pctChange(pool, current ? prevPoolSame : prevPool)}
-          spark={<MiniBars values={daily.map((v) => tipPool(v, tipPct))} />}
+          spark={<MiniBars values={saleRows.map((r) => tipPool(dayIncome(r), tipPct, fee))} />}
           hint={`Punto ${money(pay.pointValue)}`}
           icon={<HandCoins {...icon} />}
         />
