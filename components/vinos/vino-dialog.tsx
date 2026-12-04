@@ -190,6 +190,9 @@ function Cuerpo({ restaurantId, wine, wines, isOwner, onOpenChange }: Props) {
                 <Trash2 strokeWidth={1.75} aria-hidden />
                 Quitar vino
               </Button>
+            ) : wine ? (
+              // Sin esto el botón solo desaparecía y parecía un fallo (Cristian, 4 dic: "ya no me deja quitar vinos").
+              <p className="max-w-56 text-xs text-muted-foreground">Tiene precio de carta o por copa: solo el dueño lo puede quitar.</p>
             ) : <span />}
             <div className="ml-auto flex gap-2">
               <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => onOpenChange(false)}>
