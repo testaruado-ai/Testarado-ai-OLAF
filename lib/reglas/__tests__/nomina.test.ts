@@ -27,6 +27,17 @@ describe("weekAttendance (como Olaf Herramientas: empieza en 7)", () => {
     expect(weekAttendance(d([0, 0, 0, 0, 0, 1, 1], marADom), true)).toBe(2));
 });
 
+describe("weekAttendance a media semana (va sumando)", () => {
+  // Martes a domingo le tocan (6 turnos); hoy es miércoles o jueves: los días que faltan no cuentan.
+  const hasta = (n: number, points: number[]) => points.map((p, i) => ({ points: p, expected: i >= 1 && i <= n }));
+  test("vino martes y miércoles = 2.33", () => expect(weekAttendance(hasta(2, [0, 1, 1, 0, 0, 0, 0]), false, 0, 1 / 6, 6)).toBe(2.33));
+  test("vino martes, miércoles y jueves = 3.5", () => expect(weekAttendance(hasta(3, [0, 1, 1, 1, 0, 0, 0]), false, 0, 1 / 6, 6)).toBe(3.5));
+  test("faltó el miércoles, con descanso: ese día suma 0", () => expect(weekAttendance(hasta(2, [0, 1, 0, 0, 0, 0, 0]), false, 0, 1 / 6, 6)).toBe(1.17));
+  test("faltó el miércoles, sin descanso: suma 0.17", () => expect(weekAttendance(hasta(2, [0, 1, 0, 0, 0, 0, 0]), false, 0, 0, 6)).toBe(1.33));
+  test("horario de 5 turnos: cada día vale 1.4", () => expect(weekAttendance(hasta(2, [0, 1, 1, 0, 0, 0, 0]), false, 0, 0, 5)).toBe(2.8));
+  test("el ajuste del dueño se suma a lo que va", () => expect(weekAttendance(hasta(3, [0, 1, 1, 1, 0, 0, 0]), false, 1, 1 / 6, 6)).toBe(4.5));
+});
+
 describe("expectedDays", () => {
   const days = ["2026-11-09", "2026-11-10", "2026-11-11"];
   const open = (day: string) => day !== days[0];
@@ -37,6 +48,11 @@ describe("expectedDays", () => {
   test("sin turnos esa semana: los dias abiertos", () => {
     const e = expectedDays([{ staff_id: "a", day: days[2] }], open, "9999-12-31");
     expect(days.map((x) => e("b", x))).toEqual([false, true, true]);
+  });
+  test("turnos: los de toda la semana, aunque falten días", () => {
+    const e = expectedDays([{ staff_id: "a", day: days[2] }], open, days[0]);
+    expect(e.turnos?.("a", days)).toBe(1);
+    expect(e.turnos?.("b", days)).toBe(2);
   });
   test("despues de hoy no cuenta", () => {
     const e = expectedDays([], open, days[1]);

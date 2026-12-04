@@ -32,7 +32,7 @@ export type ReciboData = {
 };
 
 /** Lo congelado del pago manda; si aun no hay (o no se guardo), lo actual. */
-export function fromPayRow(r: PayRow, ctx: { week: string; days: string[]; points: Points; pool: number; totalPoints: number; expected: (id: string, day: string) => boolean; ajuste?: Record<string, number>; rest?: number }): ReciboData {
+export function fromPayRow(r: PayRow, ctx: { week: string; days: string[]; points: Points; pool: number; totalPoints: number; expected: (id: string, day: string) => boolean; ajuste?: Record<string, number>; rest?: number; enCurso?: boolean }): ReciboData {
   const p = r.paid;
   const tipOpen = !!p && !p.propina_paid_at; // propina de hoy: bolsa y puntos de hoy
   return {
@@ -51,10 +51,11 @@ export function fromPayRow(r: PayRow, ctx: { week: string; days: string[]; point
     bolsa: tipOpen ? ctx.pool : p?.bolsa ?? ctx.pool,
     puntosTotal: tipOpen ? ctx.totalPoints : p?.puntos_total ?? ctx.totalPoints,
     // Si la asistencia cambio despues de pagar, la de hoy no cuadraria con lo pagado.
-    asistencia: r.now
+    // Con la semana en curso las asistencias son lo que va: "De 7: faltaste…" no aplica todavía.
+    asistencia: r.now || ctx.enCurso
       ? null
       : ctx.days.map((day) => ({ day, points: ctx.points[pointKey(r.person.id, day)] ?? 0 })).filter((a) => a.points > 0),
-    turnos: r.now ? null : ctx.days.filter((day) => ctx.expected(r.person.id, day)),
+    turnos: r.now || ctx.enCurso ? null : ctx.days.filter((day) => ctx.expected(r.person.id, day)),
     ajuste: ctx.ajuste?.[r.person.id] ?? 0,
     descanso: ctx.rest ?? 0,
     firma: p?.signed_name && p.signed_at ? { nombre: p.signed_name, fecha: p.signed_at, ruta: p.signed_firma ?? null } : null,
@@ -72,7 +73,7 @@ type MisRecibosRow = {
  * Turnos de esa semana desde mis_recibos (0014); sin turnos, los dias abiertos (`isOpen`), igual que expectedDays.
  * Si con eso las asistencias no dan lo pagado (cambio despues de pagar, pago de antes de la regla de 7 o del descanso), no se muestra "Tu semana".
  */
-export function fromMisRecibos(row: MisRecibosRow, isOpen: (day: string) => boolean, rest = 0): ReciboData {
+export function fromMisRecibos(row: MisRecibosRow, isOpen: (day: string) => boolean, rest = 0, hoy?: string): ReciboData {
   const nomina = Number(row.nomina);
   const propina = Number(row.propina);
   const lista = (Array.isArray(row.asistencia) ? (row.asistencia as { day: string; points: number | string }[]) : [])
@@ -85,7 +86,8 @@ export function fromMisRecibos(row: MisRecibosRow, isOpen: (day: string) => bool
   const turnos = suyos.length ? days.filter((d) => suyos.includes(d)) : days.filter(isOpen);
   const ajuste = Number(row.ajuste ?? 0);
   const calc = weekAttendance(days.map((day) => ({ points: lista.find((a) => a.day === day)?.points ?? 0, expected: turnos.includes(day) })), row.pago_fijo, ajuste, rest);
-  const cuadra = round2(calc) === dias; // los puntos ya pueden diferir de las asistencias
+  // Pagado a media semana: hasta que la semana cierre, los días que faltan saldrían como faltas.
+  const cuadra = round2(calc) === dias && (!hoy || days[6] <= hoy); // los puntos ya pueden diferir de las asistencias
   return {
     id: row.id,
     nombre: row.staff_name,

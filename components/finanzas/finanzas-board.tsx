@@ -243,6 +243,7 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
         tipPct={tipPct}
         salesComplete={countable.length === ventaDays}
         missingSaleDays={countable.length - ventaDays}
+        enCurso={today < days[days.length - 1]}
         onPaid={(p, id) => setPaid((a) => [...a.filter((x) => x.staff_id !== id), ...(p ? [p] : [])])}
         equipo={<EquipoDialog restaurantId={restaurantId} staff={staff} />}
       />

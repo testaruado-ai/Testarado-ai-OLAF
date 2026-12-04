@@ -15,7 +15,7 @@ Packs de hoy (la franja de arriba)
 
 Inicio [inicio]
 - El tablero de la semana; se actualiza solo.
-- Arriba: Venta de la semana (contra la anterior), Propinas a repartir, Nómina estimada, Pedido recibido, Faltantes por aprobar y Alertas de barra.
+- Arriba: Venta de la semana (contra la anterior), Propinas a repartir, Nómina hasta hoy, Pedido recibido, Faltantes por aprobar y Alertas de barra.
 - "Venta diaria": gráfica contra el promedio de la semana, con el día fuerte y el flojo. "Ventas de la semana": el desglose por día.
 - "Pedido por área", "Alertas de barra" (lo que está abajo del mínimo) y "Lo último": lo que el equipo hizo hoy.
 - El jefe y el personal no ven la venta ni la nómina.
@@ -96,7 +96,7 @@ Caja [caja]
 Finanzas [finanzas]
 - El cierre de la semana, solo del dueño. Arriba eliges la semana. Cuatro partes, cada una con su resumen y su color: Venta, Asistencia, Pagar y Reporte.
 - Venta: cada día con efectivo, propina en efectivo, tarjeta, total y bebidas (opcional). Se llena sola con los cortes aprobados y se puede corregir.
-- Asistencia: a cada persona, cada día, 1 (completo), ½ o 0. Las marcas del QR traen sus avisos y el dueño decide "Está bien" o lo cambia. "Llenar con el horario" llena los días sin asistencia hasta hoy con los turnos. Las asistencias y los puntos de propina de la semana salen solos; se escribe otro número, con decimales, y "Volver al cálculo" lo regresa.
+- Asistencia: a cada persona, cada día, 1 (completo), ½ o 0. Las marcas del QR traen sus avisos y el dueño decide "Está bien" o lo cambia. "Llenar con el horario" llena los días sin asistencia hasta hoy con los turnos. Las asistencias y los puntos de propina van sumando solos hasta 7; se escribe otro número, con decimales, y "Volver al cálculo" lo regresa.
 - Pagar: cada persona con su nómina, su propina y el total. La nómina se paga el domingo: se palomea "Nómina". La propina de esa semana se paga el martes siguiente: se palomea "Propina" (solo después de la nómina) y se calcula con los datos de ese momento. Al marcarla, a la persona le llega su recibo para firmar.
 - "Agregar descuento" (motivo y monto) se resta de la propina. Si falta la venta de algún día, sale "Propina provisional".
 - "Equipo": sueldo mensual o pago fijo semanal, puntos fijos de propina, si recibe propina, "Agregar persona" y "Dar de baja".

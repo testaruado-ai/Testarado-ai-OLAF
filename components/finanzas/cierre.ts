@@ -2,7 +2,7 @@ import { money, num } from "@/lib/format";
 import { round2 } from "@/lib/reglas/dinero";
 import { shiftWeek, weekDays } from "@/lib/reglas/semana";
 import type { Marca } from "@/lib/reglas/asistencia";
-import { expectedDays, weekAttendance, weeklyPay } from "@/lib/reglas/nomina";
+import { expectedDays, weekAttendance, weeklyPay, type Expected } from "@/lib/reglas/nomina";
 import { netPool, tipPool, tipShares } from "@/lib/reglas/propinas";
 import { daySale, weekTotals, type SaleDay } from "@/lib/reglas/ventas";
 import { pointKey, type Person, type Points } from "./types";
@@ -143,10 +143,10 @@ export type PayRow = {
 };
 
 /** `expected`: dias que a cada quien le tocaba venir (ver expectedDays); `ajuste`: el ± del dueño por persona. Con eso salen las asistencias de la semana. */
-export function payRows(input: { people: Person[]; points: Points; days: string[]; pool: number; paid: Paid[]; expected: (id: string, day: string) => boolean; ajuste?: Record<string, number>; rest?: number; tipAjuste?: Record<string, number> }) {
+export function payRows(input: { people: Person[]; points: Points; days: string[]; pool: number; paid: Paid[]; expected: Expected; ajuste?: Record<string, number>; rest?: number; tipAjuste?: Record<string, number> }) {
   const { people, points, days, pool, paid, expected, ajuste = {}, rest = 0, tipAjuste = {} } = input;
   const base = people.map((person) => {
-    const asis = weekAttendance(days.map((d) => ({ points: points[pointKey(person.id, d)] ?? 0, expected: expected(person.id, d) })), person.fixed_weekly !== null, ajuste[person.id] ?? 0, rest);
+    const asis = weekAttendance(days.map((d) => ({ points: points[pointKey(person.id, d)] ?? 0, expected: expected(person.id, d) })), person.fixed_weekly !== null, ajuste[person.id] ?? 0, rest, expected.turnos?.(person.id, days));
     // Puntos: asistencias + ajuste fijo de la persona (solo si vino) + ajuste de la semana; nunca bajan de 0.
     return { person, days: asis, points: person.gets_tips ? Math.max(0, round2(asis + (asis > 0 ? person.tip_offset : 0) + (tipAjuste[person.id] ?? 0))) : 0 };
   });

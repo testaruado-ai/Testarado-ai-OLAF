@@ -72,7 +72,7 @@ export async function responder(tenant: Tenant, id: Exclude<PreguntaId, "resumen
     case "pagos": {
       const p = await getPanel(tenant);
       const lineas = [];
-      if (p.nomina) lineas.push(`Nómina estimada: ${peso(p.nomina)}${p.nominaPctVenta !== null ? ` (${Math.round(p.nominaPctVenta)}% de la venta)` : ""}.`);
+      if (p.nomina) lineas.push(`Nómina hasta hoy: ${peso(p.nomina)}${p.nominaPctVenta !== null ? ` (${Math.round(p.nominaPctVenta)}% de la venta)` : ""}.`);
       if (p.propinas) lineas.push(`Propinas a repartir: ${peso(p.propinas)}.`);
       return { lineas, vacio: "Todavía no hay datos de la semana.", link: link("finanzas", "Finanzas") };
     }

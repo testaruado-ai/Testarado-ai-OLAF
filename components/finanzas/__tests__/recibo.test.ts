@@ -27,6 +27,12 @@ describe("fromPayRow", () => {
     expect(rows[0].now).not.toBeNull();
     expect(fromPayRow(rows[0], ctx(totalPoints)).asistencia).toBeNull();
   });
+  it("con la semana en curso no explica 'Tu semana': los días que faltan no son faltas", () => {
+    const { rows, totalPoints } = payRows({ expected: () => true, people: [person], points, days, pool: 7000, paid: [] });
+    const r = fromPayRow(rows[0], { ...ctx(totalPoints), enCurso: true });
+    expect([r.asistencia, r.turnos]).toEqual([null, null]);
+    expect(desglose(r).detalle).toBeNull();
+  });
   it("el recibo lleva el nombre completo (0054)", () => {
     const conApellidos = { ...person, apellido_paterno: "Pérez", apellido_materno: "López" };
     const { rows, totalPoints } = payRows({ expected: () => true, people: [conApellidos], points, days, pool: 7000, paid: [] });
@@ -207,5 +213,19 @@ describe("razón social y RFC", () => {
   it("RFC de 12 (moral) o 13 (física), en mayúsculas", () => {
     for (const ok of ["OOS201015AB1", "VADA800101XY9", "ÑA&201015AB1", "MUÑO800101A12"]) expect(rfcValido(ok), ok).toBe(true);
     for (const mal of ["", "oos201015ab1", "OOS20101AB1", "OOS2010151AB12", "OO201015AB1", "OOSX201015AB12", "OOS201015AB-", "OOS 201015AB1"]) expect(rfcValido(mal), mal).toBe(false);
+  });
+});
+
+describe("fromMisRecibos pagado a media semana", () => {
+  // Lunes cerrado, vino martes, miércoles y jueves: 3 × 7/6 = 3.5; se pagó el jueves.
+  const tres = ["2026-11-10", "2026-11-11", "2026-11-12"].map((day) => ({ day, points: 1 }));
+  const pagado = { ...fila, dias: "3.5", puntos: "3.5", asistencia: tres };
+  it("con la semana en curso no muestra 'Tu semana' (viernes y sábado no son faltas todavía)", () => {
+    expect(fromMisRecibos(pagado, abierto, 1 / 6, "2026-11-13").asistencia).toBeNull();
+  });
+  it("con la semana cerrada sí, y las faltas son reales", () => {
+    const r = fromMisRecibos(pagado, abierto, 1 / 6, "2026-11-15");
+    expect(r.asistencia).toHaveLength(3);
+    expect(desglose(r).detalle).toContain("faltaste el vie 13");
   });
 });

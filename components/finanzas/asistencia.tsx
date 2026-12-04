@@ -42,7 +42,7 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
   tz: string;
   shifts: Shift[];
   week: string;
-  /** Asistencias de la semana por persona (base 7, ya con el ajuste). */
+  /** Asistencias que lleva cada persona en la semana (van sumando hasta 7, ya con el ajuste). */
   asistencias: Record<string, number>;
   /** El ± del dueño por persona: altas y bajas a media semana. */
   ajuste: Record<string, number>;
@@ -139,8 +139,13 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
     return true;
   }
 
+  // El número escrito se guarda como diferencia contra el cálculo, y el cálculo sube cada día: escrito a media semana
+  // se arrastraría (2.33 → 7 el miércoles daría 11.67 el domingo). Por eso solo se escribe con la semana completa.
+  const enCurso = today < days[days.length - 1];
+
   // Al salir del campo (o con Enter): si no vale, avisa y el campo vuelve a su valor.
   function escribir(p: Person, kind: "nomina" | "propina", input: HTMLInputElement) {
+    if (enCurso) return;
     const aj = ajuste[p.id] ?? 0;
     const tip = tipAjuste[p.id] ?? 0;
     const nomina = kind === "nomina";
@@ -344,7 +349,12 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
         <section className="surface" aria-labelledby="asis-semana">
           <div className="border-b border-border px-3 py-2">
             <h3 id="asis-semana" className="text-sm font-medium">Asistencias de la semana</h3>
-            <p className="text-xs text-muted-foreground">Salen solas: 7 menos faltas. Puedes escribir el número que quieras, con decimales (por ejemplo 5.83). Los botones − y + mueven de medio en medio.</p>
+            <p className="text-xs text-muted-foreground">
+              Van sumando solas: cada día trabajado vale {num(round2(7 / (7 - closedWeekdays.length)))} y con los {7 - closedWeekdays.length} días dan 7.{" "}
+              {enCurso
+                ? "Entre semana usa − y + (mueven de medio en medio). Desde el domingo, con la semana completa, puedes escribir el número que quieras."
+                : "Puedes escribir el número que quieras, con decimales (por ejemplo 5.83). Los botones − y + mueven de medio en medio."}
+            </p>
           </div>
           <ul>
             {people.filter((p) => p.fixed_weekly === null).map((p) => {
@@ -363,7 +373,7 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
                         <Button variant="outline" size="icon" className="size-11" aria-label={`Quitar media asistencia a ${p.name}`} disabled={busy || aj - 0.5 < -7 || total <= 0} onClick={() => guardarAjuste(p, round2(aj - 0.5), tip)}>
                           <Minus strokeWidth={1.75} aria-hidden />
                         </Button>
-                        <Input key={`n-${total}`} inputMode="decimal" defaultValue={num(total)} disabled={busy} aria-label={`Asistencias de nómina de ${p.name}`} className="h-11 w-16 text-center font-semibold tabular-nums" onBlur={(e) => escribir(p, "nomina", e.currentTarget)} onKeyDown={alEnter} />
+                        <Input key={`n-${total}`} inputMode="decimal" defaultValue={num(total)} disabled={busy || enCurso} aria-label={`Asistencias de nómina de ${p.name}`} className="h-11 w-16 text-center font-semibold tabular-nums" onBlur={(e) => escribir(p, "nomina", e.currentTarget)} onKeyDown={alEnter} />
                         <Button variant="outline" size="icon" className="size-11" aria-label={`Sumar media asistencia a ${p.name}`} disabled={busy || aj + 0.5 > 7} onClick={() => guardarAjuste(p, round2(aj + 0.5), tip)}>
                           <Plus strokeWidth={1.75} aria-hidden />
                         </Button>
@@ -372,7 +382,7 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
                     {p.gets_tips && (
                       <div className="grid gap-1">
                         <span className="text-xs text-muted-foreground">Propina</span>
-                        <Input key={`t-${pts}`} inputMode="decimal" defaultValue={num(pts)} disabled={busy} aria-label={`Puntos de propina de ${p.name}`} className="h-11 w-20 text-center font-semibold tabular-nums" onBlur={(e) => escribir(p, "propina", e.currentTarget)} onKeyDown={alEnter} />
+                        <Input key={`t-${pts}`} inputMode="decimal" defaultValue={num(pts)} disabled={busy || enCurso} aria-label={`Puntos de propina de ${p.name}`} className="h-11 w-20 text-center font-semibold tabular-nums" onBlur={(e) => escribir(p, "propina", e.currentTarget)} onKeyDown={alEnter} />
                       </div>
                     )}
                     {(aj !== 0 || tip !== 0) && (

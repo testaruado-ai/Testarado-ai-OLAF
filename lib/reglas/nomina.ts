@@ -5,23 +5,31 @@ export const restFraction = (s: { falta_descanso?: boolean; closed_weekdays: num
   s.falta_descanso ? 1 / (7 - s.closed_weekdays.length) : 0;
 
 /**
- * Asistencias de la semana, como Olaf Herramientas: cada quien empieza con 7 (el descanso se paga).
+ * Asistencias de la semana, como Olaf Herramientas: con todos sus turnos dan 7 (el descanso se paga).
+ * Van sumando: cada dia que le tocaba y ya paso vale 7 / turnos (1.17 con 6 turnos), asi a media semana se ve lo ganado hasta hoy.
  * Falta a un turno -(1 + rest), medio turno -(1/2)(1 + rest), dia de mas sin turno +lo trabajado. Si no vino ningun dia, 0.
+ * `days`: solo los dias que ya cuentan (`expected` = le tocaba y ya paso). `turnos`: los que le tocan en toda la semana; sin el dato, los de `days`.
  * `rest`: ver `restFraction` (0 = la falta solo quita el turno). Resultado a 2 decimales.
  * Pago fijo (eventual): solo lo que vino. Probado en su herramienta: $10,000 con 6.5 = $2,321.43; con 7.5 = $2,678.57.
- * `ajuste`: el ± del dueño (altas y bajas a media semana); nunca baja de 0.
+ * `ajuste`: el ± del dueño; nunca baja de 0.
  */
-export function weekAttendance(days: { points: number; expected: boolean }[], fijo = false, ajuste = 0, rest = 0): number {
+export function weekAttendance(days: { points: number; expected: boolean }[], fijo = false, ajuste = 0, rest = 0, turnos = days.filter((d) => d.expected).length): number {
   const worked = days.reduce((a, d) => a + d.points, 0);
-  const base = fijo || worked === 0 ? worked : days.reduce((a, d) => a + (d.expected ? (Math.min(d.points, 1) - 1) * (1 + rest) : d.points), 7);
+  const base = fijo || worked === 0 ? worked : days.reduce((a, d) => a + (d.expected ? 7 / turnos - (1 - Math.min(d.points, 1)) * (1 + rest) : d.points), 0);
   return round2(Math.max(0, base + ajuste));
 }
 
+/** Dias que le tocaba venir y ya pasaron; `turnos` cuenta los de toda la semana (para weekAttendance). */
+export type Expected = ((id: string, day: string) => boolean) & { turnos?: (id: string, week: string[]) => number };
+
 /** Dias que a cada quien le toca venir: los de su horario; sin turnos esa semana, los dias abiertos. Despues de `until` (semana en curso) no cuentan. */
-export function expectedDays(shifts: { staff_id: string; day: string }[], isOpen: (day: string) => boolean, until: string) {
+export function expectedDays(shifts: { staff_id: string; day: string }[], isOpen: (day: string) => boolean, until: string): Expected {
   const mine = new Map<string, Set<string>>();
   for (const s of shifts) mine.set(s.staff_id, (mine.get(s.staff_id) ?? new Set<string>()).add(s.day));
-  return (id: string, day: string): boolean => day <= until && (mine.get(id)?.has(day) ?? isOpen(day));
+  const leToca = (id: string, day: string): boolean => mine.get(id)?.has(day) ?? isOpen(day);
+  return Object.assign((id: string, day: string): boolean => day <= until && leToca(id, day), {
+    turnos: (id: string, week: string[]) => week.filter((d) => leToca(id, d)).length,
+  });
 }
 
 export const weeklyPay = (p: { monthly_salary: number; fixed_weekly: number | null }, days: number): number =>

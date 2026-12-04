@@ -226,8 +226,10 @@ describe("pago", () => {
     expect(pagos.every((x) => x.bolsa === p.pool)).toBe(true);
     const total = p.rows.reduce((a, x) => a + x.nomina, 0);
     expect(r.propuesta.texto).toBe(`Andrés, ¿está bien? Pagar la nómina de la semana del 23 al 29 de noviembre de 2026: ${new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(total)}`);
-    expect(r.propuesta.detalle).toHaveLength(p.rows.length + 1);
-    expect(r.propuesta.detalle?.[0]).toMatch(/^Ana: \$/);
+    // Hoy es viernes 27: la semana sigue en curso y la tarjeta lo avisa arriba.
+    expect(r.propuesta.detalle).toHaveLength(p.rows.length + 2);
+    expect(r.propuesta.detalle?.[0]).toBe("Semana en curso: es lo ganado hasta hoy");
+    expect(r.propuesta.detalle?.[1]).toMatch(/^Ana: \$/);
     expect(r.propuesta.detalle?.at(-1)).toMatch(/^Total: \$/);
     expect(r.propuesta.datos.week).toBe("2026-11-23");
   });

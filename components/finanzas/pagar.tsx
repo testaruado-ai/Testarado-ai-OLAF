@@ -37,7 +37,7 @@ const firmadoCorto = (iso: string) => {
   return `Firmado ${p.day} ${p.month.replace(".", "")}, ${p.hour}:${p.minute}`;
 };
 
-export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days, rows, points, expected, ajuste, rest, pointValue, totalPoints, pool, grossPool, deductions, onDeductionAdded, onDeductionRemoved, weekSale, tipPct, salesComplete, missingSaleDays, onPaid, equipo }: {
+export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days, rows, points, expected, ajuste, rest, pointValue, totalPoints, pool, grossPool, deductions, onDeductionAdded, onDeductionRemoved, weekSale, tipPct, salesComplete, missingSaleDays, enCurso, onPaid, equipo }: {
   restaurantId: string;
   restaurantName: string;
   brand: Brand;
@@ -49,6 +49,8 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
   points: Points;
   /** Dias que a cada quien le tocaba venir: el recibo marca faltas y descansos. */
   expected: (id: string, day: string) => boolean;
+  /** La semana no ha terminado: los montos son lo ganado hasta hoy. */
+  enCurso: boolean;
   ajuste: Record<string, number>;
   rest: number;
   pointValue: number;
@@ -199,7 +201,7 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
     try {
       if (kind === "recibos") {
         const [{ recibosPdfFile }, { conFirmas, fromPayRow }] = await Promise.all([import("./recibos-pdf"), import("./recibo")]);
-        const recibos = await conFirmas(createClient(), rows.map((r) => fromPayRow(r, { week, days, points, pool, totalPoints, expected, ajuste, rest })));
+        const recibos = await conFirmas(createClient(), rows.map((r) => fromPayRow(r, { week, days, points, pool, totalPoints, expected, ajuste, rest, enCurso })));
         setReady({ kind, file: await recibosPdfFile({ restaurant: restaurantName, brand, recibos, fiscal }) });
       } else {
         const { nominaPdfFile } = await import("./nomina-pdf");
@@ -237,6 +239,12 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
         </form>
       </div>
       {equipo}
+      {enCurso && (
+        <p className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${GOLD}`}>
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+          Semana en curso: la nómina es lo ganado hasta hoy y sube cada día.
+        </p>
+      )}
       {!salesComplete && (
         <p className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${GOLD}`}>
           <TriangleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden />

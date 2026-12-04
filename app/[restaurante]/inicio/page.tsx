@@ -79,7 +79,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
                 icon={<HandCoins {...icon} />}
               />
               <KpiCard
-                label="Nómina estimada"
+                label="Nómina hasta hoy"
                 value={p.nomina}
                 format="money"
                 deltaPct={delta(p.nomina, p.nominaPrev)}

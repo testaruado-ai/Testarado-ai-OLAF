@@ -2,7 +2,7 @@ import { AREAS } from "@/components/pedido/types";
 import { isoWeekday, pointKey, type Points } from "@/components/finanzas/types";
 import { isLow, stock, suggestedOrder } from "@/lib/reglas/barra";
 import { round2 } from "@/lib/reglas/dinero";
-import { expectedDays, restFraction, weekAttendance, weeklyPay } from "@/lib/reglas/nomina";
+import { expectedDays, restFraction, weekAttendance, weeklyPay, type Expected } from "@/lib/reglas/nomina";
 import { progress, type OrderStatus } from "@/lib/reglas/pedido";
 import { netPool, tipPool } from "@/lib/reglas/propinas";
 import { shiftWeek, todayIso, weekDays, weekStart } from "@/lib/reglas/semana";
@@ -59,11 +59,11 @@ export function barAlerts(products: BarProduct[], latest: Map<string, { bottles:
 
 type Payee = { id: string; monthly_salary: number; fixed_weekly: number | null };
 
-/** Nomina estimada de la semana: pago de cada persona activa con sus asistencias (base 7, como Finanzas). */
-export const payroll = (staff: Payee[], days: string[], points: Points, expected: (id: string, day: string) => boolean, ajuste: Record<string, number> = {}, rest = 0): number =>
+/** Nomina hasta hoy: pago de cada persona activa con las asistencias que lleva (como Finanzas). `semana`: todos los dias de esa semana, para contar sus turnos aunque `days` venga recortado. */
+export const payroll = (staff: Payee[], days: string[], points: Points, expected: Expected, ajuste: Record<string, number> = {}, rest = 0, semana: string[] = days): number =>
   round2(
     staff.reduce(
-      (a, p) => a + weeklyPay(p, weekAttendance(days.map((d) => ({ points: points[pointKey(p.id, d)] ?? 0, expected: expected(p.id, d) })), p.fixed_weekly !== null, ajuste[p.id] ?? 0, rest)),
+      (a, p) => a + weeklyPay(p, weekAttendance(days.map((d) => ({ points: points[pointKey(p.id, d)] ?? 0, expected: expected(p.id, d) })), p.fixed_weekly !== null, ajuste[p.id] ?? 0, rest, expected.turnos?.(p.id, semana))),
       0,
     ),
   );
@@ -97,7 +97,7 @@ export function weekMoney({ days, prevDays, today, sale, people, points, shifts,
     propinas: netPool(tipPool(venta, tipPct), [descuentos]),
     propinasPrev: netPool(tipPool(ventaPrev, tipPct), [descuentosPrev]),
     nomina: payroll(people, days, points, expectedDays(shifts.filter((s) => days.includes(s.day)), isOpen, today), ajuste, rest),
-    nominaPrev: payroll(people, prev, points, expectedDays(shifts.filter((s) => prevDays.includes(s.day)), isOpen, prev[prev.length - 1] ?? ""), prevAjuste, rest),
+    nominaPrev: payroll(people, prev, points, expectedDays(shifts.filter((s) => prevDays.includes(s.day)), isOpen, prev[prev.length - 1] ?? ""), prevAjuste, rest, prevDays),
   };
 }
 

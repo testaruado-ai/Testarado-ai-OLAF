@@ -54,8 +54,8 @@ describe("panel", () => {
       ventaPrev: 3000, // 2, 3 y 4 de noviembre, no la semana completa (7000)
       propinas: 100,
       propinasPrev: 300,
-      nomina: 3200, // x sin faltas hasta hoy = 7 asistencias (700) + el fijo de y
-      nominaPrev: 3200, // mismos días de la semana pasada, también sin faltas
+      nomina: 2800, // va sumando: x lleva 3 de sus 7 días = 3 asistencias (300) + el fijo de y
+      nominaPrev: 2800, // mismos 3 días de la semana pasada
     });
     expect(weekMoney({ days, prevDays, today: "2026-11-11", sale, people, points, shifts: [], isOpen: () => true, tipPct: 0.1, descuentos: 30 }).propinas).toBe(70);
     // La semana pasada también va neta: 300 − 50.
@@ -63,5 +63,17 @@ describe("panel", () => {
     // Jueves 12 en pleno servicio, sin venta capturada: compara lunes a miércoles, no contra el jueves completo de la pasada.
     const jueves = weekMoney({ days, prevDays, today: "2026-11-12", sale, people, points, shifts: [], isOpen: () => true, tipPct: 0.1 });
     expect([jueves.venta, jueves.ventaPrev, jueves.propinasPrev]).toEqual([1000, 3000, 300]);
+  });
+
+  test("weekMoney: con 6 días abiertos cada día trabajado vale 1.17 (los $36,000 con 2 días de Andrés)", () => {
+    const days = weekDays("2026-11-09");
+    const prevDays = weekDays("2026-11-02");
+    const people = [{ id: "x", monthly_salary: 14000, fixed_weekly: null }];
+    // Lunes cerrado; hoy es miércoles: x vino martes y miércoles, igual que la semana pasada.
+    const points = Object.fromEntries([prevDays[1], prevDays[2], days[1], days[2]].map((d) => [`x|${d}`, 1]));
+    const m = weekMoney({ days, prevDays, today: days[2], sale: new Map(), people, points, shifts: [], isOpen: (d) => d !== days[0] && d !== prevDays[0], tipPct: 0.12, rest: 1 / 6 });
+    // 2 × 7/6 = 2.33 asistencias → 14000 / 28 × 2.33 = 1165. Antes daba la semana completa: 3500.
+    expect(m.nomina).toBe(1165);
+    expect(m.nominaPrev).toBe(1165);
   });
 });

@@ -292,7 +292,7 @@ export const PAGO: Accion = {
           tipo: "pago",
           texto: `${enc} Pagar la nómina ${de}: ${money(total)}`,
           datos: { que: "nomina", week, pagos: pagar.map((r) => pagoDe(r, true, s, ahora)) },
-          detalle: [...pagar.map((r) => `${r.person.name}: ${money(r.nomina)}`), `Total: ${money(total)}`],
+          detalle: [...(hoy < s.days[6] ? ["Semana en curso: es lo ganado hasta hoy"] : []), ...pagar.map((r) => `${r.person.name}: ${money(r.nomina)}`), `Total: ${money(total)}`],
         },
       };
     }
