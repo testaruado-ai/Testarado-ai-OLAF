@@ -13,7 +13,7 @@ export const TABLAS = {
   shifts: { select: "day, starts_at, ends_at, staff(name)", columnas: ["day", "starts_at", "ends_at"], descripcion: "Turnos programados por persona y día." },
   attendance: { select: "day, points, source, staff(name)", columnas: ["day", "points", "source"], descripcion: "Asistencia diaria por persona (puntos de pago del día)." },
   attendance_marks: { select: "at, day, kind, method, result, distance_m, staff(name)", columnas: ["at", "day", "kind", "method", "result", "distance_m"], descripcion: "Marcas de entrada y salida (QR/ubicación) con su resultado." },
-  attendance_adjust: { select: "week, delta, tip_delta, staff(name)", columnas: ["week", "delta", "tip_delta"], descripcion: "Ajustes de puntos y propina por semana y persona." },
+  attendance_adjust: { select: "week, delta, tip_delta, total, tip_total, staff(name)", columnas: ["week", "delta", "tip_delta", "total", "tip_total"], descripcion: "Ajustes por semana y persona: delta y tip_delta son el ± a asistencias y a puntos de propina; total y tip_total, si no son null, son el número que el dueño dejó fijo (manda sobre el cálculo)." },
   task_templates: { select: "area, momento, texto, orden, pide_foto, activa", columnas: ["area", "momento", "texto", "orden", "pide_foto", "activa"], descripcion: "Tareas globales (las de todos los días, para todos los del área) por área y momento del día." },
   // task_checks, task_extras y task_log no tienen grant de lectura: las tareas del día van por la herramienta `tareas` (tareas.ts).
   shortages: { select: "created_at, area, description, qty, status, approved_at, products(name)", columnas: ["created_at", "area", "description", "qty", "status", "approved_at"], descripcion: "Faltantes reportados y su estado." },

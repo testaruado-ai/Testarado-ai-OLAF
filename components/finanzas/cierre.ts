@@ -149,9 +149,10 @@ export type PayRow = {
 export function payRows(input: { people: Person[]; points: Points; days: string[]; pool: number; paid: Paid[]; expected: Expected; ajuste?: Record<string, number>; rest?: number; tipAjuste?: Record<string, number>; fijo?: Record<string, number>; tipFijo?: Record<string, number> }) {
   const { people, points, days, pool, paid, expected, ajuste = {}, rest = 0, tipAjuste = {}, fijo = {}, tipFijo = {} } = input;
   const base = people.map((person) => {
-    const asis = fijo[person.id] ?? weekAttendance(days.map((d) => ({ points: points[pointKey(person.id, d)] ?? 0, expected: expected(person.id, d) })), person.fixed_weekly !== null, ajuste[person.id] ?? 0, rest, expected.turnos?.(person.id, days));
+    const sueldo = person.fixed_weekly === null; // pago fijo semanal no usa asistencias: un número fijo de antes no le aplica
+    const asis = (sueldo ? fijo[person.id] : undefined) ?? weekAttendance(days.map((d) => ({ points: points[pointKey(person.id, d)] ?? 0, expected: expected(person.id, d) })), person.fixed_weekly !== null, ajuste[person.id] ?? 0, rest, expected.turnos?.(person.id, days));
     // Puntos: asistencias + ajuste fijo de la persona (solo si vino) + ajuste de la semana; nunca bajan de 0. Si el dueño los escribió, esos.
-    return { person, days: asis, points: person.gets_tips ? (tipFijo[person.id] ?? Math.max(0, round2(asis + (asis > 0 ? person.tip_offset : 0) + (tipAjuste[person.id] ?? 0)))) : 0 };
+    return { person, days: asis, points: person.gets_tips ? ((sueldo ? tipFijo[person.id] : undefined) ?? Math.max(0, round2(asis + (asis > 0 ? person.tip_offset : 0) + (tipAjuste[person.id] ?? 0)))) : 0 };
   });
   const { pointValue, shares } = tipShares(pool, base.filter((b) => b.person.gets_tips && b.points > 0).map((b) => ({ id: b.person.id, points: b.points })));
   const rows: PayRow[] = [];

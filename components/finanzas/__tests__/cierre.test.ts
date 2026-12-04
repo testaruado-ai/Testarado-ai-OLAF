@@ -286,6 +286,11 @@ describe("payRows con número fijo: lo que Andrés escribe queda tal cual (llama
     expect(r.puntos.a).toBe(3);
     expect(r.totalPoints).toBe(3);
   });
+  test("pago fijo semanal no usa asistencias: un número fijo de antes no le cambia el pago ni los puntos", () => {
+    // Trabajó 2 días y quedó un fijo de 0 de cuando cobraba por asistencia: sigue cobrando su pago fijo.
+    const r = payRows({ ...base, people: [person("a", { fixed_weekly: 1500 })], fijo: { a: 0 }, tipFijo: { a: 10 } });
+    expect([r.rows[0].nomina, r.asistencias.a, r.puntos.a]).toEqual([1500, 2, 2]);
+  });
   test("quien no recibe propina sigue en 0 puntos aunque tenga fijo", () => {
     expect(payRows({ ...base, people: [person("a", { gets_tips: false })], tipFijo: { a: 3 } }).puntos.a).toBe(0);
   });

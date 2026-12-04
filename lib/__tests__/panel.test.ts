@@ -75,5 +75,9 @@ describe("panel", () => {
     // 2 × 7/6 = 2.33 asistencias → 14000 / 28 × 2.33 = 1165. Antes daba la semana completa: 3500.
     expect(m.nomina).toBe(1165);
     expect(m.nominaPrev).toBe(1165);
+    // Número fijo de Andrés: manda esta semana; el de la pasada se prorratea a los mismos 3 días de 7 (solo es la comparación).
+    const f = weekMoney({ days, prevDays, today: days[2], sale: new Map(), people, points, shifts: [], isOpen: (d) => d !== days[0] && d !== prevDays[0], tipPct: 0.12, rest: 1 / 6, fijo: { x: 6 }, prevFijo: { x: 7 } });
+    expect(f.nomina).toBe(3000); // 14000 / 28 × 6
+    expect(f.nominaPrev).toBe(1500); // 14000 / 28 × 7 × 3/7
   });
 });

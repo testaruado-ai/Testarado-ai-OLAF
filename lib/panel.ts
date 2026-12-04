@@ -63,7 +63,7 @@ type Payee = { id: string; monthly_salary: number; fixed_weekly: number | null }
 export const payroll = (staff: Payee[], days: string[], points: Points, expected: Expected, ajuste: Record<string, number> = {}, rest = 0, semana: string[] = days, fijo: Record<string, number> = {}): number =>
   round2(
     staff.reduce(
-      (a, p) => a + weeklyPay(p, fijo[p.id] ?? weekAttendance(days.map((d) => ({ points: points[pointKey(p.id, d)] ?? 0, expected: expected(p.id, d) })), p.fixed_weekly !== null, ajuste[p.id] ?? 0, rest, expected.turnos?.(p.id, semana))),
+      (a, p) => a + weeklyPay(p, (p.fixed_weekly === null ? fijo[p.id] : undefined) ?? weekAttendance(days.map((d) => ({ points: points[pointKey(p.id, d)] ?? 0, expected: expected(p.id, d) })), p.fixed_weekly !== null, ajuste[p.id] ?? 0, rest, expected.turnos?.(p.id, semana))),
       0,
     ),
   );
@@ -105,7 +105,7 @@ export function weekMoney({ days, prevDays, today, sale, people, points, shifts,
     propinas: netPool(tipPool(totales(days).ingreso, tipPct, fee), [descuentos]),
     propinasPrev: netPool(tipPool(totales(prevDias).ingreso, tipPct, fee), [descuentosPrev]),
     nomina: payroll(people, days, points, expectedDays(shifts.filter((s) => days.includes(s.day)), isOpen, today), ajuste, rest, days, fijo),
-    nominaPrev: payroll(people, prev, points, expectedDays(shifts.filter((s) => prevDays.includes(s.day)), isOpen, prev[prev.length - 1] ?? ""), prevAjuste, rest, prevDays, prevFijo),
+    nominaPrev: payroll(people, prev, points, expectedDays(shifts.filter((s) => prevDays.includes(s.day)), isOpen, prev[prev.length - 1] ?? ""), prevAjuste, rest, prevDays, Object.fromEntries(Object.entries(prevFijo).map(([id, v]) => [id, (v * prev.length) / prevDays.length]))),
   };
 }
 
