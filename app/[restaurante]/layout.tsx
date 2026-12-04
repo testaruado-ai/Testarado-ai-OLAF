@@ -47,7 +47,7 @@ export default async function RestauranteLayout({
   const supabase = await createClient();
   // Todo en paralelo: el layout se vuelve a armar en cada router.refresh() (cambios en vivo).
   const [{ data: packs }, recibos, { data: avisos }, { count: sinLeer }] = await Promise.all([
-    supabase.from("packs").select("service, people, reservations, updated_at").eq("restaurant_id", restaurant.id).eq("day", day),
+    supabase.from("packs").select("service, people, reservations, updated_at, lista").eq("restaurant_id", restaurant.id).eq("day", day),
     // Solo jefe y personal tienen "Mi nomina"; al dueno no se le consulta nada.
     membership.role !== "dueno" && restaurant.modules.includes("buzon") ? supabase.rpc("mis_recibos") : null,
     // RLS deja ver solo los avisos del propio usuario.

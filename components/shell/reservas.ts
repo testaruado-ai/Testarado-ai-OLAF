@@ -52,3 +52,15 @@ export function resumen(reservas: Reserva[]): ResumenReservas {
   for (const s of SERVICIOS) r[s].lista.sort((a, b) => a.hora!.localeCompare(b.hora!));
   return r;
 }
+
+export type ReservaGuardada = { hora: string; nombre: string; personas: number };
+/** La lista de `packs.lista` (0059). Viene de la base como JSON: se lee sin confiar en su forma y sale ordenada por hora. */
+export function listaDe(json: unknown): ReservaGuardada[] {
+  if (!Array.isArray(json)) return [];
+  return json
+    .flatMap((x): ReservaGuardada[] => {
+      const hora = normalizarHora(typeof x?.hora === "string" ? x.hora : null);
+      return hora && typeof x.nombre === "string" && Number.isInteger(x.personas) && x.personas > 0 ? [{ hora, nombre: x.nombre, personas: x.personas }] : [];
+    })
+    .sort((a, b) => a.hora.localeCompare(b.hora));
+}

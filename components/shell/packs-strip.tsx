@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronRight, LoaderCircle, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,9 +20,10 @@ import { createClient } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/supabase/types";
 import type { Brand } from "@/lib/tenant";
 import { cn } from "@/lib/utils";
+import { listaDe, personasTxt, reservacionesTxt } from "./reservas";
 import { SubirCaptura } from "./subir-captura";
 
-export type Pack = Pick<Tables<"packs">, "service" | "people" | "reservations" | "updated_at">;
+export type Pack = Pick<Tables<"packs">, "service" | "people" | "reservations" | "updated_at" | "lista">;
 
 const SERVICES = [
   { key: "desayuno", label: "Desayuno" },
@@ -30,10 +31,10 @@ const SERVICES = [
   { key: "cena", label: "Cena" },
 ] as const;
 
-const COLUMNS = "service, people, reservations, updated_at";
+const COLUMNS = "service, people, reservations, updated_at, lista";
 const MAX = 9999;
 
-/** Franja de packs de hoy (desayuno, comida, cena), en vivo. Dueño y jefes la editan con un toque. */
+/** Franja de packs de hoy (desayuno, comida, cena), en vivo. Con un toque todos ven la lista con horas; dueño y jefes editan los números. */
 export function PacksStrip({
   restaurantId,
   userId,
@@ -66,7 +67,8 @@ export function PacksStrip({
   // El botón de subir solo sale en Inicio: en las demás pantallas se confundía con "Subir pedido".
   const enInicio = usePathname() === `/${slug}/inicio`;
 
-  const put = (row: Pack) => setPacks((prev) => [...prev.filter((p) => p.service !== row.service), row]);
+  // Mezcla, no reemplaza: un cambio en vivo que no tocó una lista grande llega sin ella (Postgres no la repite) y no debe borrarla.
+  const put = (row: Pack) => setPacks((prev) => [...prev.filter((p) => p.service !== row.service), { ...prev.find((p) => p.service === row.service), ...row }]);
 
   useRealtime(
     "packs",
@@ -96,7 +98,7 @@ export function PacksStrip({
           <PackChip
             key={s.key}
             label={s.label}
-            pack={packs.find((p) => p.service === s.key) ?? { service: s.key, people: 0, reservations: 0, updated_at: "" }}
+            pack={packs.find((p) => p.service === s.key) ?? { service: s.key, people: 0, reservations: 0, updated_at: "", lista: null }}
             canEdit={canEdit}
             onSave={async (people, reservations) => {
               const hoy = todayIso(new Date(), timezone);
@@ -150,6 +152,7 @@ function PackChip({
   day: string;
 }) {
   const [open, setOpen] = useState(false);
+  const titulo = useRef<HTMLHeadingElement>(null);
   const chip = "glass flex min-w-0 flex-col items-start gap-1 px-3 py-2.5 text-left md:w-36";
   const body = (
     <>
@@ -161,18 +164,12 @@ function PackChip({
     </>
   );
 
-  if (!canEdit) {
-    return (
-      <div className={chip} aria-label={`${label}: ${pack.people} personas, ${pack.reservations} reservas`} role="group">
-        {body}
-      </div>
-    );
-  }
+  const lista = listaDe(pack.lista);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
-        aria-label={`Editar ${label}: ${pack.people} personas, ${pack.reservations} reservas`}
+        aria-label={`${canEdit ? "Ver o editar" : "Ver"} ${label}: ${pack.people} personas, ${pack.reservations} reservas`}
         className={cn(
           chip,
           "tocable relative cursor-pointer transition-transform duration-150 outline-none active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
@@ -181,22 +178,43 @@ function PackChip({
         {body}
         <ChevronRight className="absolute top-1/2 right-1.5 size-4 -translate-y-1/2 text-brand" aria-hidden />
       </DialogTrigger>
-      <DialogContent className="glass gap-5 p-5 sm:max-w-sm">
-        <PackEditor label={label} day={day} pack={pack} onSave={onSave} onDone={() => setOpen(false)} />
+      {/* El foco va al título: si cayera en los números (abajo de la lista), el diálogo abriría desplazado y sin las primeras horas. */}
+      <DialogContent initialFocus={titulo} className="glass max-h-[90dvh] gap-5 overflow-y-auto p-5 sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle ref={titulo} tabIndex={-1} className="font-display text-3xl leading-none font-bold outline-none">{label}</DialogTitle>
+          <DialogDescription>
+            Hoy, {dateEs(day)} · {personasTxt(pack.people)} · {reservacionesTxt(pack.reservations)}
+          </DialogDescription>
+        </DialogHeader>
+        {/* Lu (jefa de sala, 4 dic): después de guardar la captura hay que poder ver las horas. */}
+        {lista.length ? (
+          <div>
+            <h3 className="text-sm font-medium">Reservaciones de la captura</h3>
+            <ul className="mt-1 divide-y">
+              {lista.map((x, i) => (
+                <li key={i} className="flex items-baseline gap-3 py-2 text-sm">
+                  <span className="w-12 shrink-0 font-semibold tabular-nums">{x.hora}</span>
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{x.nombre}</span>
+                  <span className="shrink-0 text-muted-foreground tabular-nums">{personasTxt(x.personas)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Sin lista de horas. Sale cuando se sube la captura de reservaciones de hoy.</p>
+        )}
+        {/* key: si los números cambian en vivo con el diálogo abierto, el editor toma los nuevos y no guarda encima con los viejos. */}
+        {canEdit && <PackEditor key={pack.updated_at} pack={pack} onSave={onSave} onDone={() => setOpen(false)} />}
       </DialogContent>
     </Dialog>
   );
 }
 
 function PackEditor({
-  label,
-  day,
   pack,
   onSave,
   onDone,
 }: {
-  label: string;
-  day: string;
   pack: Pack;
   onSave: (people: number, reservations: number) => Promise<boolean>;
   onDone: () => void;
@@ -219,10 +237,7 @@ function PackEditor({
         else setFailed(true);
       }}
     >
-      <DialogHeader>
-        <DialogTitle className="font-display text-3xl leading-none font-bold">{label}</DialogTitle>
-        <DialogDescription>Hoy, {dateEs(day)}</DialogDescription>
-      </DialogHeader>
+      <h3 className="text-sm font-medium">Corregir los números a mano</h3>
       <Stepper label="Personas" value={people} onChange={setPeople} />
       <Stepper label="Reservas" value={reservations} onChange={setReservations} />
       {failed && (

@@ -10,7 +10,7 @@ export const MANUAL = `Para todos
 - Con las flechas ("Día anterior", "Día siguiente", "Semana anterior", "Semana siguiente") se ve lo pasado, pero solo lo de hoy se marca.
 
 Packs de hoy (la franja de arriba)
-- Personas y reservaciones de Desayuno, Comida y Cena. Con un toque en cada servicio se cambian a mano.
+- Personas y reservaciones de Desayuno, Comida y Cena. Con un toque en cada servicio sale la lista con horas de la captura, para todo el equipo; dueño y jefes cambian ahí los números a mano.
 - "Subir captura de reservaciones" (solo en Inicio): fotos de OpenTable (4 MB o menos); se leen, corriges y guardas. El pedido va en "Subir pedido".
 
 Inicio [inicio]

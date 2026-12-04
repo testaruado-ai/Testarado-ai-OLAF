@@ -710,6 +710,7 @@ export type Database = {
       packs: {
         Row: {
           day: string
+          lista: Json | null
           people: number
           reservations: number
           restaurant_id: string
@@ -719,6 +720,7 @@ export type Database = {
         }
         Insert: {
           day: string
+          lista?: Json | null
           people?: number
           reservations?: number
           restaurant_id: string
@@ -728,6 +730,7 @@ export type Database = {
         }
         Update: {
           day?: string
+          lista?: Json | null
           people?: number
           reservations?: number
           restaurant_id?: string

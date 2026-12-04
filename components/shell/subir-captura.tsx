@@ -20,7 +20,7 @@ import type { Brand } from "@/lib/tenant";
 import { juntarReservas, normalizarHora, personasTxt, reservacionesTxt, resumen, SERVICIOS, servicioDeHora } from "./reservas";
 
 const NOMBRE = { desayuno: "Desayuno", comida: "Comida", cena: "Cena" };
-const COLUMNS = "service, people, reservations, updated_at";
+const COLUMNS = "service, people, reservations, updated_at, lista";
 
 /** Lee una captura de OpenTable con IA, deja revisarla y llena los packs de hoy. Solo quien puede editar los packs. */
 export function SubirCaptura({
@@ -41,7 +41,7 @@ export function SubirCaptura({
   timezone: string;
   /** El botón sale solo en Inicio; el diálogo sigue vivo en las demás pantallas para no perder una lectura en curso. */
   conBoton: boolean;
-  onGuardado: (rows: Pick<Tables<"packs">, "service" | "people" | "reservations" | "updated_at">[]) => void;
+  onGuardado: (rows: Pick<Tables<"packs">, "service" | "people" | "reservations" | "updated_at" | "lista">[]) => void;
 }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
@@ -101,7 +101,11 @@ export function SubirCaptura({
       const { data, error } = await createClient()
         .from("packs")
         .upsert(
-          activos.map((service) => ({ restaurant_id: restaurantId, day: hoy, service, people: r[service].personas, reservations: r[service].reservaciones, updated_by: userId })),
+          activos.map((service) => ({
+            restaurant_id: restaurantId, day: hoy, service, people: r[service].personas, reservations: r[service].reservaciones, updated_by: userId,
+            // La lista con horas que se ve al tocar el servicio (Lu, 4 dic). Ya viene con la hora en HH:MM y ordenada.
+            lista: r[service].lista.map((x) => ({ hora: x.hora, nombre: x.nombre.trim().slice(0, 80), personas: x.personas })),
+          })),
           { onConflict: "restaurant_id,day,service" },
         )
         .select(COLUMNS);

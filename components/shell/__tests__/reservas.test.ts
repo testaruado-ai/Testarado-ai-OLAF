@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { juntarReservas, normalizarHora, resumen, servicioDeHora } from "../reservas";
+import { juntarReservas, listaDe, normalizarHora, resumen, servicioDeHora } from "../reservas";
 
 describe("normalizarHora", () => {
   it.each([
@@ -62,4 +62,20 @@ describe("juntarReservas", () => {
   it("mismo nombre a otra hora son dos reservaciones", () => {
     expect(juntarReservas([[{ hora: "14:00", nombre: "Luis", personas: 2 }], [{ hora: "8:00 pm", nombre: "Luis", personas: 4 }]])).toHaveLength(2);
   });
+});
+
+// La lista guardada con el pack (0059) es JSON de la base: lo que no tenga forma de reservación no se enseña.
+describe("listaDe", () => {
+  it("ordena por hora y deja fuera lo que no es una reservación", () => {
+    expect(listaDe([
+      { hora: "20:00", nombre: "C", personas: 3 },
+      { hora: "7:30 pm", nombre: "B", personas: 4 },
+      { hora: "mañana", nombre: "X", personas: 2 },
+      { hora: "14:00", nombre: "Y", personas: 0 },
+      { hora: "14:00", personas: 2 },
+      null,
+      "texto",
+    ])).toEqual([{ hora: "19:30", nombre: "B", personas: 4 }, { hora: "20:00", nombre: "C", personas: 3 }]);
+  });
+  it.each([null, undefined, "[]", { hora: "20:00" }, 5])("%j no es una lista", (x) => expect(listaDe(x)).toEqual([]));
 });
