@@ -1,7 +1,7 @@
 import { round2 } from "./dinero";
 
 /** Bolsa de propina como la saca Andrés: al ingreso total (venta y propinas) se le quita la comisión de la terminal y de lo que queda se toma el porcentaje. */
-export const tipPool = (ingreso: number, tipPct: number, fee = 0): number => round2(ingreso * (1 - fee) * tipPct);
+export const tipPool = (ingreso: number, tipPct: number, fee = 0): number => round2(round2(ingreso * (1 - fee)) * tipPct); // dos pasos, a centavos: así cuadra con la cuenta que se muestra
 
 /** Comisión de la terminal, de Ajustes; 2.49 % (la de Olaf) si no se ha escrito otra. */
 export const cardFee = (s: { card_fee_pct?: number }): number => s.card_fee_pct ?? 0.0249;

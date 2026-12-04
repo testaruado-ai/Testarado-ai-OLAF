@@ -26,7 +26,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("corte", () => {
-  const corte = { id: "c1", cash: 8000, cash_tips: 500, debit: 3000, credit: "1500.5", bebidas: null, estado: "pendiente", subido_at: "2026-11-27T05:00:00+00:00" };
+  const corte = { id: "c1", cash: 8000, cash_tips: 500, debit: 3000, credit: "1500.5", debit_tips: 300, credit_tips: "150.5", bebidas: null, estado: "pendiente", subido_at: "2026-11-27T05:00:00+00:00" };
   const SUBIDO = corte.subido_at;
 
   it("aprobar muestra día y montos", async () => {
@@ -35,7 +35,7 @@ describe("corte", () => {
     expect(r).toMatchObject({ ok: true });
     if (!r.ok) return;
     expect(r.propuesta.texto).toBe("Andrés, ¿está bien? Aprobar el corte del jue 26 nov");
-    expect(r.propuesta.detalle).toEqual(["Venta: $12,500.50", "Efectivo: $8,000.00", "Propina en efectivo: $500.00", "Débito: $3,000.00", "Crédito: $1,500.50"]);
+    expect(r.propuesta.detalle).toEqual(["Venta: $12,500.50", "Efectivo: $8,000.00", "Propina en efectivo: $500.00", "Débito: $3,000.00", "Propina débito: $300.00", "Crédito: $1,500.50", "Propina crédito: $150.50"]);
     expect(r.propuesta.datos).toEqual({ corte_id: "c1", subido_at: SUBIDO, operacion: "aprobar" });
   });
 

@@ -21,7 +21,7 @@ const lunes = (dia: string) => weekStart(new Date(`${dia}T00:00:00Z`), "UTC");
 const plural = (n: number, uno1: string, varios: string) => `${n} ${n === 1 ? uno1 : varios}`;
 const finito = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
-const MONTOS = [["Efectivo", "cash"], ["Propina en efectivo", "cash_tips"], ["Débito", "debit"], ["Crédito", "credit"], ["Venta de bebidas", "bebidas"]] as const;
+const MONTOS = [["Efectivo", "cash"], ["Propina en efectivo", "cash_tips"], ["Débito", "debit"], ["Propina débito", "debit_tips"], ["Crédito", "credit"], ["Propina crédito", "credit_tips"], ["Venta de bebidas", "bebidas"]] as const;
 
 export const CORTE: Accion = {
   tipo: "corte",
@@ -38,7 +38,7 @@ export const CORTE: Accion = {
     const motivo = txt(i.motivo);
     if (!aprobar && (!motivo || motivo.length > 120)) return falla("Dime el motivo para rechazarlo (máximo 120 letras).");
     const { data: c } = leer(
-      await ctx.db.from("cortes").select("id, cash, cash_tips, debit, credit, bebidas, estado, subido_at").eq("restaurant_id", ctx.tenant.restaurant.id).eq("day", i.dia).maybeSingle(),
+      await ctx.db.from("cortes").select("id, cash, cash_tips, debit, credit, debit_tips, credit_tips, bebidas, estado, subido_at").eq("restaurant_id", ctx.tenant.restaurant.id).eq("day", i.dia).maybeSingle(),
     );
     if (!c) return falla(`No hay corte del ${diaCorto(i.dia)}.`);
     // Como la pantalla: solo los pendientes tienen Aprobar y Rechazar.

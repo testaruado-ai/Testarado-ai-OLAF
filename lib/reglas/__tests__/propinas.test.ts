@@ -5,6 +5,7 @@ describe("propinas", () => {
   test("tipPool", () => expect(tipPool(121642.27, 0.1)).toBe(12164.23));
   // Llamada del 3 dic: del ingreso total se quita la comisión de la terminal y de lo que queda sale el 12 %.
   test("fórmula de Andrés: $100,000 − 2.49 % = $97,510; por 12 % = $11,701.20", () => expect(tipPool(100000, 0.12, 0.0249)).toBe(11701.2));
+  test("la bolsa cuadra con la cuenta que se muestra: $50,068.50 − 2.49 % = $48,821.79; 12 % = $5,858.61", () => expect(tipPool(50068.5, 0.12, 0.0249)).toBe(5858.61));
   test("cardFee: 2.49 % si Ajustes no trae otra; 0 es un valor", () => {
     expect([cardFee({}), cardFee({ card_fee_pct: 0.03 }), cardFee({ card_fee_pct: 0 })]).toEqual([0.0249, 0.03, 0]);
   });

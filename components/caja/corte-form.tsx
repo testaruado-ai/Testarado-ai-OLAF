@@ -27,9 +27,9 @@ const texto = (c?: Corte) => ({
   cash: c ? String(c.cash) : "",
   cash_tips: c ? String(c.cash_tips) : "",
   debit: c ? String(c.debit) : "",
-  debit_tips: c ? String(c.debit_tips ?? 0) : "",
+  debit_tips: c?.debit_tips ? String(c.debit_tips) : "", // vacío si era 0: un corte de antes de estos campos no se reenvía en 0 sin que alguien lo escriba
   credit: c ? String(c.credit) : "",
-  credit_tips: c ? String(c.credit_tips ?? 0) : "",
+  credit_tips: c?.credit_tips ? String(c.credit_tips) : "",
   bebidas: c?.bebidas == null ? "" : String(c.bebidas),
 });
 
