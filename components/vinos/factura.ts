@@ -3,19 +3,23 @@ import type { Wine } from "./types";
 
 export type Renglon = LineaFactura & { incluir: boolean; existente: Wine | null; hecho?: boolean };
 
+// Sin acentos, en minúsculas y con la puntuación como espacio: "D'ABRUZZO" y "D ABRUZZO" son lo mismo.
 export const normalizar = (s: string) =>
-  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+// La bodega se escribe de varias formas ("Roncade", "Castello di Roncade"): es la misma si una contiene a la otra en palabras completas.
+const mismaBodega = (a: string, b: string) => ` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `);
 
 export function emparejar(lineas: LineaFactura[], vinos: Wine[]): Renglon[] {
   return lineas.map((l) => {
     const n = normalizar(l.nombre);
-    const b = l.bodega ? normalizar(l.bodega) : null;
+    const b = (l.bodega && normalizar(l.bodega)) || null;
     // El nombre del existente debe ser el leído o su inicio en palabras completas ("amarone" ~ "amarone della valpolicella"); gana el más largo.
     const existente =
       vinos
         .filter((v) => {
           const e = normalizar(v.name);
-          return e && (n === e || n.startsWith(e + " ")) && (b === null || !v.winery || normalizar(v.winery) === b);
+          return e && (n === e || n.startsWith(e + " ")) && (b === null || !v.winery || mismaBodega(normalizar(v.winery), b));
         })
         .sort((x, y) => y.name.length - x.name.length)[0] ?? null;
     return { ...l, incluir: true, existente };

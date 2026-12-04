@@ -247,7 +247,7 @@ export function SubirFactura({
                 <Input className="col-span-2 min-h-11 md:col-span-1" aria-label={`Uva, renglón ${i + 1}`} value={r.uva ?? ""} onChange={(e) => cambia(i, { uva: e.target.value || null })} />
                 <Input className="min-h-11" aria-label={`Cantidad, renglón ${i + 1}`} inputMode="numeric" defaultValue={r.cantidad ?? ""} onChange={(e) => cambia(i, { cantidad: num(e.target.value) })} />
                 <Input className="min-h-11" aria-label={`Costo, renglón ${i + 1}`} inputMode="decimal" defaultValue={r.costo ?? ""} onChange={(e) => cambia(i, { costo: num(e.target.value) })} />
-                <span className="col-span-2 text-xs text-muted-foreground md:col-span-1">{r.hecho ? "Guardado" : incompleto(r) ? "Falta cantidad o costo" : r.existente ? `Ya existe: ${r.existente.name}` : "Nuevo"}</span>
+                <span className="col-span-2 text-xs text-muted-foreground md:col-span-1">{r.hecho ? "Guardado" : incompleto(r) ? "Falta cantidad o costo" : r.existente ? `Ya existe: ${r.existente.name}${r.existente.winery ? ` (${r.existente.winery})` : ""}` : "Nuevo"}</span>
               </fieldset>
             ))}
           </fieldset>

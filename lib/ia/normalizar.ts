@@ -9,6 +9,13 @@ const texto = (x: unknown) => (typeof x === "string" && x.trim() ? x.trim() : nu
 // Number(null) es 0 y Number("") es 0: se descartan antes para que no pasen por número.
 const numero = (x: unknown) => (x == null || x === "" ? null : Number.isFinite(Number(x)) ? Number(x) : null);
 
+// Una sola palabra con números ("CORDE9", "RIVE14") es la clave del producto del proveedor, no la bodega (4 dic: con ella
+// como bodega, 7 vinos del catálogo no se reconocieron y nacieron duplicados).
+const bodega = (x: unknown) => {
+  const t = texto(x);
+  return t && /^\S*\d\S*$/.test(t) ? null : t;
+};
+
 export function normalizarFactura(filas: unknown[]): LineaFactura[] {
   return filas.flatMap((f) => {
     const nombre = esFila(f) ? texto(f.nombre) : null;
@@ -17,7 +24,7 @@ export function normalizarFactura(filas: unknown[]): LineaFactura[] {
     return [
       {
         nombre,
-        bodega: texto(f.bodega),
+        bodega: bodega(f.bodega),
         tipo: TIPOS.find((t) => t === tipo) ?? null,
         uva: texto(f.uva),
         cantidad: numero(f.cantidad),

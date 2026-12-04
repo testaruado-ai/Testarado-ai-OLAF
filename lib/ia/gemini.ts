@@ -165,7 +165,7 @@ export const PROMPT_FACTURA = [
   "Es la factura o remisión de un proveedor de vinos de un restaurante, en imagen o PDF.",
   "Devuelve SOLO los vinos. Ignora cargos, IVA, flete, descuentos, totales y cualquier renglón que no sea un vino.",
   "No inventes datos: si algo no se ve en el documento, déjalo en null.",
-  "nombre: SOLO el nombre del vino, sin la bodega, sin añada (año) y sin tamaño de botella; cópialo como está escrito. bodega: la casa que lo produce. uva: la(s) variedad(es) si aparecen.",
+  "nombre: SOLO el nombre del vino, sin la bodega, sin añada (año) y sin tamaño de botella; cópialo como está escrito. bodega: la casa que lo produce; no es el proveedor que factura ni la clave o código del producto (como CORDE9 o RIVE14): si no viene, null. uva: la(s) variedad(es) si aparecen.",
   "tipo: tinto, blanco, rosado o naranja; si el documento no lo dice ni la uva lo deja claro, null.",
   "cantidad: botellas. Si viene en cajas, multiplica por las botellas por caja solo si la factura lo dice; si no, deja la cantidad como viene.",
   "costo: precio por botella, sin IVA si la factura lo separa. Si solo viene el importe del renglón, divídelo entre las botellas.",

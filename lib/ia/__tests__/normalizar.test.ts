@@ -19,6 +19,14 @@ describe("normalizarFactura", () => {
       nombre: "x", bodega: null, tipo: null, uva: null, cantidad: null, costo: null,
     });
   });
+  // 4 dic, factura real: la IA leyó la clave del producto del proveedor como bodega y 7 vinos nacieron duplicados.
+  it("una clave de producto no es bodega", () => {
+    const b = (bodega: unknown) => normalizarFactura([{ nombre: "x", bodega }])[0].bodega;
+    for (const clave of ["CORDE9", "RIVE14", "RONCADE14", "rive-21", "12345"]) expect(b(clave)).toBeNull();
+    expect(b("Cordero San Giorgio")).toBe("Cordero San Giorgio");
+    expect(b("Bodega 1870")).toBe("Bodega 1870"); // con espacios es un nombre, aunque traiga números
+    expect(b("Zenato")).toBe("Zenato");
+  });
   it("descarta filas sin nombre válido", () => {
     expect(normalizarFactura([null, "x", {}, { nombre: "  " }, { nombre: 3 }, { nombre: "ok" }])).toHaveLength(1);
   });
