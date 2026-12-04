@@ -34,7 +34,7 @@ export default async function Page({ params, searchParams }: {
     supabase.from("attendance").select("staff_id, day, points, source").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
     supabase.from("shifts").select("staff_id, day, starts_at").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
     supabase.from("week_payments").select("staff_id, week, dias, puntos, nomina, propina, sueldo_mensual, pago_fijo, bolsa, puntos_total, signed_at, signed_name, propina_paid_at, signed_firma").eq("restaurant_id", rid).in("week", [week, prev]),
-    supabase.from("attendance_adjust").select("staff_id, week, delta, tip_delta").eq("restaurant_id", rid).in("week", [week, prev]),
+    supabase.from("attendance_adjust").select("staff_id, week, delta, tip_delta, total, tip_total").eq("restaurant_id", rid).in("week", [week, prev]),
     // Ordenadas por hora: las reglas de avisos suponen marcas en orden.
     supabase.from("attendance_marks").select("staff_id, day, kind, at, result, distance_m").eq("restaurant_id", rid).in("day", days).order("at"),
     supabase.from("tip_deductions").select("id, week, amount, note").eq("restaurant_id", rid).in("week", [week, prev]).order("created_at"),
@@ -52,6 +52,8 @@ export default async function Page({ params, searchParams }: {
   const num = (x: number | string | null) => (x === null ? null : Number(x));
   const ajustes = (w: string) => Object.fromEntries((adj ?? []).filter((a) => a.week === w).map((a) => [a.staff_id, Number(a.delta)]));
   const tipAjustes = (w: string) => Object.fromEntries((adj ?? []).filter((a) => a.week === w).map((a) => [a.staff_id, Number(a.tip_delta)]));
+  // El número que el dueño dejó fijo; sin fijar (null) no entra al mapa.
+  const fijos = (w: string, col: "total" | "tip_total") => Object.fromEntries((adj ?? []).filter((a) => a.week === w && a[col] != null).map((a) => [a.staff_id, Number(a[col])]));
   const toPaid = (p: NonNullable<typeof paid>[number]) => ({
     staff_id: p.staff_id, dias: Number(p.dias), puntos: Number(p.puntos), nomina: Number(p.nomina), propina: Number(p.propina),
     sueldo_mensual: num(p.sueldo_mensual), pago_fijo: p.pago_fijo, bolsa: num(p.bolsa), puntos_total: num(p.puntos_total), signed_at: p.signed_at, signed_name: p.signed_name, signed_firma: p.signed_firma, propina_paid_at: p.propina_paid_at,
@@ -93,6 +95,10 @@ export default async function Page({ params, searchParams }: {
         rest={restFraction(restaurant.settings)}
         tipAjuste={tipAjustes(week)}
         prevTipAjuste={tipAjustes(prev)}
+        fijo={fijos(week, "total")}
+        prevFijo={fijos(prev, "total")}
+        tipFijo={fijos(week, "tip_total")}
+        prevTipFijo={fijos(prev, "tip_total")}
         deductions={descuentos(week)}
         prevDeductions={descuentos(prev)}
         gastos={(gastos ?? []).map((g) => ({ ...g, monto: Number(g.monto) })) as Gasto[]}

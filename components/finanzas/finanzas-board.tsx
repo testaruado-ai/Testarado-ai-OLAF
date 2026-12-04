@@ -38,7 +38,11 @@ const empty = (day: string): SaleDay => ({ day, cash: 0, cash_tips: 0, debit: 0,
 const dias = (n: number, m: number) => `${n} de ${m} ${m === 1 ? "día" : "días"}`;
 
 /** Estado de la semana: semaforo, tarjetas y secciones se recalculan de aqui al instante, sin recargar. */
-export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fiscal, week, today, initialSection, staff, sales: initialSales, prevSales, points: initialPoints, sources: initialSources, marcas, asistenciaCfg, timezone, prevPoints, shifts, prevShifts, paid: initialPaid, prevPaid, ajuste: initialAjuste, prevAjuste, closedWeekdays, tipPct, fee, rest, tipAjuste: initialTipAjuste, prevTipAjuste, deductions: initialDeductions, prevDeductions, gastos }: {
+/** Pone o quita (null) el número fijo de una persona. */
+const conFijo = (x: Record<string, number>, id: string, v: number | null): Record<string, number> =>
+  Object.fromEntries([...Object.entries(x).filter(([k]) => k !== id), ...(v === null ? [] : [[id, v] as [string, number]])]);
+
+export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fiscal, week, today, initialSection, staff, sales: initialSales, prevSales, points: initialPoints, sources: initialSources, marcas, asistenciaCfg, timezone, prevPoints, shifts, prevShifts, paid: initialPaid, prevPaid, ajuste: initialAjuste, prevAjuste, closedWeekdays, tipPct, fee, rest, tipAjuste: initialTipAjuste, prevTipAjuste, fijo: initialFijo, prevFijo, tipFijo: initialTipFijo, prevTipFijo, deductions: initialDeductions, prevDeductions, gastos }: {
   slug: string;
   restaurantId: string;
   restaurantName: string;
@@ -70,6 +74,11 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
   rest: number; // fraccion extra por falta (0 = regla apagada)
   tipAjuste: Record<string, number>;
   prevTipAjuste: Record<string, number>;
+  /** Asistencias y puntos de propina que el dueño dejó fijos (mandan sobre el cálculo). */
+  fijo: Record<string, number>;
+  prevFijo: Record<string, number>;
+  tipFijo: Record<string, number>;
+  prevTipFijo: Record<string, number>;
   deductions: Deduction[];
   prevDeductions: Deduction[];
   gastos: Gasto[];
@@ -80,6 +89,8 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
   const [paid, setPaid] = useState(initialPaid);
   const [ajuste, setAjuste] = useState(initialAjuste);
   const [tipAjuste, setTipAjuste] = useState(initialTipAjuste);
+  const [fijo, setFijo] = useState(initialFijo);
+  const [tipFijo, setTipFijo] = useState(initialTipFijo);
   const [deductions, setDeductions] = useState(initialDeductions);
   const reduce = useReducedMotion();
   const days = weekDays(week);
@@ -97,7 +108,7 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
   const expected = expectedDays(shifts, isOpen, today);
   const grossPool = tipPool(weekIncome, tipPct, fee);
   // El mismo cálculo que usa el asistente para pagar (cierre.ts): pantalla y asistente nunca dan montos distintos.
-  const pay = pagoSemana({ staff, sales: saleRows, points, shifts, paid, ajuste, tipAjuste, deductions: deductions.map((d) => d.amount), days, today, closed, tipPct, rest, fee });
+  const pay = pagoSemana({ staff, sales: saleRows, points, shifts, paid, ajuste, tipAjuste, fijo, tipFijo, deductions: deductions.map((d) => d.amount), days, today, closed, tipPct, rest, fee });
   const { pool } = pay; // bolsa neta: la que se reparte
   const totals = payTotals(pay.rows);
 
@@ -119,6 +130,8 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
     ajuste: prevAjuste,
     rest,
     tipAjuste: prevTipAjuste,
+    fijo: prevFijo,
+    tipFijo: prevTipFijo,
   });
   const prevTotals = payTotals(prevPay.rows);
 
@@ -211,9 +224,13 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
           ajuste={ajuste}
           puntos={pay.puntos}
           tipAjuste={tipAjuste}
-          onAjuste={(id, delta, tipDelta) => {
-            setAjuste((a) => ({ ...a, [id]: delta }));
-            setTipAjuste((a) => ({ ...a, [id]: tipDelta }));
+          fijo={fijo}
+          tipFijo={tipFijo}
+          onAjuste={(id, a) => {
+            setAjuste((x) => ({ ...x, [id]: a.delta }));
+            setTipAjuste((x) => ({ ...x, [id]: a.tipDelta }));
+            setFijo((x) => conFijo(x, id, a.total));
+            setTipFijo((x) => conFijo(x, id, a.tipTotal));
           }}
           onSaved={(rows) => {
             setSources((s) => ({ ...s, ...Object.fromEntries(rows.map((r) => [pointKey(r.staff_id, r.day), "manual"])) }));
@@ -235,6 +252,7 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
         points={points}
         expected={expected}
         ajuste={ajuste}
+        fijo={fijo}
         pointValue={pay.pointValue}
         totalPoints={pay.totalPoints}
         pool={pool}

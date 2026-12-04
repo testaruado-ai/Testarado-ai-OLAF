@@ -12,11 +12,13 @@ import { num } from "@/lib/format";
 import { round2 } from "@/lib/reglas/dinero";
 import { createClient } from "@/lib/supabase/client";
 import { avisosDelDia, avisoTexto, type AsistenciaCfg, type Marca } from "@/lib/reglas/asistencia";
-import { ajusteParaTotal } from "./ajuste-total";
+import { numeroFijo } from "./ajuste-total";
 import { countableDays, detalleCelda, fillFromShifts, scheduleDiffs, type Shift } from "./cierre";
 import { isoWeekday, pointKey, type Person, type Points } from "./types";
 
 type Row = { staff_id: string; day: string; points: number };
+/** Lo que el dueño le cambia a una persona en la semana: el ± (delta) y, si escribió un número, el fijo (total). null = sin fijar. */
+export type Ajuste = { delta: number; tipDelta: number; total: number | null; tipTotal: number | null };
 
 const NEXT: Record<number, number> = { 0: 0.5, 0.5: 1, 1: 0 };
 const SHOW: Record<number, string> = { 0: "—", 0.5: "½", 1: "1" };
@@ -28,7 +30,7 @@ const short = (d: string) => {
 };
 const dayNum = (d: string) => Number(d.slice(8));
 
-export function Asistencia({ restaurantId, people, days, today, closedWeekdays, points, sources, marcas, cfg, tz, shifts, week, asistencias, ajuste, puntos, tipAjuste, onAjuste, onSaved }: {
+export function Asistencia({ restaurantId, people, days, today, closedWeekdays, points, sources, marcas, cfg, tz, shifts, week, asistencias, ajuste, puntos, tipAjuste, fijo, tipFijo, onAjuste, onSaved }: {
   restaurantId: string;
   people: Person[];
   days: string[];
@@ -50,7 +52,10 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
   puntos: Record<string, number>;
   /** El ajuste de puntos de propina del dueño por persona. */
   tipAjuste: Record<string, number>;
-  onAjuste: (staffId: string, delta: number, tipDelta: number) => void;
+  /** Asistencias y puntos de propina que el dueño escribió para esta semana: mandan sobre el cálculo y no se mueven. */
+  fijo: Record<string, number>;
+  tipFijo: Record<string, number>;
+  onAjuste: (staffId: string, a: Ajuste) => void;
   onSaved: (rows: Row[]) => void;
 }) {
   const isClosed = (d: string) => closedWeekdays.includes(isoWeekday(d));
@@ -117,47 +122,43 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
     }
   }
 
-  // Un solo guardado por persona escribe nómina y propina juntas (ninguna borra a la otra); con ambas en 0 se borra la fila.
+  // Un solo guardado por persona escribe todo junto (nada borra a lo otro); sin ajuste ni número fijo se borra la fila.
   // Un toque a la vez por persona. Los − y + de nómina son de 0.5 en 0.5.
+  const de = (p: Person): Ajuste => ({ delta: ajuste[p.id] ?? 0, tipDelta: tipAjuste[p.id] ?? 0, total: fijo[p.id] ?? null, tipTotal: tipFijo[p.id] ?? null });
   const ajLock = useRef(new Set<string>());
   const [ajBusy, setAjBusy] = useState<Set<string>>(new Set());
-  async function guardarAjuste(p: Person, delta: number, tipDelta: number): Promise<boolean> {
+  async function guardarAjuste(p: Person, a: Ajuste): Promise<boolean> {
     if (ajLock.current.has(p.id)) return false;
     ajLock.current.add(p.id);
     setAjBusy(new Set(ajLock.current));
     const db = createClient().from("attendance_adjust");
-    const { error } = delta === 0 && tipDelta === 0
+    const { error } = a.delta === 0 && a.tipDelta === 0 && a.total === null && a.tipTotal === null
       ? await db.delete().eq("restaurant_id", restaurantId).eq("week", week).eq("staff_id", p.id)
-      : await db.upsert({ restaurant_id: restaurantId, week, staff_id: p.id, delta, tip_delta: tipDelta, updated_at: new Date().toISOString() }, { onConflict: "restaurant_id,week,staff_id" });
+      : await db.upsert({ restaurant_id: restaurantId, week, staff_id: p.id, delta: a.delta, tip_delta: a.tipDelta, total: a.total, tip_total: a.tipTotal, updated_at: new Date().toISOString() }, { onConflict: "restaurant_id,week,staff_id" });
     ajLock.current.delete(p.id);
     setAjBusy(new Set(ajLock.current));
     if (error) {
       toast.error("No se pudo guardar el ajuste. Intenta de nuevo.");
       return false;
     }
-    onAjuste(p.id, delta, tipDelta);
+    onAjuste(p.id, a);
     return true;
   }
+  // − y +: con número fijo lo mueven a él; sin fijo mueven el ajuste, que sigue sumando con las asistencias.
+  const mover = (p: Person, d: number) => {
+    const a = de(p);
+    return guardarAjuste(p, a.total !== null ? { ...a, total: round2(a.total + d) } : { ...a, delta: round2(a.delta + d) });
+  };
 
-  // El número escrito se guarda como diferencia contra el cálculo, y el cálculo sube cada día: escrito a media semana
-  // se arrastraría (2.33 → 7 el miércoles daría 11.67 el domingo). Por eso solo se escribe con la semana completa.
-  const enCurso = today < days[days.length - 1];
-
-  // Al salir del campo (o con Enter): si no vale, avisa y el campo vuelve a su valor.
+  // El número escrito queda fijo (attendance_adjust.total / tip_total): es lo que se paga, aunque después marquen más asistencias.
+  // Al salir del campo (o con Enter): si no vale, avisa y el campo vuelve a su valor. Salir sin cambiar nada no fija nada.
   function escribir(p: Person, kind: "nomina" | "propina", input: HTMLInputElement) {
-    if (enCurso) return;
-    const aj = ajuste[p.id] ?? 0;
-    const tip = tipAjuste[p.id] ?? 0;
     const nomina = kind === "nomina";
-    const total = nomina ? asistencias[p.id] ?? 0 : puntos[p.id] ?? 0;
-    const actual = nomina ? aj : tip;
-    // La propina se calcula con tope en 0: la base sin tope sale de asistencias + tip_offset (solo si vino), no de los puntos mostrados.
-    const asis = asistencias[p.id] ?? 0;
-    const base = nomina ? total - aj : asis + (asis > 0 ? p.tip_offset : 0);
-    const nuevo = ajusteParaTotal(input.value, { total: base + actual, actual }, nomina ? 7 : 14);
-    input.value = num(total);
-    if (nuevo === null) return void toast.error(nomina ? "Escribe unas asistencias de 0 o más, a no más de 7 del cálculo." : "Escribe unos puntos de 0 o más, a no más de 14 del cálculo.");
-    if (nuevo !== actual) void guardarAjuste(p, nomina ? nuevo : aj, nomina ? tip : nuevo);
+    const visto = nomina ? asistencias[p.id] ?? 0 : puntos[p.id] ?? 0;
+    const n = numeroFijo(input.value, nomina ? 14 : 28);
+    input.value = num(visto);
+    if (n === null) return void toast.error(nomina ? "Escribe las asistencias: de 0 a 14." : "Escribe los puntos: de 0 a 28.");
+    if (n !== visto) void guardarAjuste(p, { ...de(p), ...(nomina ? { total: n } : { tipTotal: n }) });
   }
   const alEnter = (e: React.KeyboardEvent<HTMLInputElement>) => e.key === "Enter" && e.currentTarget.blur();
 
@@ -351,15 +352,15 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
             <h3 id="asis-semana" className="text-sm font-medium">Asistencias de la semana</h3>
             <p className="text-xs text-muted-foreground">
               Van sumando solas: cada día trabajado vale {num(round2(7 / (7 - closedWeekdays.length)))} y con los {7 - closedWeekdays.length} días dan 7.{" "}
-              {enCurso
-                ? "Entre semana usa − y + (mueven de medio en medio). Desde el domingo, con la semana completa, puedes escribir el número que quieras."
-                : "Puedes escribir el número que quieras, con decimales (por ejemplo 5.83). Los botones − y + mueven de medio en medio."}
+              Si escribes un número (con decimales, por ejemplo 5.83) queda fijo: es lo que se paga y ya no se mueve aunque marquen más asistencias. Los botones − y + mueven de medio en medio y &quot;Volver al cálculo&quot; lo quita.
             </p>
           </div>
           <ul>
             {people.filter((p) => p.fixed_weekly === null).map((p) => {
               const aj = ajuste[p.id] ?? 0;
               const tip = tipAjuste[p.id] ?? 0;
+              const f = fijo[p.id] ?? null;
+              const tf = tipFijo[p.id] ?? null;
               const total = asistencias[p.id] ?? 0;
               const pts = puntos[p.id] ?? 0;
               const busy = ajBusy.has(p.id);
@@ -368,25 +369,25 @@ export function Asistencia({ restaurantId, people, days, today, closedWeekdays, 
                   <span className="font-medium [overflow-wrap:anywhere]">{name(p)}</span>
                   <div className="flex flex-wrap items-end gap-x-4 gap-y-2" aria-busy={busy}>
                     <div className="grid gap-1">
-                      <span className="text-xs text-muted-foreground">Nómina</span>
+                      <span className="text-xs text-muted-foreground">Nómina{f !== null && " · fijo"}</span>
                       <span className="flex items-center gap-1">
-                        <Button variant="outline" size="icon" className="size-11" aria-label={`Quitar media asistencia a ${p.name}`} disabled={busy || aj - 0.5 < -7 || total <= 0} onClick={() => guardarAjuste(p, round2(aj - 0.5), tip)}>
+                        <Button variant="outline" size="icon" className="size-11" aria-label={`Quitar media asistencia a ${p.name}`} disabled={busy || total <= 0 || (f !== null ? f - 0.5 < 0 : aj - 0.5 < -7)} onClick={() => mover(p, -0.5)}>
                           <Minus strokeWidth={1.75} aria-hidden />
                         </Button>
-                        <Input key={`n-${total}`} inputMode="decimal" defaultValue={num(total)} disabled={busy || enCurso} aria-label={`Asistencias de nómina de ${p.name}`} className="h-11 w-16 text-center font-semibold tabular-nums" onBlur={(e) => escribir(p, "nomina", e.currentTarget)} onKeyDown={alEnter} />
-                        <Button variant="outline" size="icon" className="size-11" aria-label={`Sumar media asistencia a ${p.name}`} disabled={busy || aj + 0.5 > 7} onClick={() => guardarAjuste(p, round2(aj + 0.5), tip)}>
+                        <Input key={`n-${total}`} inputMode="decimal" defaultValue={num(total)} disabled={busy} aria-label={`Asistencias de nómina de ${p.name}${f !== null ? " (fijo)" : ""}`} className="h-11 w-16 text-center font-semibold tabular-nums" onBlur={(e) => escribir(p, "nomina", e.currentTarget)} onKeyDown={alEnter} />
+                        <Button variant="outline" size="icon" className="size-11" aria-label={`Sumar media asistencia a ${p.name}`} disabled={busy || (f !== null ? f + 0.5 > 14 : aj + 0.5 > 7)} onClick={() => mover(p, 0.5)}>
                           <Plus strokeWidth={1.75} aria-hidden />
                         </Button>
                       </span>
                     </div>
                     {p.gets_tips && (
                       <div className="grid gap-1">
-                        <span className="text-xs text-muted-foreground">Propina</span>
-                        <Input key={`t-${pts}`} inputMode="decimal" defaultValue={num(pts)} disabled={busy || enCurso} aria-label={`Puntos de propina de ${p.name}`} className="h-11 w-20 text-center font-semibold tabular-nums" onBlur={(e) => escribir(p, "propina", e.currentTarget)} onKeyDown={alEnter} />
+                        <span className="text-xs text-muted-foreground">Propina{tf !== null && " · fijo"}</span>
+                        <Input key={`t-${pts}`} inputMode="decimal" defaultValue={num(pts)} disabled={busy} aria-label={`Puntos de propina de ${p.name}${tf !== null ? " (fijo)" : ""}`} className="h-11 w-20 text-center font-semibold tabular-nums" onBlur={(e) => escribir(p, "propina", e.currentTarget)} onKeyDown={alEnter} />
                       </div>
                     )}
-                    {(aj !== 0 || tip !== 0) && (
-                      <Button variant="outline" className="min-h-11" disabled={busy} aria-label={`Volver al cálculo de nómina y propina de ${p.name}`} onClick={() => guardarAjuste(p, 0, 0)}>
+                    {(aj !== 0 || tip !== 0 || f !== null || tf !== null) && (
+                      <Button variant="outline" className="min-h-11" disabled={busy} aria-label={`Volver al cálculo de nómina y propina de ${p.name}`} onClick={() => guardarAjuste(p, { delta: 0, tipDelta: 0, total: null, tipTotal: null })}>
                         <RotateCcw strokeWidth={1.75} aria-hidden />
                         Volver al cálculo
                       </Button>

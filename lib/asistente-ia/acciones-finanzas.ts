@@ -216,7 +216,7 @@ async function semanaPagar(ctx: Ctx, week: string, hoy: string) {
     ctx.db.from("attendance").select("staff_id, day, points").eq("restaurant_id", rid).in("day", days),
     ctx.db.from("shifts").select("staff_id, day").eq("restaurant_id", rid).in("day", days),
     ctx.db.from("week_payments").select("staff_id, dias, puntos, nomina, propina, signed_at, propina_paid_at").eq("restaurant_id", rid).eq("week", week),
-    ctx.db.from("attendance_adjust").select("staff_id, delta, tip_delta").eq("restaurant_id", rid).eq("week", week),
+    ctx.db.from("attendance_adjust").select("staff_id, delta, tip_delta, total, tip_total").eq("restaurant_id", rid).eq("week", week),
     ctx.db.from("tip_deductions").select("amount").eq("restaurant_id", rid).eq("week", week),
   ]);
   const ventas = (leer(sales).data ?? []).map((s) => ({ day: s.day, cash: Number(s.cash), cash_tips: Number(s.cash_tips), debit: Number(s.debit), credit: Number(s.credit), credit_tips: Number(s.credit_tips ?? 0), debit_tips: Number(s.debit_tips ?? 0) }));
@@ -230,6 +230,9 @@ async function semanaPagar(ctx: Ctx, week: string, hoy: string) {
     paid: (leer(paid).data ?? []).map((p) => ({ ...p, dias: Number(p.dias), puntos: Number(p.puntos), nomina: Number(p.nomina), propina: Number(p.propina) })),
     ajuste: Object.fromEntries(ajustes.map((a) => [a.staff_id, Number(a.delta)])),
     tipAjuste: Object.fromEntries(ajustes.map((a) => [a.staff_id, Number(a.tip_delta)])),
+    // Lo que el dueño dejó fijo en Asistencia: igual que en la pantalla.
+    fijo: Object.fromEntries(ajustes.filter((a) => a.total != null).map((a) => [a.staff_id, Number(a.total)])),
+    tipFijo: Object.fromEntries(ajustes.filter((a) => a.tip_total != null).map((a) => [a.staff_id, Number(a.tip_total)])),
     deductions: (leer(desc).data ?? []).map((d) => Number(d.amount)),
     days,
     today: hoy,

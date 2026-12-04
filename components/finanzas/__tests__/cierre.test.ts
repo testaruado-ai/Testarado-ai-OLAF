@@ -264,6 +264,33 @@ describe("equipo y pdf", () => {
   });
 });
 
+describe("payRows con número fijo: lo que Andrés escribe queda tal cual (llamada del 3 dic)", () => {
+  // Vino martes y miércoles de una semana de 7 turnos: el cálculo va en 2.
+  const pts = { [pointKey("a", semana[1])]: 1, [pointKey("a", semana[2])]: 1 };
+  const base = { people: [person("a")], points: pts, days: semana, pool: 700, paid: [], expected: () => true };
+  test("sin fijo sigue el cálculo y el ±", () => {
+    expect(payRows({ ...base, ajuste: { a: 1 } }).asistencias.a).toBe(3); // 7 − 5 faltas + 1
+  });
+  test("asistencias fijas: no se mueven con el cálculo ni con el ±", () => {
+    const r = payRows({ ...base, ajuste: { a: 1 }, fijo: { a: 6 } });
+    expect(r.asistencias.a).toBe(6);
+    expect(r.rows[0].nomina).toBe(3214.29); // 15000 / 28 × 6
+    expect(r.puntos.a).toBe(6); // los puntos salen de las asistencias fijas
+  });
+  test("0 fijo es un valor (no paga), no 'sin fijar'", () => {
+    const r = payRows({ ...base, fijo: { a: 0 } });
+    expect([r.asistencias.a, r.rows.length]).toEqual([0, 0]);
+  });
+  test("puntos de propina fijos: mandan sobre asistencias, puntos fijos de la persona y ajuste", () => {
+    const r = payRows({ ...base, people: [person("a", { tip_offset: -1 })], tipAjuste: { a: 2 }, tipFijo: { a: 3 } });
+    expect(r.puntos.a).toBe(3);
+    expect(r.totalPoints).toBe(3);
+  });
+  test("quien no recibe propina sigue en 0 puntos aunque tenga fijo", () => {
+    expect(payRows({ ...base, people: [person("a", { gets_tips: false })], tipFijo: { a: 3 } }).puntos.a).toBe(0);
+  });
+});
+
 describe("bolsaLine", () => {
   const base = { tipPct: 0.1, ingreso: 10000, gross: 1000, deductions: 0, net: 1000, totalPoints: 10, pointValue: 100 };
   test("sin descuentos no los menciona", () => {

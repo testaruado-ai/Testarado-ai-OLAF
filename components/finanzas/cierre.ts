@@ -142,13 +142,16 @@ export type PayRow = {
   now: { nomina: number; propina: number; total: number } | null;
 };
 
-/** `expected`: dias que a cada quien le tocaba venir (ver expectedDays); `ajuste`: el ± del dueño por persona. Con eso salen las asistencias de la semana. */
-export function payRows(input: { people: Person[]; points: Points; days: string[]; pool: number; paid: Paid[]; expected: Expected; ajuste?: Record<string, number>; rest?: number; tipAjuste?: Record<string, number> }) {
-  const { people, points, days, pool, paid, expected, ajuste = {}, rest = 0, tipAjuste = {} } = input;
+/**
+ * `expected`: dias que a cada quien le tocaba venir (ver expectedDays); `ajuste`: el ± del dueño por persona. Con eso salen las asistencias de la semana.
+ * `fijo` y `tipFijo`: el número que el dueño escribió para la semana (asistencias y puntos de propina). Mandan sobre el cálculo y no se mueven; 0 es un valor.
+ */
+export function payRows(input: { people: Person[]; points: Points; days: string[]; pool: number; paid: Paid[]; expected: Expected; ajuste?: Record<string, number>; rest?: number; tipAjuste?: Record<string, number>; fijo?: Record<string, number>; tipFijo?: Record<string, number> }) {
+  const { people, points, days, pool, paid, expected, ajuste = {}, rest = 0, tipAjuste = {}, fijo = {}, tipFijo = {} } = input;
   const base = people.map((person) => {
-    const asis = weekAttendance(days.map((d) => ({ points: points[pointKey(person.id, d)] ?? 0, expected: expected(person.id, d) })), person.fixed_weekly !== null, ajuste[person.id] ?? 0, rest, expected.turnos?.(person.id, days));
-    // Puntos: asistencias + ajuste fijo de la persona (solo si vino) + ajuste de la semana; nunca bajan de 0.
-    return { person, days: asis, points: person.gets_tips ? Math.max(0, round2(asis + (asis > 0 ? person.tip_offset : 0) + (tipAjuste[person.id] ?? 0))) : 0 };
+    const asis = fijo[person.id] ?? weekAttendance(days.map((d) => ({ points: points[pointKey(person.id, d)] ?? 0, expected: expected(person.id, d) })), person.fixed_weekly !== null, ajuste[person.id] ?? 0, rest, expected.turnos?.(person.id, days));
+    // Puntos: asistencias + ajuste fijo de la persona (solo si vino) + ajuste de la semana; nunca bajan de 0. Si el dueño los escribió, esos.
+    return { person, days: asis, points: person.gets_tips ? (tipFijo[person.id] ?? Math.max(0, round2(asis + (asis > 0 ? person.tip_offset : 0) + (tipAjuste[person.id] ?? 0)))) : 0 };
   });
   const { pointValue, shares } = tipShares(pool, base.filter((b) => b.person.gets_tips && b.points > 0).map((b) => ({ id: b.person.id, points: b.points })));
   const rows: PayRow[] = [];
@@ -174,13 +177,13 @@ export function payRows(input: { people: Person[]; points: Points; days: string[
 
 /** Filas de Pagar de una semana, igual que Finanzas: bolsa neta de la venta y payRows con lo esperado hasta `today`. Pantalla y asistente. */
 export function pagoSemana(i: {
-  staff: Person[]; sales: SaleDay[]; points: Points; shifts: Mark[]; paid: Paid[]; ajuste: Record<string, number>; tipAjuste: Record<string, number>;
+  staff: Person[]; sales: SaleDay[]; points: Points; shifts: Mark[]; paid: Paid[]; ajuste: Record<string, number>; tipAjuste: Record<string, number>; fijo?: Record<string, number>; tipFijo?: Record<string, number>;
   deductions: number[]; days: string[]; today: string; closed: (day: string) => boolean; tipPct: number; rest: number; fee?: number;
 }) {
   const pool = netPool(tipPool(weekTotals(i.sales.filter((s) => i.days.includes(s.day))).ingreso, i.tipPct, i.fee), i.deductions);
   const people = weekPeople(i.staff, i.points, i.days, i.paid.map((p) => p.staff_id));
   const expected = expectedDays(i.shifts, (d) => !i.closed(d), i.today);
-  return { pool, ...payRows({ people, points: i.points, days: i.days, pool, paid: i.paid, expected, ajuste: i.ajuste, rest: i.rest, tipAjuste: i.tipAjuste }) };
+  return { pool, ...payRows({ people, points: i.points, days: i.days, pool, paid: i.paid, expected, ajuste: i.ajuste, rest: i.rest, tipAjuste: i.tipAjuste, fijo: i.fijo, tipFijo: i.tipFijo }) };
 }
 
 /** Lo que guarda "Nómina pagada" de una fila; sin propina, la propina queda pagada de una vez. */

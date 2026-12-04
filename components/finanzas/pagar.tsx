@@ -37,7 +37,7 @@ const firmadoCorto = (iso: string) => {
   return `Firmado ${p.day} ${p.month.replace(".", "")}, ${p.hour}:${p.minute}`;
 };
 
-export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days, rows, points, expected, ajuste, rest, pointValue, totalPoints, pool, grossPool, deductions, onDeductionAdded, onDeductionRemoved, ingreso, fee, tipPct, salesComplete, missingSaleDays, enCurso, onPaid, equipo }: {
+export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days, rows, points, expected, ajuste, fijo, rest, pointValue, totalPoints, pool, grossPool, deductions, onDeductionAdded, onDeductionRemoved, ingreso, fee, tipPct, salesComplete, missingSaleDays, enCurso, onPaid, equipo }: {
   restaurantId: string;
   restaurantName: string;
   brand: Brand;
@@ -51,6 +51,8 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
   expected: (id: string, day: string) => boolean;
   /** La semana no ha terminado: los montos son lo ganado hasta hoy. */
   enCurso: boolean;
+  /** Asistencias que el dueño dejó fijas: el recibo no las explica día por día. */
+  fijo: Record<string, number>;
   ajuste: Record<string, number>;
   rest: number;
   pointValue: number;
@@ -204,7 +206,7 @@ export function Pagar({ restaurantId, restaurantName, brand, fiscal, week, days,
     try {
       if (kind === "recibos") {
         const [{ recibosPdfFile }, { conFirmas, fromPayRow }] = await Promise.all([import("./recibos-pdf"), import("./recibo")]);
-        const recibos = await conFirmas(createClient(), rows.map((r) => fromPayRow(r, { week, days, points, pool, totalPoints, expected, ajuste, rest, enCurso })));
+        const recibos = await conFirmas(createClient(), rows.map((r) => fromPayRow(r, { week, days, points, pool, totalPoints, expected, ajuste, rest, enCurso, fijo })));
         setReady({ kind, file: await recibosPdfFile({ restaurant: restaurantName, brand, recibos, fiscal }) });
       } else {
         const { nominaPdfFile } = await import("./nomina-pdf");

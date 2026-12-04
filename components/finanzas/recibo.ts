@@ -32,7 +32,7 @@ export type ReciboData = {
 };
 
 /** Lo congelado del pago manda; si aun no hay (o no se guardo), lo actual. */
-export function fromPayRow(r: PayRow, ctx: { week: string; days: string[]; points: Points; pool: number; totalPoints: number; expected: (id: string, day: string) => boolean; ajuste?: Record<string, number>; rest?: number; enCurso?: boolean }): ReciboData {
+export function fromPayRow(r: PayRow, ctx: { week: string; days: string[]; points: Points; pool: number; totalPoints: number; expected: (id: string, day: string) => boolean; ajuste?: Record<string, number>; rest?: number; enCurso?: boolean; fijo?: Record<string, number> }): ReciboData {
   const p = r.paid;
   const tipOpen = !!p && !p.propina_paid_at; // propina de hoy: bolsa y puntos de hoy
   return {
@@ -51,11 +51,11 @@ export function fromPayRow(r: PayRow, ctx: { week: string; days: string[]; point
     bolsa: tipOpen ? ctx.pool : p?.bolsa ?? ctx.pool,
     puntosTotal: tipOpen ? ctx.totalPoints : p?.puntos_total ?? ctx.totalPoints,
     // Si la asistencia cambio despues de pagar, la de hoy no cuadraria con lo pagado.
-    // Con la semana en curso las asistencias son lo que va: "De 7: faltaste…" no aplica todavía.
-    asistencia: r.now || ctx.enCurso
+    // Con la semana en curso las asistencias son lo que va, y un número fijo lo puso el dueño: "De 7: faltaste…" no lo explicaría.
+    asistencia: r.now || ctx.enCurso || ctx.fijo?.[r.person.id] !== undefined
       ? null
       : ctx.days.map((day) => ({ day, points: ctx.points[pointKey(r.person.id, day)] ?? 0 })).filter((a) => a.points > 0),
-    turnos: r.now || ctx.enCurso ? null : ctx.days.filter((day) => ctx.expected(r.person.id, day)),
+    turnos: r.now || ctx.enCurso || ctx.fijo?.[r.person.id] !== undefined ? null : ctx.days.filter((day) => ctx.expected(r.person.id, day)),
     ajuste: ctx.ajuste?.[r.person.id] ?? 0,
     descanso: ctx.rest ?? 0,
     firma: p?.signed_name && p.signed_at ? { nombre: p.signed_name, fecha: p.signed_at, ruta: p.signed_firma ?? null } : null,

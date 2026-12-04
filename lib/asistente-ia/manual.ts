@@ -96,7 +96,7 @@ Caja [caja]
 Finanzas [finanzas]
 - El cierre de la semana, solo del dueño. Arriba eliges la semana. Cuatro partes, cada una con su resumen y su color: Venta, Asistencia, Pagar y Reporte.
 - Venta: cada día con efectivo, propina en efectivo, tarjeta, propina con tarjeta, total y bebidas (opcional). Se llena sola con los cortes aprobados y se puede corregir.
-- Asistencia: a cada persona, cada día, 1 (completo), ½ o 0. Las marcas del QR traen sus avisos y el dueño decide "Está bien" o lo cambia. "Llenar con el horario" llena los días sin asistencia hasta hoy con los turnos. Las asistencias y los puntos de propina van sumando solos hasta 7; se escribe otro número, con decimales, y "Volver al cálculo" lo regresa.
+- Asistencia: a cada persona, cada día, 1 (completo), ½ o 0. Las marcas del QR traen sus avisos y el dueño decide "Está bien" o lo cambia. "Llenar con el horario" llena los días sin asistencia hasta hoy con los turnos. Las asistencias y los puntos de propina van sumando solos hasta 7. Si el dueño escribe otro número (con decimales) queda fijo: es lo que se paga y ya no se mueve; − y + mueven de medio en medio y "Volver al cálculo" lo quita.
 - Pagar: cada persona con su nómina, su propina y el total. La nómina se paga el domingo: se palomea "Nómina". La propina de esa semana se paga el martes siguiente: se palomea "Propina" (solo después de la nómina) y se calcula con los datos de ese momento. Al marcarla, a la persona le llega su recibo para firmar.
 - "Agregar descuento" (motivo y monto) se resta de la propina. Si falta la venta de algún día, sale "Propina provisional".
 - "Equipo": sueldo mensual o pago fijo semanal, puntos fijos de propina, si recibe propina, "Agregar persona" y "Dar de baja".
