@@ -141,7 +141,7 @@ begin
   set local role authenticated;
   select resultado, nota, modelo, staff_id, restaurant_id into r from public.firma_revisiones where week_payment_id = rec;
   if r.resultado is distinct from 'no_se_parece' or r.nota is distinct from 'No coincide (3 intentos)'
-     or r.modelo is distinct from 'claude-sonnet-5-5' or r.staff_id is distinct from edras_staff or r.restaurant_id is distinct from rid then
+     or r.modelo is not null or r.staff_id is distinct from edras_staff or r.restaurant_id is distinct from rid then
     raise exception 'el dueño no ve la revisión correcta';
   end if;
   reset role;

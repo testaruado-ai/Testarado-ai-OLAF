@@ -13,8 +13,9 @@ const err = (error: string, status: number) => Response.json({ error }, { status
 const buffer = async (b: Blob) => Buffer.from(await b.arrayBuffer());
 
 /**
- * Devuelve las firmas de la semana con su revisión. Casi todas ya se revisaron al firmar (/api/firmas/firmar);
- * a la IA solo van las que no tienen (recibos de antes) y, según porRevisar, las que fallaron o ya tienen la INE que les faltaba.
+ * Devuelve las firmas de la semana con su revisión. Al firmar (/api/firmas/firmar) se guarda un primer resultado desde la
+ * sesión del empleado, sin modelo (0056): aquí, con la sesión del dueño, se vuelve a comparar y ese resultado es el que cuenta.
+ * A la IA van las que no tienen revisión, las que quedaron sin modelo y, según porRevisar, las que fallaron o ya tienen la INE que les faltaba.
  */
 export async function POST(req: Request) {
   let body: { slug?: unknown; week?: unknown };

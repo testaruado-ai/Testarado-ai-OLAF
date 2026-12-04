@@ -145,6 +145,9 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
     return () => window.removeEventListener(ACTUALIZA, aviso);
   }, []);
   useRealtime("actividad", restaurantId, (p) => afectaFinanzas((p.new as { tipo?: unknown } | null)?.tipo) && refrescar(), refrescar);
+  // La señal de 0056: venta, asistencia, ajustes, descuentos y pagos hechos desde otro aparato (Actividad no los anota).
+  // Un guardado hecho aquí deja su propia señal: en los 2.5 s siguientes no se atiende, para no pausar Pagar tras cada casilla.
+  useRealtime("pulsos", restaurantId, (p) => (p.new as { tema?: string } | null)?.tema === "finanzas" && Date.now() - escrito > 2500 && refrescar());
   const reduce = useReducedMotion();
   const days = weekDays(week);
   const prevDays = weekDays(shiftWeek(week, -1));

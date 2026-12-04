@@ -183,7 +183,9 @@ function Cuerpo({ restaurantId, wine, wines, isOwner, onOpenChange }: Props) {
           )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {wine ? (
+            {/* Con precio de carta o por copa solo lo quita el dueño: desde 0056 la base no deja al jefe de barra poner precios,
+                así que su "Deshacer" no podría regresar el vino. */}
+            {wine && (isOwner || (wine.bottle_price_override == null && wine.glass_price == null)) ? (
               <Button variant="destructive" className="min-h-11" disabled={busy} onClick={() => setConfirming(true)}>
                 <Trash2 strokeWidth={1.75} aria-hidden />
                 Quitar vino

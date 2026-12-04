@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useRealtime } from "@/lib/realtime";
 import { createClient } from "@/lib/supabase/client";
 import { TONES } from "@/components/pedido/tones";
 import { reducirFoto, rutaFoto } from "./foto";
@@ -76,15 +77,19 @@ export function TareasBoard({ restaurantId, inicial, avancesIniciales, areas, mi
   const pendiente = useRef<string | null>(null);
   const inputFoto = useRef<HTMLInputElement>(null);
   const peticion = useRef(0); // solo cuenta la respuesta de la ultima carga
+  const enVuelo = useRef(0); // cargas en curso: la señal en vivo espera a que terminen
   const supabase = createClient();
   const editable = d.day === d.hoy;
   const verDias = d.dueno || d.cabeza;
 
   /** Sin day = hoy. Otro dia (u hoy de nuevo): todas las areas a la vez, para el avance de cada pestaña. */
-  async function cargar(area: AreaTarea, day?: string) {
+  async function cargar(area: AreaTarea, day?: string, enVivo = false) {
     const mia = ++peticion.current;
     const lista = day === d.day ? [area] : areas;
-    const rs = await Promise.all(lista.map((a) => supabase.rpc("tareas_del_dia", { p_restaurant: restaurantId, p_area: a, p_day: day })));
+    enVuelo.current += 1;
+    const rs = await Promise.all(lista.map((a) => supabase.rpc("tareas_del_dia", { p_restaurant: restaurantId, p_area: a, p_day: day }))).finally(() => {
+      enVuelo.current -= 1;
+    });
     if (mia !== peticion.current) return;
     const dias = rs.map((r) => (r.error ? null : (r.data as unknown as DiaTareas | null)));
     const i = lista.indexOf(area);
@@ -95,7 +100,7 @@ export function TareasBoard({ restaurantId, inicial, avancesIniciales, areas, mi
     }
     setD(nuevo);
     setAvances((prev) => ({ ...(day === d.day ? prev : {}), ...avancesDe(dias) }));
-    setDesmarcar(null);
+    if (!enVivo) setDesmarcar(null); // la recarga en vivo no cierra un "¿Desmarcar?" abierto
   }
 
   // La app se queda abierta de un dia para otro: al volver a verla, si mostraba hoy, se vuelve a leer hoy.
@@ -112,6 +117,21 @@ export function TareasBoard({ restaurantId, inicial, avancesIniciales, areas, mi
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
+
+  // En vivo: cuando alguien del área marca, desmarca o recibe una tarea, la lista se vuelve a leer sola.
+  // El contador junta las señales de 400 ms; al disparar se lee lo que se esté viendo en ese momento.
+  const [pulsos, setPulsos] = useState(0);
+  // Con una carga en curso (cambio de día o de pestaña) se espera otra vuelta: si no, esta lectura le ganaría y el toque se perdería.
+  const recargar = useEffectEvent(() => (enVuelo.current ? setPulsos((x) => x + 1) : void cargar(d.area, d.day, true)));
+  useEffect(() => {
+    if (!pulsos) return;
+    const t = setTimeout(recargar, 400);
+    return () => clearTimeout(t);
+  }, [pulsos]);
+  useRealtime("pulsos", restaurantId, (p) => {
+    const n = p.new as { tema?: string; ambito?: string } | null;
+    if (n?.tema === "tareas" && n.ambito === d.area) setPulsos((x) => x + 1);
+  });
 
   const borrarFoto = (path: string) => void supabase.storage.from("tareas").remove([path]).then(undefined, () => {});
 

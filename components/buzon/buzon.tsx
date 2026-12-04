@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { LiveRefresh } from "@/components/inicio/live-refresh";
 import { ChevronLeft, ChevronRight, FileText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Fiscal, ReciboData } from "@/components/finanzas/recibo";
@@ -36,6 +37,10 @@ export function Buzon({ recibos: initial, restaurantId, userId, restaurantName, 
   const [recibos, setRecibos] = useState(initial);
   const [openId, setOpenId] = useState<string | null>(null);
   const open = recibos.find((r) => r.id === openId);
+  const router = useRouter();
+  // En vivo (cuando te pagan, te marcan la propina o corrigen tu recibo) solo con la lista a la vista:
+  // con un recibo abierto no se refresca, para no borrar una firma a medio dibujar. Al regresar a la lista se vuelve a leer.
+  const vivo = <LiveRefresh restaurantId={restaurantId} tablas={["pulsos"]} temas={["nomina"]} />;
 
   if (open) {
     return (
@@ -47,15 +52,20 @@ export function Buzon({ recibos: initial, restaurantId, userId, restaurantName, 
         restaurantName={restaurantName}
         brand={brand}
         fiscal={fiscal}
-        onBack={() => setOpenId(null)}
+        onBack={() => {
+          setOpenId(null);
+          router.refresh();
+        }}
         onSigned={(firma) => setRecibos((rs) => rs.map((r) => (r.id === open.id ? { ...r, firma } : r)))}
       />
     );
   }
 
-  if (recibos.length === 0) return <p className="surface p-6 text-center text-muted-foreground">Todavía no tienes recibos</p>;
+  if (recibos.length === 0) return <>{vivo}<p className="surface p-6 text-center text-muted-foreground">Todavía no tienes recibos</p></>;
 
   return (
+    <>
+    {vivo}
     <ul className="grid gap-3">
       {recibos.map((r) => (
         <li key={r.id}>
@@ -81,6 +91,7 @@ export function Buzon({ recibos: initial, restaurantId, userId, restaurantName, 
         </li>
       ))}
     </ul>
+    </>
   );
 }
 
