@@ -143,7 +143,9 @@ export type Database = {
           id: string
           restaurant_id: string
           staff_id: string
+          total: number | null
           tip_delta: number
+          tip_total: number | null
           updated_at: string
           week: string
         }
@@ -152,7 +154,9 @@ export type Database = {
           id?: string
           restaurant_id: string
           staff_id: string
+          total?: number | null
           tip_delta?: number
+          tip_total?: number | null
           updated_at?: string
           week: string
         }
@@ -161,7 +165,9 @@ export type Database = {
           id?: string
           restaurant_id?: string
           staff_id?: string
+          total?: number | null
           tip_delta?: number
+          tip_total?: number | null
           updated_at?: string
           week?: string
         }
@@ -287,10 +293,13 @@ export type Database = {
           cash: number
           cash_tips: number
           credit: number
+          credit_tips: number
           day: string
           debit: number
+          debit_tips: number
           estado: string
           foto: string
+          fotos: string[]
           id: string
           motivo: string | null
           nota: string | null
@@ -299,16 +308,20 @@ export type Database = {
           revisado_por: string | null
           subido_at: string
           subido_por: string | null
+          terminal_total: number | null
         }
         Insert: {
           bebidas?: number | null
           cash: number
           cash_tips: number
           credit: number
+          credit_tips?: number
           day: string
           debit: number
+          debit_tips?: number
           estado?: string
           foto: string
+          fotos?: string[]
           id?: string
           motivo?: string | null
           nota?: string | null
@@ -317,16 +330,20 @@ export type Database = {
           revisado_por?: string | null
           subido_at?: string
           subido_por?: string | null
+          terminal_total?: number | null
         }
         Update: {
           bebidas?: number | null
           cash?: number
           cash_tips?: number
           credit?: number
+          credit_tips?: number
           day?: string
           debit?: number
+          debit_tips?: number
           estado?: string
           foto?: string
+          fotos?: string[]
           id?: string
           motivo?: string | null
           nota?: string | null
@@ -335,6 +352,7 @@ export type Database = {
           revisado_por?: string | null
           subido_at?: string
           subido_por?: string | null
+          terminal_total?: number | null
         }
         Relationships: [
           {
@@ -889,8 +907,10 @@ export type Database = {
           cash_tips: number
           created_at: string
           credit: number
+          credit_tips: number
           day: string
           debit: number
+          debit_tips: number
           id: string
           restaurant_id: string
         }
@@ -900,8 +920,10 @@ export type Database = {
           cash_tips?: number
           created_at?: string
           credit?: number
+          credit_tips?: number
           day: string
           debit?: number
+          debit_tips?: number
           id?: string
           restaurant_id: string
         }
@@ -911,8 +933,10 @@ export type Database = {
           cash_tips?: number
           created_at?: string
           credit?: number
+          credit_tips?: number
           day?: string
           debit?: number
+          debit_tips?: number
           id?: string
           restaurant_id?: string
         }
@@ -1653,6 +1677,10 @@ export type Database = {
           p_nota: string | null
           p_restaurant: string
           p_bebidas?: number | null
+          p_credit_tips?: number
+          p_debit_tips?: number
+          p_terminal?: number | null
+          p_fotos?: string[]
         }
         Returns: string
       }
