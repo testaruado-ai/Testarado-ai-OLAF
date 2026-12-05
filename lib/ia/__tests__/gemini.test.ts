@@ -5,7 +5,9 @@ vi.mock("server-only", () => ({}));
 import {
   IAError,
   generarJSON,
+  leerFacturaVinos,
   leerPedido,
+  leerReservaciones,
   limpiarCatalogo,
   promptBarra,
   promptLista,
@@ -226,5 +228,31 @@ describe("leerPedido", () => {
       expect(archivo.inline_data.mime_type).toBe(mime);
       expect(texto.text).not.toContain("columna PEDIDO");
     }
+  });
+});
+
+describe("leerFacturaVinos y leerReservaciones", () => {
+  const stub = (texto: string) => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: texto }] } }] }) }));
+  };
+
+  it("la factura suma al costo el IEPS y el IVA que la IA leyó al pie", async () => {
+    stub(JSON.stringify({ lineas: [{ nombre: "Exergia", cantidad: 2, costo: 470.22 }], ieps_total: 249.22, iva: 190.35 }));
+    expect(await leerFacturaVinos("image/jpeg", "AAA")).toEqual([{ nombre: "Exergia", bodega: null, tipo: null, uva: null, cantidad: 2, costo: 690 }]);
+  });
+
+  it.each(["null", "{}", '{"lineas":null,"reservas":null}'])("sin la lista (%s) lanzan fallo", async (texto) => {
+    stub(texto);
+    for (const leer of [leerFacturaVinos, leerReservaciones]) {
+      const e: unknown = await leer("image/jpeg", "AAA").catch((x) => x);
+      expect(e).toBeInstanceOf(IAError);
+      expect((e as IAError).tipo).toBe("fallo");
+    }
+  });
+
+  it("las reservaciones siguen saliendo de su lista", async () => {
+    stub('{"reservas":[{"hora":"19:30","nombre":"Ana","personas":4}]}');
+    expect(await leerReservaciones("image/png", "AAA")).toEqual([{ hora: "19:30", nombre: "Ana", personas: 4 }]);
   });
 });

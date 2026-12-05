@@ -150,7 +150,7 @@ export function SubirFactura({
         <DialogContent className="glass max-h-[90dvh] overflow-y-auto sm:max-w-5xl">
           <DialogHeader>
             <DialogTitle>Subir factura</DialogTitle>
-            <DialogDescription>Lo leyó la IA: revisa antes de guardar.</DialogDescription>
+            <DialogDescription>Lo leyó la IA: revisa antes de guardar. El costo es por botella, ya con IEPS e IVA.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-1.5">
             <span id="fact-prov" className="text-sm font-medium">Proveedor</span>

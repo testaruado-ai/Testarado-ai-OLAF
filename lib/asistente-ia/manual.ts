@@ -81,7 +81,7 @@ Vinos [vinos]
 - "Agregar vino" o el lápiz: nombre, bodega, uva, tipo y costo; el dueño también pone precio de carta (vacío = el sugerido) y por copa. Uno nuevo queda fuera de carta hasta ponerlo "En carta". Con pedidos no se quita: se deja fuera de carta.
 - Cada vino muestra botellas, la abierta, precio por copa y costo. "Usar $…" pone el precio sugerido: costo por 3 si cuesta menos de $800, si no por 2.5, más IVA.
 - "Copiar carta para el punto de venta": la carta lista para pasarla a la caja.
-- "Subir factura": foto o PDF (4 MB o menos). Se lee, revisas y "Guardar": suma las botellas y, si ese vino venía en un pedido, lo da por recibido.
+- "Subir factura": foto o PDF (4 MB o menos). Se lee, revisas y "Guardar": suma las botellas y, si ese vino venía en un pedido, lo da por recibido. El costo queda por botella, ya con IEPS e IVA.
 - Pedido al proveedor: en "Vinos" eliges cuántas botellas; en "Pedido", "Guardar pedido" (sale el PDF para WhatsApp, compartir o descargar) o "Copiar"; en "Historial", cuando llega, "Recibir" y las botellas se suman solas.
 - Si un pedido de vino no llega, a las 10 de la mañana avisa al dueño y al jefe de barra.
 - El jefe de barra edita y pide; el personal de barra solo ve.

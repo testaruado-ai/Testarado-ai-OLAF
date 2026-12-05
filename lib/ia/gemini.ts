@@ -163,12 +163,15 @@ const nnum = { type: "NUMBER", nullable: true };
 
 export const PROMPT_FACTURA = [
   "Es la factura o remisión de un proveedor de vinos de un restaurante, en imagen o PDF.",
-  "Devuelve SOLO los vinos. Ignora cargos, IVA, flete, descuentos, totales y cualquier renglón que no sea un vino.",
+  "En lineas van SOLO los vinos. Ignora cargos, flete, descuentos y cualquier renglón que no sea un vino.",
   "No inventes datos: si algo no se ve en el documento, déjalo en null.",
   "nombre: SOLO el nombre del vino, sin la bodega, sin añada (año) y sin tamaño de botella; cópialo como está escrito. bodega: la casa que lo produce; no es el proveedor que factura ni la clave o código del producto (como CORDE9 o RIVE14): si no viene, null. uva: la(s) variedad(es) si aparecen.",
   "tipo: tinto, blanco, rosado o naranja; si el documento no lo dice ni la uva lo deja claro, null.",
   "cantidad: botellas. Si viene en cajas, multiplica por las botellas por caja solo si la factura lo dice; si no, deja la cantidad como viene.",
-  "costo: precio por botella, sin IVA si la factura lo separa. Si solo viene el importe del renglón, divídelo entre las botellas.",
+  // 5 dic: el costo salía sin IEPS ni IVA. La IA solo copia los números; la suma se hace en normalizarFactura.
+  'costo: el precio de UNA botella tal como viene en el renglón (columna "Valor unitario" o "Precio unitario"). No le sumes ni le quites impuestos. Si solo viene el importe del renglón, divídelo entre las botellas; si el precio es por caja y pasaste la cantidad a botellas, divídelo entre las botellas de la caja.',
+  'ieps: el IEPS de UNA botella en pesos (no el porcentaje), solo si el renglón lo trae (columna "IEPS unitario"). Si el renglón trae el IEPS de todas sus botellas, divídelo entre ellas. Si no viene por renglón, null.',
+  "subtotal, ieps_total e iva: las cantidades del pie de la factura, solo si vienen aparte y se suman para dar el total. Si no aparecen, o los precios ya traen el impuesto, null.",
 ].join("\n");
 
 export const ESQUEMA_FACTURA = {
@@ -185,10 +188,14 @@ export const ESQUEMA_FACTURA = {
           uva: nstr,
           cantidad: nnum,
           costo: nnum,
+          ieps: nnum,
         },
         required: ["nombre"],
       },
     },
+    subtotal: nnum,
+    ieps_total: nnum,
+    iva: nnum,
   },
   required: ["lineas"],
 };
@@ -215,19 +222,21 @@ export const ESQUEMA_RESERVACIONES = {
   required: ["reservas"],
 };
 
-async function leer(mime: string, base64: string, prompt: string, esquema: object, campo: string): Promise<unknown[]> {
+/** La respuesta completa, ya con `campo` comprobado como lista. */
+async function leer(mime: string, base64: string, prompt: string, esquema: object, campo: string): Promise<Record<string, unknown>> {
   const resp = await generarJSON<Record<string, unknown> | null>(
     [{ inline_data: { mime_type: mime, data: base64 } }, { text: prompt }],
     esquema,
     mime.startsWith("image/") ? { mediaResolution: "MEDIA_RESOLUTION_HIGH" } : {},
   );
-  const filas = resp?.[campo];
-  if (!Array.isArray(filas)) throw new IAError("fallo");
-  return filas;
+  if (!resp || !Array.isArray(resp[campo])) throw new IAError("fallo");
+  return resp;
 }
 
-export const leerFacturaVinos = async (mime: string, base64: string) =>
-  normalizarFactura(await leer(mime, base64, PROMPT_FACTURA, ESQUEMA_FACTURA, "lineas"));
+export const leerFacturaVinos = async (mime: string, base64: string) => {
+  const r = await leer(mime, base64, PROMPT_FACTURA, ESQUEMA_FACTURA, "lineas");
+  return normalizarFactura(r.lineas as unknown[], { subtotal: r.subtotal, ieps: r.ieps_total, iva: r.iva });
+};
 
 export const leerReservaciones = async (mime: string, base64: string) =>
-  normalizarReservas(await leer(mime, base64, PROMPT_RESERVACIONES, ESQUEMA_RESERVACIONES, "reservas"));
+  normalizarReservas((await leer(mime, base64, PROMPT_RESERVACIONES, ESQUEMA_RESERVACIONES, "reservas")).reservas as unknown[]);
