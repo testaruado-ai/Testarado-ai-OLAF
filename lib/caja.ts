@@ -45,6 +45,14 @@ export type Corte = {
 export const descuadre = (c: Pick<Corte, "debit" | "credit" | "debit_tips" | "credit_tips" | "terminal_total">): number | null =>
   c.terminal_total == null ? null : round2(c.terminal_total - (c.debit + c.credit + (c.debit_tips ?? 0) + (c.credit_tips ?? 0))) || 0; // || 0: nunca -0
 
+/**
+ * Error de captura visto en el corte del 4 dic 2026: Débito y Crédito con la propina ya sumada (el "Total tarjeta" del Corte X,
+ * que es el mismo del ticket de la terminal) y la propina otra vez en sus campos. Se reconoce porque la terminal da justo
+ * Débito + Crédito y hay propina con tarjeta. El dinero cuadra; lo que sobra es la propina contada dos veces.
+ */
+export const propinaDoble = (c: Pick<Corte, "debit" | "credit" | "debit_tips" | "credit_tips" | "terminal_total">): boolean =>
+  c.terminal_total != null && (c.debit_tips ?? 0) + (c.credit_tips ?? 0) > 0 && round2(c.terminal_total - (c.debit + c.credit)) === 0;
+
 export const descuadreTexto = (d: number) => `No cuadra con la terminal: trae ${money(Math.abs(d))} de ${d > 0 ? "más" : "menos"}`;
 
 export type Gasto = {

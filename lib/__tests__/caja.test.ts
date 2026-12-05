@@ -3,6 +3,7 @@ import {
   CATEGORIAS_OMISION,
   descuadre,
   descuadreTexto,
+  propinaDoble,
   diaPorOmision,
   diasPermitidos,
   montoValido,
@@ -107,6 +108,26 @@ describe("descuadre: el corte contra el ticket de la terminal", () => {
     expect(descuadre({ debit: 100, credit: 100, debit_tips: 0, credit_tips: 0, terminal_total: null })).toBeNull());
   it("solo efectivo: terminal en 0 cuadra", () =>
     expect(descuadre({ debit: 0, credit: 0, debit_tips: 0, credit_tips: 0, terminal_total: 0 })).toBe(0));
+});
+
+// Corte real del vie 4 dic 2026: se capturó el "Total tarjeta" (venta + propina) en Débito y Crédito, y la propina otra vez.
+describe("propinaDoble: Débito y Crédito capturados con la propina incluida", () => {
+  const real = { debit: 2281.25, credit: 5961.5, debit_tips: 281.25, credit_tips: 571.5, terminal_total: 8242.75 };
+  it("lo reconoce: la terminal da justo Débito + Crédito y hay propina", () => {
+    expect(propinaDoble(real)).toBe(true);
+    expect(descuadre(real)).toBe(-852.75); // justo la propina con tarjeta, contada dos veces
+  });
+  it("bien capturado (sin propina en las tarjetas) cuadra y no avisa", () => {
+    const bien = { ...real, debit: 2000, credit: 5390 };
+    expect(descuadre(bien)).toBe(0);
+    expect(propinaDoble(bien)).toBe(false);
+  });
+  it("un descuadre cualquiera no es este caso", () =>
+    expect(propinaDoble({ debit: 12886.6, credit: 25815.56, debit_tips: 1654.95, credit_tips: 3092.09, terminal_total: 43524.95 })).toBe(false));
+  it("sin propina con tarjeta o sin total de terminal, tampoco", () => {
+    expect(propinaDoble({ debit: 100, credit: 100, debit_tips: 0, credit_tips: 0, terminal_total: 200 })).toBe(false);
+    expect(propinaDoble({ ...real, terminal_total: null })).toBe(false);
+  });
 });
 
 describe("descuadre: cuando cuadra da 0, nunca -0", () => {

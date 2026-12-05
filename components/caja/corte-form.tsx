@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { descuadre, descuadreTexto, diasPermitidos, montoValido, sufijoEstado, type Corte } from "@/lib/caja";
+import { descuadre, descuadreTexto, diasPermitidos, montoValido, propinaDoble, sufijoEstado, type Corte } from "@/lib/caja";
 import { round2 } from "@/lib/reglas/dinero";
 import { createClient } from "@/lib/supabase/client";
 import { borrarFotoCaja, diaCorto, FOTO_FALLA, subirFotoCaja } from "./foto-caja";
@@ -140,9 +140,10 @@ export function CorteForm({
   const aprobado = existente?.estado === "aprobado";
   // El aviso sale en cuanto los cinco montos de tarjeta están escritos; enviar no se bloquea.
   const tarjeta = [montos.debit, montos.credit, montos.debit_tips, montos.credit_tips, montos.terminal].map((t) => t.trim());
-  const dif = tarjeta.every(montoValido)
-    ? descuadre({ debit: Number(tarjeta[0]), credit: Number(tarjeta[1]), debit_tips: Number(tarjeta[2]), credit_tips: Number(tarjeta[3]), terminal_total: Number(tarjeta[4]) })
+  const escrito = tarjeta.every(montoValido)
+    ? { debit: Number(tarjeta[0]), credit: Number(tarjeta[1]), debit_tips: Number(tarjeta[2]), credit_tips: Number(tarjeta[3]), terminal_total: Number(tarjeta[4]) }
     : null;
+  const dif = escrito ? descuadre(escrito) : null;
   return (
     <form ref={form} onSubmit={enviar} className="surface space-y-4 p-4" noValidate>
       <h2 className="text-base font-semibold">Enviar corte</h2>
@@ -189,7 +190,10 @@ export function CorteForm({
           </div>
           {dif !== null && dif !== 0 && (
             <p role="status" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-              {descuadreTexto(dif)}. Revisa los montos; si así salió el ticket, envíalo y Andrés lo verá.
+              {descuadreTexto(dif)}.{" "}
+              {escrito && propinaDoble(escrito)
+                ? "Parece que Débito y Crédito ya traen la propina. Escríbelos sin propina: en el Corte X están en “Ventas por forma de pago”."
+                : "Revisa los montos; si así salió el ticket, envíalo y Andrés lo verá."}
             </p>
           )}
           {existente && <p className="text-sm text-muted-foreground">Al reenviar se reemplazan las fotos: vuelve a tomarlas todas.</p>}

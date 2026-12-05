@@ -45,3 +45,16 @@ it("reabrir un corte: la propina 0 del formulario nuevo sale escrita (el aviso s
   expect(viejo).not.toMatch(/id="corte-debit_tips"[^>]*value="0"|value="0"[^>]*id="corte-debit_tips"/);
   expect(viejo).not.toContain("No cuadra con la terminal");
 });
+
+// Corte real del vie 4 dic 2026: en Débito y Crédito pusieron el total con propina y la propina otra vez.
+it("si las tarjetas ya traen la propina, lo dice en vez del aviso general", () => {
+  const corte = { id: "c1", day: "2026-11-20", cash: 2420, cash_tips: 280, debit: 2281.25, credit: 5961.5, credit_tips: 571.5, debit_tips: 281.25, terminal_total: 8242.75, fotos: ["t"] as string[], bebidas: null, nota: null, foto: "f", estado: "pendiente", motivo: null, subido_por: null, subido_at: "2026-11-20T23:00:00Z" } as const;
+  const html = renderToStaticMarkup(<CorteForm restaurantId="r1" hoy="2026-11-20" cortes={[corte]} onEnviado={() => {}} />);
+  expect(html).toContain("No cuadra con la terminal: trae $852.75 de menos");
+  expect(html).toContain("Parece que Débito y Crédito ya traen la propina");
+  expect(html).not.toContain("si así salió el ticket");
+  // Un descuadre cualquiera conserva el aviso general.
+  const otro = renderToStaticMarkup(<CorteForm restaurantId="r1" hoy="2026-11-20" cortes={[{ ...corte, terminal_total: 9000 }]} onEnviado={() => {}} />);
+  expect(otro).toContain("si así salió el ticket");
+  expect(otro).not.toContain("ya traen la propina");
+});

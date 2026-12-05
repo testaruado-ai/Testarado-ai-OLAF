@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { WeekPicker } from "@/components/finanzas/week-picker";
 import { money } from "@/lib/format";
-import { descuadre, descuadreTexto, resumenGastos, type Corte, type Gasto } from "@/lib/caja";
+import { descuadre, descuadreTexto, propinaDoble, resumenGastos, type Corte, type Gasto } from "@/lib/caja";
 import { weekDays } from "@/lib/reglas/semana";
 import { createClient } from "@/lib/supabase/client";
 import type { Brand } from "@/lib/tenant";
@@ -116,7 +116,13 @@ function CorteDia({
               </div>
             ))}
           </dl>
-          {!!dif && <p role="status" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{descuadreTexto(dif)}.</p>}
+          {!!dif && (
+            <p role="status" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+              {descuadreTexto(dif)}.
+              {/* Sin esto parecía que faltaba dinero, cuando solo estaba mal capturado (corte del 4 dic). */}
+              {propinaDoble(corte) && " Parece que Débito y Crédito se capturaron con la propina incluida: el dinero sí cuadra. Rechaza el corte para que lo reenvíen sin propina."}
+            </p>
+          )}
           {corte.nota && <p className="text-sm [overflow-wrap:anywhere]">Nota: {corte.nota}</p>}
           {corte.estado === "rechazado" && <p className="text-sm text-destructive [overflow-wrap:anywhere]">Motivo: {corte.motivo}</p>}
           <div className="flex flex-col gap-2 sm:flex-row">
