@@ -30,6 +30,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
             meId={userId}
             members={(members ?? []).map((m) => ({ ...m, role: m.role as Role }))}
             staff={staff ?? []}
+            soporte={settings.sin_asistente ?? []}
           />
         </div>
         <div className="grid gap-6">

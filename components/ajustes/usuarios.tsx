@@ -537,8 +537,9 @@ function ListoDialog({ listo, onClose }: { listo: Listo | null; onClose: () => v
 
 type Modo = { kind: "alta" } | { kind: "editar" | "pin" | "baja"; member: Member } | null;
 
-export function Usuarios({ restaurantId, restaurantName = "el restaurante", modules, meId, members, staff }: {
-  restaurantId: string; restaurantName?: string; modules: string[]; meId: string; members: Member[]; staff: Staff[];
+/** `soporte`: cuentas de Soporte (settings.sin_asistente). El dueño no las puede dar de baja: esa baja borraría la cuenta completa. */
+export function Usuarios({ restaurantId, restaurantName = "el restaurante", modules, meId, members, staff, soporte = [] }: {
+  restaurantId: string; restaurantName?: string; modules: string[]; meId: string; members: Member[]; staff: Staff[]; soporte?: string[];
 }) {
   const [modo, setModo] = useState<Modo>(null);
   const [listo, setListo] = useState<Listo | null>(null);
@@ -623,7 +624,7 @@ export function Usuarios({ restaurantId, restaurantName = "el restaurante", modu
                     <Pencil className="size-5" strokeWidth={1.75} aria-hidden />
                     Editar
                   </DropdownMenuItem>
-                  {m.user_id !== meId && (
+                  {m.user_id !== meId && !soporte.includes(m.user_id) && (
                     <DropdownMenuItem className="h-11 gap-2.5 rounded-lg px-2" onClick={() => setModo({ kind: "baja", member: m })}>
                       <UserMinus className="size-5" strokeWidth={1.75} aria-hidden />
                       Dar de baja
