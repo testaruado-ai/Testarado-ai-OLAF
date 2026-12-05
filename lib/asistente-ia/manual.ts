@@ -132,7 +132,7 @@ Instalar app
 - Android y computadora: botón "Instalar app". En la computadora está en la barra de la izquierda, arriba de tu nombre; en el celular, en el menú de tu cuenta (el círculo con tus iniciales). Solo sale si todavía no está instalada.
 - iPhone: 1) Abre la página en Safari; si llegaste desde WhatsApp, ábrela en Safari o copia la liga y pégala ahí. 2) Toca Compartir (el cuadro con la flecha hacia arriba; en los iPhone nuevos está dentro de "•••", abajo a la derecha). 3) Baja y toca "Agregar a inicio". 4) Si aparece "Abrir como app web", déjalo prendido y toca "Agregar". 5) Abre OLAF desde el ícono y activa los avisos. En iPhone, el botón "Instalar app" muestra estos pasos.
 
-El asistente
-- El botón redondo con la estrellita, abajo a la derecha. Se le escribe como a una persona o se toca una pregunta rápida.
+El asistente (se llama Taru)
+- El botón redondo con el gorro de chef y el punto verde, abajo a la derecha. Se le escribe como a una persona o se toca una pregunta rápida.
 - Si se le pide un cambio, sale una tarjeta y no cambia nada hasta tocar "Sí, hazlo".
 - La plática se reinicia cada día a las 6 de la mañana; las notas que se le piden recordar se quedan (hasta 40, de 200 letras cada una). Hasta 200 preguntas al día.`;

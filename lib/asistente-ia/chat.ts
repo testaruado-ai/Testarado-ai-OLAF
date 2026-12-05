@@ -7,7 +7,7 @@ import { MODULES } from "@/lib/modulos";
 import { ACCIONES } from "./acciones";
 import { dueno, schema } from "./ayudas";
 import { consultar, SCHEMA_CONSULTAR } from "./consultar";
-import { cargarHoy, cargarNotas, conSaludo, guardar } from "./historial";
+import { cargarHoy, cargarNotas, guardar } from "./historial";
 import { armarMensajes, sistema } from "./prompt";
 import { leerTareas, SCHEMA_TAREAS } from "./tareas";
 import type { Ctx } from "./tipos";
@@ -168,9 +168,8 @@ export async function responderChat(
   if (!propuestas.length && dijoPropuesta()) puntos = [falla ?? "No pude dejar la propuesta. Dímelo de otra forma, por favor."];
   // Una fila vacía iría como mensaje assistant vacío y la API rechazaría el resto del día.
   if (!puntos.length) throw new FallaChat("vacio");
-  const lineas = conSaludo(puntos, dueno(ctx), hoy);
   const { input_tokens, output_tokens, cache_read_input_tokens } = r.usage;
-  await guardar(ctx, { de: "asistente", texto: lineas.join("\n"), tokens: { in: input_tokens, out: output_tokens, cache: cache_read_input_tokens } });
+  await guardar(ctx, { de: "asistente", texto: puntos.join("\n"), tokens: { in: input_tokens, out: output_tokens, cache: cache_read_input_tokens } });
   const m = DEL_DUENO.find((x) => x.key === salida.modulo);
-  return { lineas, link: m ? { href: `/${ctx.tenant.restaurant.slug}/${m.key}`, label: m.label } : null, propuestas };
+  return { lineas: puntos, link: m ? { href: `/${ctx.tenant.restaurant.slug}/${m.key}`, label: m.label } : null, propuestas };
 }

@@ -13,7 +13,17 @@ describe("sistema", () => {
     // Los ejemplos de cómo escribir horas ("7:30 de la mañana") son fijos; lo que no puede ir es la hora de ahora.
     expect(sistema("Olaf").replace(/"\d{1,2}:\d{2} (de la|del) [a-zíñ]+"/g, "")).not.toMatch(/2026|\d{1,2}:\d{2}/);
   });
+  it("se llama Taru", () => expect(sistema("Olaf")).toMatch(/^Eres Taru, el asistente de Olaf /));
   it("prohíbe saludar", () => expect(sistema("Olaf")).toContain("Nunca saludes"));
+  // El globo fijo pregunta "¿Cómo estás?": si Andrés lo contesta, Taru tiene que saber de qué le hablan.
+  it("sabe que el chat ya saludó y contesta la plática en una línea", () => {
+    expect(sistema("Olaf")).toContain("El chat ya saludó a Andrés por ti");
+    expect(sistema("Olaf")).toContain("responde en una línea, amable y sin llamar herramientas");
+  });
+  it("pide emojis, el que venga al caso y máximo uno por punto", () => {
+    expect(sistema("Olaf")).toContain("Pon un emoji al inicio de cada punto, el que venga al caso");
+    expect(sistema("Olaf")).toContain("Máximo uno por punto");
+  });
   it("explica los avisos del sistema", () => expect(sistema("Olaf")).toContain('empiezan con "Aviso del sistema"'));
   // Sin esta regla, Haiku a veces contestaba "Consulto el informe…" sin llamar herramientas e inventaba un link.
   it("obliga a consultar antes de contestar y prohíbe direcciones web", () => {
@@ -106,14 +116,9 @@ describe("armarMensajes", () => {
     const m = armarMensajes({ ...base, hoy: [], ahora: new Date("2026-12-01T09:15:00Z"), diaLaboral: "2026-11-30" });
     expect(m.at(-1)!.content).toBe("[Hoy: martes 1 dic 2026, 3:15 de la madrugada · día de trabajo: lunes 30 nov] nuevo");
   });
-  it("quita el saludo de las respuestas antes de mandarlas", () => {
-    const m = armarMensajes({ ...base, hoy: [fila(0, "andres"), { ...fila(1, "asistente"), texto: "Hola, Andrés.\nHoy…" }] });
-    expect(m[1].content).toBe("Hoy…");
-  });
-  it("una respuesta que solo era el saludo no se manda", () => {
-    const m = armarMensajes({ ...base, hoy: [fila(0, "andres"), { ...fila(1, "asistente"), texto: "Hola." }, fila(2, "andres")] });
+  it("una respuesta guardada vacía no se manda", () => {
+    const m = armarMensajes({ ...base, hoy: [fila(0, "andres"), { ...fila(1, "asistente"), texto: "" }, fila(2, "andres")] });
     expect(m.map((x) => x.role)).toEqual(["user"]);
-    expect(m[0].content).not.toContain("Hola");
   });
   it("notas al inicio", () => {
     const m = armarMensajes({ ...base, notas: ["El limón es de Lupita"], hoy: [fila(0, "andres")] });

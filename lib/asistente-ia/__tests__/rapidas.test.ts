@@ -36,25 +36,20 @@ describe("pregunta rápida", () => {
     const [andres, asistente, ...resto] = inserts(db);
     expect(resto).toEqual([]);
     expect(andres).toMatchObject({ de: "andres", texto: "¿Cómo va la venta?", tokens_in: null });
-    expect(asistente).toMatchObject({ de: "asistente", texto: "Hola, Andrés.\nVenta $1,000", tokens_in: null, tokens_out: null, tokens_cache: null });
+    expect(asistente).toMatchObject({ de: "asistente", texto: "Venta $1,000", tokens_in: null, tokens_out: null, tokens_cache: null });
   });
 
-  it("rápida lleva saludo si es la primera", async () => {
+  // El saludo del día lo pone el chat (saludoDeTaru): ni la primera respuesta lo lleva.
+  it("la primera del día no lleva saludo", async () => {
     preparar();
-    expect((await (await pedir()).json()).lineas).toEqual(["Hola, Andrés.", "Venta $1,000"]);
+    expect((await (await pedir()).json()).lineas).toEqual(["Venta $1,000"]);
   });
 
-  it("vacío no se oculta tras el saludo", async () => {
+  it("sin renglones, el texto de vacío llega y se guarda", async () => {
     const db = preparar();
     vi.mocked(responder).mockResolvedValue({ lineas: [], vacio: "Mañana está cerrado.", link: { href: "/olaf/horarios", label: "Horarios" } });
-    expect((await (await pedir()).json()).lineas).toEqual(["Hola, Andrés.", "Mañana está cerrado."]);
-    expect(inserts(db)[1]).toMatchObject({ texto: "Hola, Andrés.\nMañana está cerrado." });
-  });
-
-  it("sin saludo si ya hubo respuesta hoy", async () => {
-    const db = preparar([{ de: "asistente", texto: "x", at: new Date().toISOString() }]);
-    expect((await (await pedir()).json()).lineas).toEqual(["Venta $1,000"]);
-    expect(inserts(db)[1]).toMatchObject({ texto: "Venta $1,000" });
+    expect(await (await pedir()).json()).toMatchObject({ lineas: [], vacio: "Mañana está cerrado." });
+    expect(inserts(db)[1]).toMatchObject({ texto: "Mañana está cerrado." });
   });
 
   it("rápida no cuenta para el tope", async () => {

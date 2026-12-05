@@ -41,12 +41,6 @@ export async function guardar(
   return data.id;
 }
 
-/** El saludo lo pone el código, solo en la primera respuesta del día. */
-export function conSaludo(lineas: string[], nombre: string | null, hoy: Fila[]): string[] {
-  if (hoy.some((f) => f.de === "asistente")) return lineas;
-  return [nombre ? `Hola, ${nombre}.` : "Hola.", ...lineas];
-}
-
 export async function llamadasHoy(ctx: Ctx): Promise<number> {
   return (await cargarHoy(ctx)).filter((f) => f.tokens_in !== null).length;
 }
@@ -61,15 +55,12 @@ export async function cargarNotas(ctx: Ctx): Promise<string[]> {
   return (data ?? []).map((n) => n.texto);
 }
 
-/** Deja una pregunta rápida (botón o resumen) en el historial. Devuelve el saludo si es la primera respuesta del día; nunca lanza. */
-export async function guardarRapida(armarCtx: () => Ctx | Promise<Ctx>, etiqueta: string, lineas: string[]): Promise<string | undefined> {
+/** Deja una pregunta rápida (botón o resumen) en el historial; nunca lanza. El saludo del día lo pone el chat (saludoDeTaru), no va aquí. */
+export async function guardarRapida(armarCtx: () => Ctx | Promise<Ctx>, etiqueta: string, lineas: string[]): Promise<void> {
   try {
     const ctx = await armarCtx();
-    const nombre = ctx.tenant.membership.display_name;
-    const saludo = conSaludo([], nombre, await cargarHoy(ctx))[0]; // antes de guardar: decide si es la primera
     await guardar(ctx, { de: "andres", texto: etiqueta });
-    await guardar(ctx, { de: "asistente", texto: [saludo, ...lineas].filter(Boolean).join("\n") });
-    return saludo;
+    await guardar(ctx, { de: "asistente", texto: lineas.join("\n") });
   } catch {
     console.error("asistente", "historial");
   }

@@ -33,22 +33,21 @@ const preparar = () => {
 const pedir = (body: object) => POST(new Request("http://x", { method: "POST", body: JSON.stringify({ slug: "olaf", dia: hoy, ...body }) }));
 
 describe("resumen con IA en el historial", () => {
-  it("guarda etiqueta y texto, y saluda si es la primera", async () => {
+  it("guarda etiqueta y texto, sin saludo (lo pone el chat)", async () => {
     const db = preparar();
     const r = await pedir({});
     const j = await r.json();
-    expect(j.saludo).toBe("Hola, Andrés.");
+    expect(j.saludo).toBeUndefined();
     const [andres, asistente] = inserts(db);
     expect(andres).toMatchObject({ de: "andres", texto: "Resumen de hoy" });
     expect(asistente).toMatchObject({ de: "asistente", tokens_in: null });
-    expect(asistente.texto).toMatch(/^Hola, Andrés\.\nAtiende primero el corte\n/);
+    expect(asistente.texto).toMatch(/^Atiende primero el corte\n/);
   });
 
-  it("la precarga al abrir no guarda nada ni gasta el saludo", async () => {
+  it("la precarga al abrir no guarda nada", async () => {
     const db = preparar();
     const j = await (await pedir({ precarga: true })).json();
     expect(j.linea).toBe("Atiende primero el corte");
-    expect(j.saludo).toBeUndefined();
     expect(inserts(db)).toEqual([]);
   });
 });

@@ -50,13 +50,14 @@ describe("responderChat", () => {
     const [andres, asistente, ...resto] = inserts(db);
     expect(resto).toEqual([]);
     expect(andres).toMatchObject({ de: "andres", texto: "¿Cómo va?" });
-    expect(asistente).toMatchObject({ de: "asistente", texto: "Hola, Andrés.\nVenta $1,000", tokens_in: 10, tokens_out: 5, tokens_cache: 3 });
+    expect(asistente).toMatchObject({ de: "asistente", texto: "Venta $1,000", tokens_in: 10, tokens_out: 5, tokens_cache: 3 });
   });
 
-  it("saludo en la primera del día", async () => {
+  // El saludo del día lo pone el chat (saludoDeTaru): ni la primera respuesta lo lleva.
+  it("la primera del día no lleva saludo", async () => {
     const { ctx } = armar();
     const r = await responderChat(ctx, "¿Cómo va?", falso({ lineas: ["Venta $1,000"], modulo: null }));
-    expect(r.lineas[0]).toBe("Hola, Andrés.");
+    expect(r.lineas).toEqual(["Venta $1,000"]);
   });
 
   it("propuesta sale en la respuesta", async () => {

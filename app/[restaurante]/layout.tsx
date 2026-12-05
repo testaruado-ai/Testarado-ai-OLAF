@@ -104,7 +104,7 @@ export default async function RestauranteLayout({
         </main>
       </div>
       <BottomNav restaurant={restaurant} role={membership.role} areas={membership.areas} modulos={membership.modulos} badges={badges} />
-      {asistente && <Asistente slug={restaurante} timezone={settings.timezone} nombre={membership.display_name} cerrados={settings.closed_weekdays} />}
+      {asistente && <Asistente slug={restaurante} restaurante={restaurant.name} timezone={settings.timezone} nombre={membership.display_name} cerrados={settings.closed_weekdays} />}
     </SidebarProvider>
   );
 }

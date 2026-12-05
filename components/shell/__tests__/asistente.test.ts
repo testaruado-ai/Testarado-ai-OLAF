@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aMensajes, conTeclado, saludoPorHora, ultimoAbierto } from "../asistente";
+import { aMensajes, conTeclado, saludoDeTaru, saludoPorHora, ultimoAbierto } from "../asistente";
 
 // iPhone: un `fixed` se mide contra el layout viewport, que en pantalla se recorre hacia arriba `desplazado` px.
 describe("conTeclado", () => {
@@ -81,6 +81,17 @@ describe("aMensajes", () => {
       { de: "bot", tarjeta: { id: "3", ...accion } },
     ]);
   });
+});
+
+describe("saludoDeTaru", () => {
+  it("dice su nombre, el del dueño y el del restaurante, con un emoji", () => {
+    const s = saludoDeTaru("Andrés", "Olaf Osteria");
+    expect(s).toMatch(/^¡Hola, Andrés! 👋/);
+    expect(s).toContain("Soy Taru, tu asistente en Olaf Osteria.");
+    // Pedido de Alex: que diga que también hace tareas del sistema.
+    expect(s).toContain("También hago tareas por ti");
+  });
+  it("sin nombre saluda igual", () => expect(saludoDeTaru(undefined, "Olaf")).toMatch(/^¡Hola! 👋/));
 });
 
 describe("saludoPorHora", () => {

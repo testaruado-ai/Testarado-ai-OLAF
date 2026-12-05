@@ -24,12 +24,8 @@ export async function GET(req: Request) {
     const r = await responder(tenant, id as Parameters<typeof responder>[1]);
     const etiqueta = TEMAS.flatMap((t) => t.preguntas).find((p) => p.id === id)?.label ?? id;
     const cuerpo = r.lineas.length ? r.lineas : r.vacio ? [r.vacio] : [];
-    const saludo = await guardarRapida(
-      async () => ({ tenant, db: await createClient(), hoy: diaLaboral(Date.now(), tenant.restaurant.settings.timezone) }),
-      etiqueta,
-      cuerpo,
-    );
-    return Response.json(saludo ? { ...r, lineas: [saludo, ...cuerpo] } : r);
+    await guardarRapida(async () => ({ tenant, db: await createClient(), hoy: diaLaboral(Date.now(), tenant.restaurant.settings.timezone) }), etiqueta, cuerpo);
+    return Response.json(r);
   } catch {
     console.error("asistente", "error");
     return err("No pude revisar eso.", 500);

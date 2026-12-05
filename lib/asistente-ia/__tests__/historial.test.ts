@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dbFalsa } from "./db-falsa";
-import { cargarHoy, cargarNotas, conSaludo, guardar, llamadasHoy, type Fila } from "../historial";
+import { cargarHoy, cargarNotas, guardar, llamadasHoy, type Fila } from "../historial";
 import type { Ctx } from "../tipos";
 
 const fila = (o: Partial<Fila>): Fila => ({ id: "x", restaurant_id: "r", user_id: "u", at: "2026-11-26T20:00:00Z", de: "andres", texto: "t", accion: null, estado: null, tokens_in: null, tokens_out: null, tokens_cache: null, ...o });
@@ -8,14 +8,6 @@ const ctx = (db: ReturnType<typeof dbFalsa>): Ctx =>
   ({ tenant: { restaurant: { id: "r1", settings: { timezone: "America/Mexico_City" } } }, db, hoy: "2026-11-26" }) as unknown as Ctx;
 
 afterEach(() => vi.useRealTimers());
-
-describe("conSaludo", () => {
-  it("saludo solo la primera vez", () => {
-    expect(conSaludo(["A"], "Andrés", [])).toEqual(["Hola, Andrés.", "A"]);
-    expect(conSaludo(["A"], "Andrés", [fila({ de: "asistente" })])).toEqual(["A"]);
-    expect(conSaludo(["A"], null, [])).toEqual(["Hola.", "A"]);
-  });
-});
 
 describe("cargarHoy", () => {
   it("deja solo el día laboral de hoy, ordenado", async () => {

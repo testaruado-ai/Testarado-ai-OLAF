@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Send, Sparkles, TriangleAlert, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Send, TriangleAlert, X } from "lucide-react";
+import taru from "@/public/brand/taru.png";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { TarjetaAccion, type EstadoAccion } from "@/components/shell/tarjeta-accion";
@@ -12,7 +14,7 @@ import { diaLaboral } from "@/lib/reglas/asistencia";
 import { mueve } from "@/lib/resumen-reglas";
 import { cn } from "@/lib/utils";
 
-type Resumen = { saludo?: string; linea: string | null; revisar: string[]; bien: string[]; mas: number };
+type Resumen = { linea: string | null; revisar: string[]; bien: string[]; mas: number };
 type Bot = Resumen | { cerrado: true } | { vacio: true };
 type Tarjeta = { id: string; texto: string; detalle?: string[]; estado: EstadoAccion; mensaje?: string };
 type Msg = { de: "yo" | "bot"; texto?: string; lineas?: string[]; resumen?: Resumen; link?: Respuesta["link"]; otro?: string; tarjeta?: Tarjeta };
@@ -24,6 +26,8 @@ const SIN_RESPUESTA = "No pude contestar. Intenta de nuevo.";
 const chip =
   "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-border px-4 text-sm outline-none transition-colors hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-50";
 const entra = "animate-in fade-in slide-in-from-bottom-1 fill-mode-backwards motion-reduce:animate-none";
+const burbuja = "max-w-[85%] rounded-2xl px-3 py-2 text-sm wrap-break-word whitespace-pre-line";
+const deTaru = "self-start rounded-bl-sm bg-muted";
 const diaSemana = new Intl.DateTimeFormat("es-MX", { weekday: "long", timeZone: "UTC" });
 const fecha = (d: string) => new Date(`${d}T00:00:00Z`);
 const cerrado = (d: string, cerrados: number[]) => cerrados.includes(fecha(d).getUTCDay() || 7);
@@ -41,9 +45,29 @@ export function conTeclado(innerHeight: number, vista: number, desplazado: numbe
   return { top: d, bottom: -d, relleno: Math.round(innerHeight - vista) };
 }
 
+/** Con red o sin red, según el celular: el punto verde de Taru no debe decir "En línea" sin conexión. */
+function suscribirRed(aviso: () => void) {
+  window.addEventListener("online", aviso);
+  window.addEventListener("offline", aviso);
+  return () => {
+    window.removeEventListener("online", aviso);
+    window.removeEventListener("offline", aviso);
+  };
+}
+
 /** Saludo según la hora del restaurante. Es texto fijo: no lo escribe la IA. */
 export const saludoPorHora = (h: number) => (h >= 6 && h < 12 ? "Buenos días" : h >= 12 && h < 19 ? "Buenas tardes" : "Buenas noches");
-const SALUDO = "olaf-saludo"; // último día laboral en que se saludó en este celular
+// Al volver a la app después de este rato en segundo plano, Taru saluda otra vez; menos es solo cambiar de app un momento.
+const AUSENCIA_MS = 5 * 60_000;
+
+/** Lo primero que dice Taru cada día al abrir el chat. Las tareas que nombra existen como acciones (lib/asistente-ia/acciones*.ts). */
+export const saludoDeTaru = (nombre: string | undefined, restaurante: string) =>
+  [
+    `¡Hola${nombre ? `, ${nombre}` : ""}! 👋 ¿Cómo estás?`,
+    `Soy Taru, tu asistente en ${restaurante}. Pregúntame por la venta, los faltantes, los pedidos o tu equipo, o cómo se hace algo en el sistema.`,
+    "También hago tareas por ti: poner turnos, mandar avisos, anotar gastos o aprobar cortes. ✅",
+    "Dime qué necesitas o toca uno de los botones de arriba.",
+  ].join("\n");
 
 /** Día anterior más cercano que abrió, hasta 7 atrás (lunes cerrado → domingo). */
 export function ultimoAbierto(dia: string, cerrados: number[]): string {
@@ -82,41 +106,59 @@ const pedirResumen = (slug: string, dia: string, semana = false, precarga = fals
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
 
-/** Chat del dueño: texto libre, preguntas rápidas por tema y tarjetas de confirmación. La plática de hoy se carga del servidor al abrir. */
-export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; timezone: string; nombre: string | null; cerrados: number[] }) {
+/** Taru, el chat del dueño: texto libre, preguntas rápidas por tema y tarjetas de confirmación. La plática de hoy se carga del servidor al abrir. */
+export function Asistente({ slug, restaurante, timezone, nombre, cerrados }: { slug: string; restaurante: string; timezone: string; nombre: string | null; cerrados: number[] }) {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [cargando, setCargando] = useState<string | null>(null);
   const [tema, setTema] = useState<string | null>(null);
   const [borrador, setBorrador] = useState("");
-  // La plática de hoy se pide una sola vez, al primer abrir.
+  // La plática de hoy se pide una sola vez, al primer abrir. `lista`: ya contestó el servidor (con plática o sin ella).
   const abierto = useRef(false);
+  const [lista, setLista] = useState(false);
+  // Solo se animan los mensajes que llegan con el chat abierto: los primeros `desde` ya estaban (plática de hoy, o al volver a abrir) y salen puestos.
+  const [desde, setDesde] = useState(0);
   const caja = useRef<HTMLDivElement>(null);
+  // Al montarse la caja (cada vez que se abre el chat) baja a lo más nuevo. El efecto de abajo no alcanza: corre antes de que la ventana exista
+  // y el chat se quedaba en el primer mensaje del día. Función fija: si cambiara en cada pintada, bajaría la plática a cada tecla.
+  const alMontarCaja = useCallback((el: HTMLDivElement | null) => {
+    caja.current = el;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, []);
   const area = useRef<HTMLTextAreaElement>(null);
   const devolverFoco = useRef(false);
   const primer = nombre?.trim().split(/\s+/)[0];
   const t = TEMAS.find((x) => x.id === tema);
   const actividad = { href: `/${slug}/actividad`, label: "Actividad" };
   const q = encodeURIComponent(slug);
+  const enLinea = useSyncExternalStore(suscribirRed, () => navigator.onLine, () => true);
 
-  // Bienvenida junto al botón, una vez al día por celular. Es fija: no pasa por la IA ni entra a la plática.
+  // Saludo junto al botón cada vez que se abre la app (Alex, 5 dic): al cargar y al volver tras un rato en segundo plano,
+  // porque la app instalada casi nunca recarga. Es fijo: no pasa por la IA ni entra a la plática. Guarda "Buenos días" / tardes / noches.
   const [bienvenida, setBienvenida] = useState<string | null>(null);
   useEffect(() => {
-    const hoy = diaLaboral(Date.now(), timezone);
-    try {
-      if (localStorage.getItem(SALUDO) === hoy) return;
-    } catch {
-      // sin almacenamiento (modo privado): se saluda igual
-    }
-    const t = setTimeout(() => {
-      try {
-        localStorage.setItem(SALUDO, hoy);
-      } catch {}
+    const saludar = () => {
       const h = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: timezone }).format(new Date()));
-      setBienvenida(`${saludoPorHora(h)}${primer ? `, ${primer}` : ""}`);
-    }, 800);
-    return () => clearTimeout(t);
-  }, [timezone, primer]);
+      setBienvenida(saludoPorHora(h));
+    };
+    const t = setTimeout(saludar, 800);
+    let salio = 0;
+    const alVolver = () => {
+      if (document.hidden) {
+        salio = Date.now();
+        // Al salir se quita: el iPhone congela la app y, al volver, el mismo texto no se repintaría ni reiniciaría sus 10 segundos.
+        setBienvenida(null);
+      } else if (salio && Date.now() - salio >= AUSENCIA_MS) {
+        salio = 0;
+        saludar();
+      }
+    };
+    document.addEventListener("visibilitychange", alVolver);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", alVolver);
+    };
+  }, [timezone]);
   useEffect(() => {
     if (!bienvenida) return;
     const t = setTimeout(() => setBienvenida(null), 10000);
@@ -143,23 +185,6 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
     };
   }, [open]);
 
-  // shortcut: "/diag" en el chat muestra las medidas de la pantalla cada 250 ms; quitar cuando quede el arreglo.
-  const [diag, setDiag] = useState(false);
-  const [medidas, setMedidas] = useState("");
-  useEffect(() => {
-    if (!diag || !open) return;
-    const r = (n: number) => Math.round(n);
-    const id = setInterval(() => {
-      const vv = window.visualViewport;
-      const hoja = document.querySelector("[data-slot=sheet-content]")?.getBoundingClientRect();
-      const caja = area.current?.getBoundingClientRect();
-      setMedidas(
-        `ih ${r(innerHeight)} ch ${document.documentElement.clientHeight} sh ${screen.height} · vv h ${r(vv?.height ?? 0)} top ${r(vv?.offsetTop ?? 0)} pt ${r(vv?.pageTop ?? 0)} · sy ${r(scrollY)} · hoja ${r(hoja?.top ?? 0)}–${r(hoja?.bottom ?? 0)} · caja ${r(caja?.bottom ?? 0)} · t ${teclado ? `${teclado.top}/${teclado.bottom}/${teclado.relleno}` : "no"}`,
-      );
-    }, 250);
-    return () => clearInterval(id);
-  }, [diag, open, teclado]);
-
   // Lo más nuevo siempre a la vista, dentro de la caja (sin mover la página).
   useEffect(() => {
     if (caja.current) caja.current.scrollTop = caja.current.scrollHeight;
@@ -176,6 +201,7 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
   function abrir(o: boolean) {
     setOpen(o);
     setBienvenida(null);
+    if (o) setDesde(msgs.length);
     if (!o || abierto.current) return;
     abierto.current = true;
     const hoy = diaLaboral(new Date().getTime(), timezone);
@@ -183,9 +209,11 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)
       .then((d: { mensajes: Fila[] } | null) => {
+        setLista(true);
         if (!d) return;
         const previos = aMensajes(d.mensajes);
         setMsgs((ms) => (ms.length ? ms : previos));
+        setDesde((n) => n || previos.length);
         // Primera vez del día: calienta la caché del resumen para que el botón conteste rápido. No queda en el historial.
         if (!d.mensajes.length && !cerrado(hoy, cerrados)) void pedirResumen(slug, hoy, false, true);
       });
@@ -226,8 +254,6 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
 
   function enviar() {
     const texto = borrador.trim();
-    // shortcut: medidas del teclado para depurar en el iPhone; quitar cuando quede el arreglo.
-    if (texto === "/diag") return void (setBorrador(""), setDiag((d) => !d));
     if (!texto || cargando) return;
     setBorrador("");
     devolverFoco.current = true;
@@ -259,10 +285,18 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
   return (
     <Sheet open={open} onOpenChange={abrir}>
       <SheetTrigger
-        aria-label="Tu asistente"
+        aria-label={`Taru, tu asistente${enLinea ? ", en línea" : ""}`}
         className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg outline-none transition-transform hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/50 md:bottom-6 print:hidden"
       >
-        <Sparkles className="size-6" strokeWidth={1.75} aria-hidden />
+        {/* eager: el botón siempre está a la vista; con la carga perezosa el círculo salía vacío un instante. */}
+        <Image src={taru} alt="" unoptimized loading="eager" className="size-9" />
+        {/* En línea: punto verde con un latido lento. Solo mueve tamaño y opacidad, no le cuesta a la página. */}
+        {enLinea && (
+          <span className="absolute top-0 right-0 flex size-4" aria-hidden>
+            <span className="absolute inset-0 animate-[ping_2s_cubic-bezier(0,0,0.2,1)_infinite] rounded-full bg-ok motion-reduce:hidden" />
+            <span className="relative size-4 rounded-full border-2 border-background bg-ok" />
+          </span>
+        )}
       </SheetTrigger>
       {bienvenida && !open && (
         // Globito a la izquierda del botón; tocarlo abre el chat. Se va solo a los 10 segundos.
@@ -274,8 +308,8 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
           )}
         >
           <button type="button" className="min-w-0 flex-1 text-left outline-none focus-visible:underline" onClick={() => abrir(true)}>
-            <span className="block font-semibold">{bienvenida}</span>
-            <span className="block text-muted-foreground">Bienvenido a OLAF, tu sistema. ¿En qué te ayudo hoy?</span>
+            <span className="block font-semibold">¡Hola{primer ? `, ${primer}` : ""}! Soy Taru 👋</span>
+            <span className="block text-muted-foreground">{bienvenida}. ¿En qué te ayudo?</span>
           </button>
           <button
             type="button"
@@ -295,13 +329,18 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
         // y el relleno deja la caja de texto justo arriba del teclado. Ver conTeclado.
         style={teclado ? { top: `calc(${teclado.top}px + max(env(safe-area-inset-top), 1.5rem))`, bottom: teclado.bottom, height: "auto", paddingBottom: teclado.relleno + 16 } : undefined}
       >
-        <SheetHeader className="p-0 pr-12">
-          <SheetTitle className="flex items-center gap-2 text-lg font-semibold">
-            <Sparkles className="size-5 text-primary" strokeWidth={1.75} aria-hidden />
-            Tu asistente
-          </SheetTitle>
-          {/* Con el teclado abierto se esconde el saludo; el título, la X y las preguntas rápidas se quedan. */}
-          <SheetDescription className={cn(teclado && "sr-only")}>{primer ? `Hola, ${primer}` : "Hola"}</SheetDescription>
+        {/* El estado va junto a la cara, no debajo: el encabezado mide 40 px con o sin teclado (antes, con teclado, 28). */}
+        <SheetHeader className="flex-row items-center gap-3 p-0 pr-12">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary" aria-hidden>
+            <Image src={taru} alt="" unoptimized className="size-7" />
+          </span>
+          <div className="grid min-w-0">
+            <SheetTitle className="text-lg leading-tight font-semibold">Taru</SheetTitle>
+            <SheetDescription className="flex items-center gap-1.5 text-xs">
+              <span className={cn("size-2 shrink-0 rounded-full", enLinea ? "bg-ok" : "bg-muted-foreground/50")} aria-hidden />
+              {enLinea ? "En línea" : "Sin conexión"} · tu asistente
+            </SheetDescription>
+          </div>
         </SheetHeader>
 
         {/* Preguntas rápidas: una fila con scroll de lado. */}
@@ -342,28 +381,27 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
 
         {/* La plática: su propia caja con scroll. */}
         {/* overscroll-contain: al llegar al tope, el scroll no pasa a la página de atrás. */}
-        <div ref={caja} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+        <div ref={alMontarCaja} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
           {/* mt-auto: con pocos mensajes quedan abajo, junto a la caja de texto, como en cualquier chat. */}
           <div className="mt-auto flex flex-col gap-2" aria-live="polite">
-            {!msgs.length && !cargando && (
-              <p className="px-6 py-4 text-center text-sm text-muted-foreground">Pregúntame lo que quieras del restaurante: venta, faltantes, pedidos o tu equipo.</p>
-            )}
+            {/* Saludo de cada día: fijo, no pasa por la IA ni se guarda. La plática empieza de cero cada día, así que siempre va primero.
+                Espera a que llegue la plática de hoy: si saliera antes, brincaría hacia arriba al llegar los mensajes. */}
+            {(lista || msgs.length > 0) && <div className={cn(burbuja, deTaru, !desde && entra)}>{saludoDeTaru(primer, restaurante)}</div>}
             {msgs.map((m, i) =>
               m.tarjeta ? (
                 <TarjetaAccion key={i} {...m.tarjeta} onResponder={(si) => confirmar(m.tarjeta!.id, si)} />
               ) : (
                 <div
                   key={i}
-                  className={cn(
-                    "max-w-[85%] rounded-2xl px-3 py-2 text-sm wrap-break-word whitespace-pre-line",
-                    entra,
-                    m.de === "yo" ? "self-end rounded-br-sm bg-primary text-primary-foreground" : "self-start rounded-bl-sm bg-muted",
-                  )}
+                  className={cn(burbuja, i >= desde && entra, m.de === "yo" ? "self-end rounded-br-sm bg-primary text-primary-foreground" : deTaru)}
                 >
                   {m.resumen ? (
                     <VerResumen r={m.resumen} />
                   ) : m.lineas?.length ? (
-                    <ul className={cn("grid gap-1", m.lineas.length > 1 && "list-disc pl-4")}>{m.lineas.map((l, j) => <li key={j}>{l}</li>)}</ul>
+                    // El punto que ya empieza con su emoji no lleva bolita: el emoji hace de viñeta (se decide por renglón, puede haber mezcla).
+                    <ul className={cn("grid gap-1", m.lineas.length > 1 && "list-disc pl-4")}>
+                      {m.lineas.map((l, j) => <li key={j} className={cn(m.lineas!.length > 1 && /^\p{Extended_Pictographic}/u.test(l) && "-ml-4 list-none")}>{l}</li>)}
+                    </ul>
                   ) : (
                     m.texto
                   )}
@@ -373,7 +411,7 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
                     </button>
                   )}
                   {m.link && (
-                    <Link href={m.link.href} replace onClick={() => setOpen(false)} className="mt-2 flex min-h-11 items-center gap-1 font-medium text-primary underline outline-none focus-visible:outline-2 focus-visible:outline-primary">
+                    <Link href={m.link.href} replace onClick={() => abrir(false)} className="mt-2 flex min-h-11 items-center gap-1 font-medium text-primary underline outline-none focus-visible:outline-2 focus-visible:outline-primary">
                       Abrir {m.link.label}
                       <ChevronRight className="size-4" strokeWidth={1.75} aria-hidden />
                     </Link>
@@ -381,11 +419,20 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
                 </div>
               ),
             )}
-            {cargando && <div className={cn("self-start rounded-2xl rounded-bl-sm bg-muted px-3 py-2 text-sm text-muted-foreground", entra)}>{cargando}</div>}
+            {cargando && (
+              <div className={cn(burbuja, deTaru, entra, "flex items-center gap-2 text-muted-foreground")}>
+                {/* Tres puntos que brincan: Taru está escribiendo. */}
+                <span className="flex gap-1" aria-hidden>
+                  {[0, 150, 300].map((d) => (
+                    <span key={d} className="size-1.5 animate-bounce rounded-full bg-current motion-reduce:animate-none" style={{ animationDelay: `${d}ms` }} />
+                  ))}
+                </span>
+                {cargando}
+              </div>
+            )}
           </div>
         </div>
 
-        {diag && <p className="font-mono text-[11px] leading-snug break-all text-muted-foreground">{medidas || "midiendo…"}</p>}
         <form
           className="flex items-end gap-2"
           onSubmit={(e) => {
@@ -423,7 +470,6 @@ export function Asistente({ slug, timezone, nombre, cerrados }: { slug: string; 
 function VerResumen({ r }: { r: Resumen }) {
   return (
     <div className="grid gap-2">
-      {r.saludo && <p>{r.saludo}</p>}
       {r.linea && <p>{r.linea}</p>}
       <Lista titulo="Revisa" punto="bg-ref" items={r.revisar} />
       <Lista titulo="Va bien" punto="bg-ok" items={r.bien} />
