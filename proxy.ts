@@ -38,6 +38,8 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+// La entrada ("/") queda fuera (".+" pide al menos una letra después de la diagonal): es solo la pantalla de arranque,
+// no enseña datos y manda a /entrar, que sí pasa por aquí. Así se sirve ya hecha, sin esperar a revisar la sesión.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|webmanifest)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|webmanifest)$).+)"],
 };

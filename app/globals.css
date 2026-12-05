@@ -172,3 +172,19 @@ body {
   font-family: "Firma", cursive;
   font-weight: 600;
 }
+
+/* Pantalla de arranque (components/shell/arranque.tsx): el logo entra suave y la barra corre mientras se revisa la sesión. */
+@keyframes arranque-entra {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes arranque-corre {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(310%); }
+}
+.arranque-logo { animation: arranque-entra 500ms ease-out both; }
+.arranque-barra { animation: arranque-corre 1.1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .arranque-logo { animation: none; }
+  /* Sin movimiento: la barra queda llena y tenue, para que se siga leyendo "cargando". */
+  .arranque-barra { animation: none; width: 100%; opacity: 0.4; }
+}
