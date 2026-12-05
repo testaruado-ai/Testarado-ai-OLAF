@@ -140,6 +140,16 @@ async function enOtrosRestaurantes(c: Ctx, userId: string) {
   return count ?? 0;
 }
 
+// Cuentas de Soporte (restaurants.settings.sin_asistente): el dueño no las da de baja ni les quita el rol de dueño.
+// La baja borraría la cuenta completa. Se compara en minúsculas: el uuid de la petición puede venir en mayúsculas.
+async function esSoporte(c: Ctx, userId: string) {
+  const { data, error } = await c.admin.from("restaurants").select("settings").eq("id", c.rid).maybeSingle();
+  dbCheck(error);
+  if (!data) fail(500, GENERIC); // sin poder leer la lista no se sigue: mejor negar que borrar a Soporte
+  const lista = (data!.settings as { sin_asistente?: unknown } | null)?.sin_asistente;
+  return Array.isArray(lista) && lista.some((x) => typeof x === "string" && x.toLowerCase() === userId.toLowerCase());
+}
+
 async function crear(c: Ctx, b: Body) {
   const username = typeof b.username === "string" ? b.username : "";
   const name = typeof b.display_name === "string" ? b.display_name.trim() : "";
@@ -276,6 +286,7 @@ async function editar(c: Ctx, b: Body) {
   const actual = await memberOf(c, userId);
   if (actual === "dueno" && b.role !== "dueno") {
     if (userId === c.caller) fail(409, "No te puedes quitar el rol de dueño");
+    if (await esSoporte(c, userId)) fail(409, "Esa cuenta es de Soporte: no se le puede quitar el rol de dueño");
     await noEsUltimoDueno(c);
   }
   const ligar = b.role !== "dueno";
@@ -324,6 +335,7 @@ async function editar(c: Ctx, b: Body) {
 async function baja(c: Ctx, b: Body) {
   const userId = checkUserId(b);
   if (userId === c.caller) fail(409, "No te puedes dar de baja");
+  if (await esSoporte(c, userId)) fail(409, "Esa cuenta es de Soporte: no se puede dar de baja");
   const rol = await memberOf(c, userId);
   if (rol === "dueno") await noEsUltimoDueno(c);
 
