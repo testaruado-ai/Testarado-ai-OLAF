@@ -23,7 +23,7 @@ export async function POST(req: Request) {
 
   try {
     const base64 = Buffer.from(await f.arrayBuffer()).toString("base64");
-    return Response.json({ lineas: await leerFacturaVinos(f.type, base64) });
+    return Response.json(await leerFacturaVinos(f.type, base64)); // { lineas, total, giro }
   } catch (e) {
     if (e instanceof IAError && e.tipo === "sin-llave") return err("La lectura con IA no está configurada.", 503);
     return err("No se pudo leer el archivo. Intenta de nuevo.", 502);

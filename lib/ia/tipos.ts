@@ -8,4 +8,7 @@ export type LineaFactura = {
   costo: number | null;
 };
 
+/** `giro`: grados, en el sentido del reloj, que hay que girar la foto para que el texto quede derecho. */
+export type FacturaLeida = { lineas: LineaFactura[]; total: number | null; giro: 0 | 90 | 180 | 270 };
+
 export type Reserva = { hora: string | null; nombre: string; personas: number | null };

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { normalizarFactura } from "@/lib/ia/normalizar";
 import type { LineaFactura } from "@/lib/ia/tipos";
 import type { Wine } from "../types";
-import { agrupar, cuando, emparejar, resumen, listo, normalizar, type Renglon } from "../factura";
+import { agrupar, cuadre, cuando, emparejar, resumen, listo, normalizar, type Renglon } from "../factura";
 
 const L = (o: Partial<LineaFactura>): LineaFactura => ({ nombre: "Malbec", bodega: "Zuccardi", tipo: "tinto", uva: null, cantidad: 6, costo: 300, ...o });
 const W = { id: "w1", name: "Malbec", winery: "Zuccardi", stock: 2 } as Wine;
@@ -127,3 +127,16 @@ test("la factura del 4 dic ya no crea ningún vino nuevo", () => {
   ]);
 });
 
+
+test("cuadre: compara la suma de los renglones incluidos con el total de la factura", () => {
+  const r = (o: Partial<Renglon>): Renglon => ({ ...L({}), incluir: true, existente: null, ...o });
+  const rs = [r({ cantidad: 2, costo: 690 }), r({ cantidad: 3, costo: 250 })]; // 2,130
+  expect(cuadre(rs, 2130.02)).toEqual({ suma: 2130, cuadra: true }); // centavos de redondeo
+  expect(cuadre(rs, 2430)).toEqual({ suma: 2130, cuadra: false }); // flete, o una cantidad mal leída
+  // Los no incluidos y los incompletos no suman.
+  expect(cuadre([...rs, r({ incluir: false, cantidad: 9, costo: 999 }), r({ costo: null })], 2130)).toEqual({ suma: 2130, cuadra: true });
+  expect(cuadre([r({ cantidad: 100, costo: 999.5 })], 100000)?.cuadra).toBe(true); // en facturas grandes tolera una milésima
+  expect(cuadre(rs, 2133)?.cuadra).toBe(false); // $3 ya no es redondeo
+  expect(cuadre([r({ cantidad: 6, costo: 300 }), r({ cantidad: 6, costo: 0 })], 1800)?.cuadra).toBe(true); // un renglón en $0 (bonificación) no descuadra
+  expect(cuadre(rs, null)).toBeNull(); // la factura no trae total
+});

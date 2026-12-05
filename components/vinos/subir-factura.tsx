@@ -10,8 +10,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MAX_ARCHIVO } from "@/app/api/vinos/leer-factura/reglas";
+import { money } from "@/lib/format";
+import type { FacturaLeida } from "@/lib/ia/tipos";
 import { createClient } from "@/lib/supabase/client";
-import { agrupar, cuando, emparejar, listo, resumen, type Renglon } from "./factura";
+import { agrupar, cuadre, cuando, emparejar, listo, resumen, type Renglon } from "./factura";
 import type { Wine } from "./types";
 
 const TIPOS = ["tinto", "blanco", "rosado", "naranja"] as const;
@@ -40,7 +42,9 @@ export function SubirFactura({
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [filas, setFilas] = useState<Renglon[] | null>(null);
+  const [total, setTotal] = useState<number | null>(null); // el total que trae la factura, para comparar con la suma
   const [leyendo, setLeyendo] = useState(false);
+  const [enderezando, setEnderezando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [proveedor, setProveedor] = useState("");
   const [repetida, setRepetida] = useState<string | null>(null); // cuándo se guardó esta misma factura, si la base la reconoce
@@ -49,15 +53,28 @@ export function SubirFactura({
     setLeyendo(true);
     try {
       const imagen = file.type.startsWith("image/");
-      const archivo: Blob = imagen ? await reducirFoto(file, 2000) : file;
-      if (archivo.size > MAX_ARCHIVO) return void toast.error("Sube una imagen o PDF de 4 MB o menos.");
-      const body = new FormData();
-      body.set("slug", slug);
-      body.set("archivo", archivo, imagen ? "factura.jpg" : file.name);
-      const res = await fetch("/api/vinos/leer-factura", { method: "POST", body });
-      if (res.redirected) return void toast.error("Tu sesión se cerró. Vuelve a entrar.");
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !Array.isArray(json?.lineas)) return void toast.error(json?.error ?? "No se pudo leer el archivo. Intenta de nuevo.");
+      // Regresa la lectura o, si no se pudo, el texto del error.
+      const mandar = async (giro: FacturaLeida["giro"] = 0): Promise<FacturaLeida | string> => {
+        const archivo: Blob = imagen ? await reducirFoto(file, 2000, giro) : file;
+        if (archivo.size > MAX_ARCHIVO) return "Sube una imagen o PDF de 4 MB o menos.";
+        const body = new FormData();
+        body.set("slug", slug);
+        body.set("archivo", archivo, imagen ? "factura.jpg" : file.name);
+        const res = await fetch("/api/vinos/leer-factura", { method: "POST", body });
+        if (res.redirected) return "Tu sesión se cerró. Vuelve a entrar.";
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !Array.isArray(json?.lineas)) return typeof json?.error === "string" ? json.error : "No se pudo leer el archivo. Intenta de nuevo.";
+        return json;
+      };
+      let json = await mandar();
+      if (typeof json === "string") return void toast.error(json);
+      // La hoja salió de lado o de cabeza (5 dic: así es como los modelos cruzan renglones): se endereza aquí y se lee otra
+      // vez. Una sola vuelta; si la segunda falla o sale vacía, queda la primera. Un PDF no se gira.
+      if (imagen && json.giro) {
+        setEnderezando(true);
+        const derecha = await mandar(json.giro).catch(() => "");
+        if (typeof derecha !== "string" && derecha.lineas.length) json = derecha;
+      }
       if (!json.lineas.length) return void toast("No encontré vinos en esa factura.");
       // Proveedor más común entre los vinos; si ninguno tiene, el primero.
       const cuenta = new Map<string, number>();
@@ -65,11 +82,13 @@ export function SubirFactura({
       const comun = [...cuenta].sort((a, b) => b[1] - a[1])[0]?.[0];
       setProveedor(comun ?? proveedores[0]?.id ?? "");
       setRepetida(null);
+      setTotal(json.total ?? null);
       setFilas(emparejar(json.lineas, vinos));
     } catch {
       toast.error("No se pudo leer el archivo. Intenta de nuevo.");
     } finally {
       setLeyendo(false);
+      setEnderezando(false);
     }
   }
 
@@ -88,6 +107,7 @@ export function SubirFactura({
   };
   const lock = useRef(false);
   const aGuardar = agrupar(filas ?? []);
+  const suma = cuadre(filas ?? [], total);
   const incompleto = (r: Renglon) => r.incluir && !listo(r);
   const hayIncompletos = (filas ?? []).some(incompleto);
 
@@ -144,7 +164,7 @@ export function SubirFactura({
       />
       <Button type="button" variant="outline" className="min-h-11" disabled={leyendo} onClick={() => input.current?.click()}>
         {leyendo ? <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden /> : <FileUp strokeWidth={1.75} aria-hidden />}
-        {leyendo ? "Leyendo…" : "Subir factura"}
+        {enderezando ? "Enderezando…" : leyendo ? "Leyendo…" : "Subir factura"}
       </Button>
       <Dialog open={!!filas} onOpenChange={(o) => !o && !guardando && setFilas(null)}>
         <DialogContent className="glass max-h-[90dvh] overflow-y-auto sm:max-w-5xl">
@@ -195,6 +215,14 @@ export function SubirFactura({
               </fieldset>
             ))}
           </fieldset>
+          {suma &&
+            (suma.cuadra ? (
+              <p role="status" className="text-sm text-muted-foreground">Los renglones suman {money(suma.suma)}: coincide con el total de la factura.</p>
+            ) : (
+              <p role="status" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                Los renglones suman {money(suma.suma)} y la factura dice {money(total!)}. Revisa cantidades y costos. Si la factura trae flete, descuento u otro cargo, o quitaste renglones, es normal.
+              </p>
+            ))}
           {repetida ? (
             <div role="alert" className="surface grid gap-3 p-4">
               <p className="text-sm font-medium">Esta factura ya se guardó {cuando(repetida)}.</p>

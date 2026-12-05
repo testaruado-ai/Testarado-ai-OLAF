@@ -1,4 +1,5 @@
 import type { LineaFactura } from "@/lib/ia/tipos";
+import { round2 } from "@/lib/reglas/dinero";
 import type { Wine } from "./types";
 
 export type Renglon = LineaFactura & { incluir: boolean; existente: Wine | null };
@@ -48,6 +49,16 @@ export function agrupar(rs: Renglon[]): { r: Renglon; idx: number[] }[] {
     }
   });
   return [...grupos.values()];
+}
+
+/**
+ * ¿Los renglones por guardar suman el total de la factura? Es la red contra una cantidad o un costo mal leído.
+ * null si la factura no trae total. Tolera $1 o una milésima del total: cada costo ya viene redondeado a centavos.
+ */
+export function cuadre(rs: Renglon[], total: number | null): { suma: number; cuadra: boolean } | null {
+  if (total == null) return null;
+  const suma = round2(rs.reduce((s, r) => s + (r.incluir && listo(r) ? r.cantidad! * r.costo! : 0), 0));
+  return { suma, cuadra: Math.abs(suma - total) <= Math.max(1, total * 0.001) };
 }
 
 /** "hoy a las 14:28" o "el viernes a las 14:28": cuándo se guardó la factura que la base reconoció como repetida. */

@@ -238,8 +238,12 @@ describe("leerFacturaVinos y leerReservaciones", () => {
   };
 
   it("la factura suma al costo el IEPS y el IVA que la IA leyó al pie", async () => {
-    stub(JSON.stringify({ lineas: [{ nombre: "Exergia", cantidad: 2, costo: 470.22 }], ieps_total: 249.22, iva: 190.35 }));
-    expect(await leerFacturaVinos("image/jpeg", "AAA")).toEqual([{ nombre: "Exergia", bodega: null, tipo: null, uva: null, cantidad: 2, costo: 690 }]);
+    stub(JSON.stringify({ lineas: [{ nombre: "Exergia", cantidad: 2, costo: 470.22 }], ieps_total: 249.22, iva: 190.35, total: 1380.01, arriba: "abajo" }));
+    expect(await leerFacturaVinos("image/jpeg", "AAA")).toEqual({
+      lineas: [{ nombre: "Exergia", bodega: null, tipo: null, uva: null, cantidad: 2, costo: 690 }],
+      total: 1380.01,
+      giro: 180,
+    });
   });
 
   it.each(["null", "{}", '{"lineas":null,"reservas":null}'])("sin la lista (%s) lanzan fallo", async (texto) => {

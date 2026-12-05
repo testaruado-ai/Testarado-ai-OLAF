@@ -1,6 +1,6 @@
 // Sin server-only: se prueba y se puede importar desde cualquier lado.
 import { round2 } from "@/lib/reglas/dinero";
-import type { LineaFactura, Reserva } from "./tipos";
+import type { FacturaLeida, LineaFactura, Reserva } from "./tipos";
 
 type Fila = Record<string, unknown>;
 const TIPOS = ["tinto", "blanco", "rosado", "naranja"] as const;
@@ -72,6 +72,19 @@ export function normalizarFactura(filas: unknown[], pie: { subtotal?: unknown; i
       },
     ];
   });
+}
+
+// Hacia qué borde apunta la parte de arriba del texto -> cuánto girar la foto para enderezarla. Map y no objeto: la
+// respuesta de la IA no debe poder caer en "toString" o "constructor".
+const GIROS = new Map<unknown, 90 | 180 | 270>([["derecha", 270], ["abajo", 180], ["izquierda", 90]]);
+
+/** La respuesta de la IA para una factura (ya con `lineas` comprobada como lista) lista para la pantalla. */
+export function facturaLeida(r: Record<string, unknown>): FacturaLeida {
+  return {
+    lineas: normalizarFactura(r.lineas as unknown[], { subtotal: r.subtotal, ieps: r.ieps_total, iva: r.iva }),
+    total: positivo(r.total),
+    giro: GIROS.get(r.arriba) ?? 0,
+  };
 }
 
 const entero = (v: unknown) => {

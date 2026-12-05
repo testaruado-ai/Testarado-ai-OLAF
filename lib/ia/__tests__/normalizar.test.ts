@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizarFactura, normalizarReservas } from "../normalizar";
+import { facturaLeida, normalizarFactura, normalizarReservas } from "../normalizar";
 
 describe("normalizarFactura", () => {
   it("limpia una fila completa", () => {
@@ -94,6 +94,23 @@ describe("normalizarFactura", () => {
     it("sin costo sigue en null y el de $0 (bonificación) en 0", () => {
       expect(costos([{ cantidad: 1, costo: null, ieps: 10 }, { cantidad: 1, costo: 0, ieps: 0 }])).toEqual([null, 0]);
     });
+  });
+});
+
+describe("facturaLeida", () => {
+  it("regresa los renglones con su costo, el total y cuánto girar la foto", () => {
+    const r = facturaLeida({ lineas: [{ nombre: "Exergia", cantidad: 2, costo: 470.22, ieps: 124.61 }], subtotal: 940.44, ieps_total: 249.22, iva: 190.35, total: 1380.01, arriba: "derecha" });
+    expect(r).toEqual({ lineas: [{ nombre: "Exergia", bodega: null, tipo: null, uva: null, cantidad: 2, costo: 690 }], total: 1380.01, giro: 270 });
+  });
+  // "derecha" = la parte de arriba del texto apunta al borde derecho: la hoja está girada 90° y se endereza con 270°.
+  it("giro: derecha 270, abajo 180, izquierda 90; arriba o un dato raro, 0", () => {
+    const g = (arriba: unknown) => facturaLeida({ lineas: [], arriba }).giro;
+    expect([g("derecha"), g("abajo"), g("izquierda")]).toEqual([270, 180, 90]);
+    for (const x of ["arriba", undefined, null, "toString", "constructor", 90]) expect(g(x)).toBe(0);
+  });
+  it("un total que no es un número mayor que 0 queda en null", () => {
+    for (const total of [undefined, null, 0, -5, "abc"]) expect(facturaLeida({ lineas: [], total }).total).toBeNull();
+    expect(facturaLeida({ lineas: [], total: "8301.26" }).total).toBe(8301.26);
   });
 });
 

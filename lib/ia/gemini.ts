@@ -1,5 +1,5 @@
 import "server-only";
-import { normalizarFactura, normalizarReservas } from "./normalizar";
+import { facturaLeida, normalizarReservas } from "./normalizar";
 
 export const GEMINI_MODEL = "gemini-3.8-flash";
 
@@ -168,10 +168,13 @@ export const PROMPT_FACTURA = [
   "nombre: SOLO el nombre del vino, sin la bodega, sin añada (año) y sin tamaño de botella; cópialo como está escrito. bodega: la casa que lo produce; no es el proveedor que factura ni la clave o código del producto (como CORDE9 o RIVE14): si no viene, null. uva: la(s) variedad(es) si aparecen.",
   "tipo: tinto, blanco, rosado o naranja; si el documento no lo dice ni la uva lo deja claro, null.",
   "cantidad: botellas. Si viene en cajas, multiplica por las botellas por caja solo si la factura lo dice; si no, deja la cantidad como viene.",
-  // 5 dic: el costo salía sin IEPS ni IVA. La IA solo copia los números; la suma se hace en normalizarFactura.
+  // 5 dic: el costo salía sin IEPS ni IVA. La IA solo copia los números; la suma se hace en normalizarFactura (lib/ia/normalizar.ts).
   'costo: el precio de UNA botella tal como viene en el renglón (columna "Valor unitario" o "Precio unitario"). No le sumes ni le quites impuestos. Si solo viene el importe del renglón, divídelo entre las botellas; si el precio es por caja y pasaste la cantidad a botellas, divídelo entre las botellas de la caja.',
   'ieps: el IEPS de UNA botella en pesos (no el porcentaje), solo si el renglón lo trae (columna "IEPS unitario"). Si el renglón trae el IEPS de todas sus botellas, divídelo entre ellas. Si no viene por renglón, null.',
   "subtotal, ieps_total e iva: las cantidades del pie de la factura, solo si vienen aparte y se suman para dar el total. Si no aparecen, o los precios ya traen el impuesto, null.",
+  "total: el total a pagar de la factura, ya con impuestos. Si no aparece, null.",
+  // 5 dic: con la hoja de lado o de cabeza los modelos cruzan renglones. La pantalla endereza la foto y la manda otra vez.
+  'arriba: hacia qué borde de la imagen apunta la parte de arriba del texto del documento. "arriba" si se lee derecho; "derecha" o "izquierda" si la hoja está de lado; "abajo" si está de cabeza.',
 ].join("\n");
 
 export const ESQUEMA_FACTURA = {
@@ -196,8 +199,10 @@ export const ESQUEMA_FACTURA = {
     subtotal: nnum,
     ieps_total: nnum,
     iva: nnum,
+    total: nnum,
+    arriba: { type: "STRING", enum: ["arriba", "derecha", "abajo", "izquierda"] },
   },
-  required: ["lineas"],
+  required: ["lineas", "arriba"],
 };
 
 export const PROMPT_RESERVACIONES = [
@@ -233,10 +238,8 @@ async function leer(mime: string, base64: string, prompt: string, esquema: objec
   return resp;
 }
 
-export const leerFacturaVinos = async (mime: string, base64: string) => {
-  const r = await leer(mime, base64, PROMPT_FACTURA, ESQUEMA_FACTURA, "lineas");
-  return normalizarFactura(r.lineas as unknown[], { subtotal: r.subtotal, ieps: r.ieps_total, iva: r.iva });
-};
+export const leerFacturaVinos = async (mime: string, base64: string) =>
+  facturaLeida(await leer(mime, base64, PROMPT_FACTURA, ESQUEMA_FACTURA, "lineas"));
 
 export const leerReservaciones = async (mime: string, base64: string) =>
   normalizarReservas((await leer(mime, base64, PROMPT_RESERVACIONES, ESQUEMA_RESERVACIONES, "reservas")).reservas as unknown[]);
