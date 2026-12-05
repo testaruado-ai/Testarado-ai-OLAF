@@ -10,6 +10,7 @@ export function Arranque() {
       <div className="grid justify-items-center gap-7">
         {/* eslint-disable-next-line @next/next/no-img-element -- incrustado a propósito: next/image lo pediría por red */}
         <img src={LOGO_ARRANQUE} alt="OLAF" width={384} height={122} className="h-14 w-auto" />
+        <p className="-mt-2 text-center font-display text-xl leading-tight text-balance">Bienvenido a tu espacio de trabajo</p>
         <div className="h-1 w-28 overflow-hidden rounded-full bg-primary/15">
           <div className="arranque-barra h-full w-1/3 rounded-full bg-primary" />
         </div>
