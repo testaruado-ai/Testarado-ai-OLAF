@@ -7,11 +7,14 @@ self.addEventListener("push", (event) => {
   try {
     d = event.data ? event.data.json() : {};
   } catch {}
+  // El iPhone pinta siempre el icono de la app; el de Taru se ve en Android y escritorio.
+  // shortcut: el círculo lleva el color de Olaf (#504A2C); con otro restaurante, un icono por marca
+  const taru = d.title === "Taru";
   event.waitUntil(
     self.registration.showNotification(d.title || "OLAF", {
       body: d.body || "",
-      icon: "/icon-192.png",
-      badge: "/badge-96.png", // Android usa solo la silueta (blanco sobre transparente)
+      icon: taru ? "/brand/taru-aviso-192.png" : "/icon-192.png",
+      badge: taru ? "/brand/taru.png" : "/badge-96.png", // Android usa solo la silueta (blanco sobre transparente)
       data: { url: d.url },
     }),
   );

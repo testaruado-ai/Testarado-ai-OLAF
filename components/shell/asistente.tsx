@@ -69,6 +69,9 @@ export const saludoDeTaru = (nombre: string | undefined, restaurante: string) =>
     "Dime qué necesitas o toca uno de los botones de arriba.",
   ].join("\n");
 
+/** Lo que Taru recuerda bajo el saludo: los cortes que el dueño no ha aprobado (null = nada que decir). */
+export const pendienteDeTaru = (n: number) => (n > 0 ? `Tienes ${n} ${n === 1 ? "corte" : "cortes"} por aprobar` : null);
+
 /** Día anterior más cercano que abrió, hasta 7 atrás (lunes cerrado → domingo). */
 export function ultimoAbierto(dia: string, cerrados: number[]): string {
   let d = dia;
@@ -107,7 +110,7 @@ const pedirResumen = (slug: string, dia: string, semana = false, precarga = fals
     .catch(() => null);
 
 /** Taru, el chat del dueño: texto libre, preguntas rápidas por tema y tarjetas de confirmación. La plática de hoy se carga del servidor al abrir. */
-export function Asistente({ slug, restaurante, timezone, nombre, cerrados }: { slug: string; restaurante: string; timezone: string; nombre: string | null; cerrados: number[] }) {
+export function Asistente({ slug, restaurante, timezone, nombre, cerrados, cortesPorAprobar = 0 }: { slug: string; restaurante: string; timezone: string; nombre: string | null; cerrados: number[]; cortesPorAprobar?: number }) {
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [cargando, setCargando] = useState<string | null>(null);
@@ -307,10 +310,17 @@ export function Asistente({ slug, restaurante, timezone, nombre, cerrados }: { s
             entra,
           )}
         >
-          <button type="button" className="min-w-0 flex-1 text-left outline-none focus-visible:underline" onClick={() => abrir(true)}>
-            <span className="block font-semibold">¡Hola{primer ? `, ${primer}` : ""}! Soy Taru 👋</span>
-            <span className="block text-muted-foreground">{bienvenida}. ¿En qué te ayudo?</span>
-          </button>
+          <div className="min-w-0 flex-1">
+            <button type="button" className="block w-full text-left outline-none focus-visible:underline" onClick={() => abrir(true)}>
+              <span className="block font-semibold">¡Hola{primer ? `, ${primer}` : ""}! Soy Taru 👋</span>
+              <span className="block text-muted-foreground">{bienvenida}. ¿En qué te ayudo?</span>
+            </button>
+            {pendienteDeTaru(cortesPorAprobar) && (
+              <Link href={`/${slug}/caja`} onClick={() => setBienvenida(null)} className="mt-1 flex min-h-11 items-center font-medium text-primary underline outline-none focus-visible:outline-2 focus-visible:outline-primary">
+                {pendienteDeTaru(cortesPorAprobar)}
+              </Link>
+            )}
+          </div>
           <button
             type="button"
             aria-label="Cerrar saludo"

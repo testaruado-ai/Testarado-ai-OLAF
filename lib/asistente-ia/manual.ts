@@ -92,7 +92,7 @@ Caja [caja]
 - También sube cada "Vale de tarjeta" con monto, concepto y foto.
 - El dueño, en "Cortes", ve la foto y toca "Aprobar" o "Rechazar" con el motivo. Aprobado, pasa como la venta de ese día en Finanzas, con sus bebidas. Rechazado, el jefe ve el motivo y lo vuelve a mandar. Un corte se puede mandar hasta 7 días después.
 - "Gastos": "Anotar gasto" con monto, categoría, concepto y día (cuenta en la semana de ese día). "Quitar" lo borra. Se baja con "Descargar PDF".
-- Al dueño le llega un aviso cuando hay un corte listo; al jefe, cuando se aprueba o se rechaza.
+- Taru avisa al dueño: cada corte y, al mediodía, los pendientes. El jefe recibe aviso al aprobarse o rechazarse.
 
 Finanzas [finanzas]
 - El cierre de la semana, solo del dueño. Arriba eliges la semana. Cuatro partes, cada una con su resumen y su color: Venta, Asistencia, Pagar y Reporte.

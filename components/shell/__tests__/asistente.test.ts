@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aMensajes, conTeclado, saludoDeTaru, saludoPorHora, ultimoAbierto } from "../asistente";
+import { aMensajes, conTeclado, saludoDeTaru, saludoPorHora, pendienteDeTaru, ultimoAbierto } from "../asistente";
 
 // iPhone: un `fixed` se mide contra el layout viewport, que en pantalla se recorre hacia arriba `desplazado` px.
 describe("conTeclado", () => {
@@ -99,5 +99,16 @@ describe("saludoPorHora", () => {
     expect([5, 6, 11, 12, 18, 19, 23, 0].map(saludoPorHora)).toEqual([
       "Buenas noches", "Buenos días", "Buenos días", "Buenas tardes", "Buenas tardes", "Buenas noches", "Buenas noches", "Buenas noches",
     ]);
+  });
+});
+
+describe("pendienteDeTaru", () => {
+  it("sin cortes pendientes no dice nada", () => {
+    expect(pendienteDeTaru(0)).toBeNull();
+    expect(pendienteDeTaru(-1)).toBeNull();
+  });
+  it("uno en singular, varios en plural", () => {
+    expect(pendienteDeTaru(1)).toBe("Tienes 1 corte por aprobar");
+    expect(pendienteDeTaru(2)).toBe("Tienes 2 cortes por aprobar");
   });
 });

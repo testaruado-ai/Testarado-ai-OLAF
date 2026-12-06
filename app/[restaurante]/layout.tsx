@@ -46,16 +46,19 @@ export default async function RestauranteLayout({
 
   const supabase = await createClient();
   // Todo en paralelo: el layout se vuelve a armar en cada router.refresh() (cambios en vivo).
-  const [{ data: packs }, recibos, { data: avisos }, { count: sinLeer }] = await Promise.all([
+  const [{ data: packs }, recibos, { data: avisos }, { count: sinLeer }, cortes] = await Promise.all([
     supabase.from("packs").select("service, people, reservations, updated_at, lista").eq("restaurant_id", restaurant.id).eq("day", day),
     // Solo jefe y personal tienen "Mi nomina"; al dueno no se le consulta nada.
     membership.role !== "dueno" && restaurant.modules.includes("buzon") ? supabase.rpc("mis_recibos") : null,
     // RLS deja ver solo los avisos del propio usuario.
     supabase.from("notificaciones").select("id, titulo, cuerpo, url, created_at, read_at").eq("restaurant_id", restaurant.id).is("borrada_at", null).order("created_at", { ascending: false }).limit(20),
     supabase.from("notificaciones").select("id", { count: "exact", head: true }).eq("restaurant_id", restaurant.id).is("read_at", null).is("borrada_at", null),
+    // Solo el dueño aprueba cortes: a los demás no se les consulta nada.
+    membership.role === "dueno" && restaurant.modules.includes("caja") ? supabase.from("cortes").select("id", { count: "exact", head: true }).eq("restaurant_id", restaurant.id).eq("estado", "pendiente") : null,
   ]);
   const porFirmar = (recibos?.data ?? []).filter((r) => !r.signed_at && r.propina_pagada).length;
-  const badges = { buzon: porFirmar };
+  const cortesPorAprobar = cortes?.count ?? 0;
+  const badges = { buzon: porFirmar, caja: cortesPorAprobar };
   const campana = <Campana restaurantId={restaurant.id} initial={avisos ?? []} unread={sinLeer ?? 0} slug={restaurante} />;
 
   const demo = settings.demo === true;
@@ -104,7 +107,7 @@ export default async function RestauranteLayout({
         </main>
       </div>
       <BottomNav restaurant={restaurant} role={membership.role} areas={membership.areas} modulos={membership.modulos} badges={badges} />
-      {asistente && <Asistente slug={restaurante} restaurante={restaurant.name} timezone={settings.timezone} nombre={membership.display_name} cerrados={settings.closed_weekdays} />}
+      {asistente && <Asistente slug={restaurante} restaurante={restaurant.name} timezone={settings.timezone} nombre={membership.display_name} cerrados={settings.closed_weekdays} cortesPorAprobar={cortesPorAprobar} />}
     </SidebarProvider>
   );
 }

@@ -35,7 +35,7 @@ export function Pendiente({ n, className }: { n?: number; className?: string }) 
   if (!n) return null;
   return (
     <span className={cn("size-2 shrink-0 rounded-full bg-ref", className)}>
-      <span className="sr-only">por firmar</span>
+      <span className="sr-only">con pendientes</span>
     </span>
   );
 }
