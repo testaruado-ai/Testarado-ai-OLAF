@@ -44,12 +44,12 @@ Faltantes [faltantes]
 
 Pedido [pedido]
 - El pedido de la semana de Cocina, Limpieza y Barra. El domingo ya se ve el de la semana que empieza.
-- Cada producto cambia al tocarlo: Pendiente, Pedido, Recibido. Se puede ver "Todo" o "Pendientes".
+- Cada producto cambia al tocarlo: Pendiente, Pedido, Recibido. El lápiz corrige cantidad o unidad, o lo quita. Filtros: "Todo" o "Pendientes".
 - "Copiar pendientes": un mensaje por proveedor para "Copiar" o "Mandar por WhatsApp" (si tiene teléfono). Después, "Marcar como pedido".
 - "Proveedores": teléfonos y qué le compras a cada uno ("Agregar proveedor", "Asignar productos").
 - "Subir pedido": el pedido del área en PDF, foto o .md (4 MB o menos); se lee, revisas y se agrega.
 - "Sugerir pedido" (Cocina y Limpieza): agrega lo que se suele pedir y aún no está. Necesita 4 semanas de historial.
-- "Agregar al pedido": un producto del catálogo del área o uno nuevo, con cantidad y unidad.
+- "Agregar al pedido": un producto del catálogo o uno nuevo, con cantidad y unidad.
 - Lo que no llegó la semana pasada sale arriba con "Pasar todo a esta semana".
 - El jefe de cada área edita su pedido; el personal solo lo ve.
 - Avisos: a las 10 de la mañana, si hay productos sin llegar; el domingo a las 5 de la tarde, si falta armar el de Cocina o Limpieza.

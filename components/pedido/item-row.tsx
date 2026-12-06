@@ -1,8 +1,9 @@
 "use client";
 
 import { memo } from "react";
-import { Check, Minus, Truck } from "lucide-react";
+import { Check, Minus, Pencil, Truck } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import { Button } from "@/components/ui/button";
 import { num } from "@/lib/format";
 import type { OrderStatus } from "@/lib/reglas/pedido";
 import { cn } from "@/lib/utils";
@@ -15,17 +16,22 @@ const STATUS = {
   recibido: { label: "Recibido", Icon: Check, fill: "bg-ok", tone: "text-[color-mix(in_oklab,var(--ok)_70%,black)]" },
 } satisfies Record<OrderStatus, { label: string; Icon: typeof Check; fill: string; tone: string }>;
 
-/** Renglon del pedido: toda la fila es el area tactil. Sin `onToggle` es de solo lectura. */
+/**
+ * Renglon del pedido: el toque en la fila cambia el estado. Sin `onToggle` es de solo lectura.
+ * Con `onEdit` sale un lápiz al final para corregir cantidad o unidad, o quitar el renglón.
+ */
 export const ItemRow = memo(function ItemRow({
   item,
   supplier,
   flash,
   onToggle,
+  onEdit,
 }: {
   item: Item;
   supplier?: string | null;
   flash: boolean;
   onToggle?: (id: string) => void;
+  onEdit?: (id: string) => void;
 }) {
   const reduce = useReducedMotion();
   const { label, Icon, fill, tone } = STATUS[item.status];
@@ -40,7 +46,8 @@ export const ItemRow = memo(function ItemRow({
         {num(item.qty)} {item.unit}
         {item.from_week && <span className="ml-1.5 text-xs">de la semana pasada</span>}
       </span>
-      <span className={cn("flex w-[6.5rem] shrink-0 items-center justify-start gap-1.5 text-xs font-medium", tone)}>
+      {/* Con lápiz la columna del estado se angosta: en un iPhone el nombre se quedaba sin espacio. */}
+      <span className={cn("flex shrink-0 items-center justify-start gap-1.5 text-xs font-medium", onEdit ? "w-[5.5rem]" : "w-[6.5rem]", tone)}>
         <span className={cn("flex size-5 shrink-0 items-center justify-center rounded-full text-white", fill)}>
           <Icon className="size-3" strokeWidth={2.5} aria-hidden />
         </span>
@@ -48,10 +55,14 @@ export const ItemRow = memo(function ItemRow({
       </span>
     </>
   );
-  const cls = cn("flex min-h-[52px] w-full items-center gap-3 px-4 py-2 transition-colors", flash && "bg-amber-100");
+  const cls = cn("flex min-h-[52px] min-w-0 flex-1 items-center px-4 py-2", onEdit ? "gap-2 pr-1" : "gap-3");
 
   return (
-    <motion.li layout={!reduce} id={`item-${item.id}`} className="border-b border-border last:border-b-0">
+    <motion.li
+      layout={!reduce}
+      id={`item-${item.id}`}
+      className={cn("flex items-center border-b border-border transition-colors last:border-b-0", flash && "bg-amber-100")}
+    >
       {onToggle ? (
         <button
           type="button"
@@ -63,6 +74,11 @@ export const ItemRow = memo(function ItemRow({
         </button>
       ) : (
         <div className={cls}>{body}</div>
+      )}
+      {onEdit && (
+        <Button type="button" variant="ghost" size="icon" className="mr-1 size-11 shrink-0 text-brand" aria-label={`Corregir o quitar ${item.name}`} onClick={() => onEdit(item.id)}>
+          <Pencil strokeWidth={1.75} aria-hidden />
+        </Button>
       )}
     </motion.li>
   );

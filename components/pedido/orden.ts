@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OrderStatus } from "@/lib/reglas/pedido";
 import type { Database } from "@/lib/supabase/types";
+import { cantidadValida } from "./lista-pdf";
 import { ITEM_SELECT, toItem, type Item } from "./types";
 
 export type NewRow = { product_id: string; qty: number; unit: string; status: OrderStatus; from_week: string | null };
@@ -9,6 +10,13 @@ export type NewRow = { product_id: string; qty: number; unit: string; status: Or
 export function onlyNew(rows: NewRow[], existing: Set<string>): NewRow[] {
   const seen = new Set(existing);
   return rows.filter((r) => !seen.has(r.product_id) && !!seen.add(r.product_id));
+}
+
+/** Lo que alguien escribe al corregir un renglón ya guardado. null = no vale: la cantidad no pasa `cantidadValida` o la unidad no tiene de 1 a 30 letras. */
+export function edicion(cantidad: string, unidad: string): { qty: number; unit: string } | null {
+  const qty = cantidadValida(cantidad.trim().replace(",", ".")); // el teclado en español pone coma
+  const unit = unidad.trim();
+  return qty !== null && unit.length >= 1 && unit.length <= 30 ? { qty, unit } : null;
 }
 
 /** Id del pedido de la semana `week`; lo crea si no existe. `null` = error. */

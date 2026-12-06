@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Role } from "@/lib/tenant";
 import { AddItem } from "./add-item";
 import { CopyPending } from "./copy-pending";
+import { EditItem } from "./edit-item";
 import { ItemRow } from "./item-row";
 import { NoLlego } from "./no-llego";
 import { addToOrder, ensureOrder, type NewRow } from "./orden";
@@ -65,6 +66,8 @@ export function PedidoBoard({
   const [area, setArea] = useState<Area>(() => (role === "dueno" ? undefined : AREAS.find((a) => areas.includes(a.key))?.key) ?? "cocina");
   const [filter, setFilter] = useState<Filter>("todo");
   const [flash, setFlash] = useState<string | null>(null);
+  // Renglón abierto para corregir o quitar. Sale de `items`: si alguien lo quita mientras tanto, el diálogo se cierra solo.
+  const [editId, setEditId] = useState<string | null>(null);
   // Seccion abierta por area; sin clave = cerradas (salvo areas con una sola seccion).
   const [open, setOpen] = useState<Partial<Record<Area, string | null>>>({});
   const reduce = useReducedMotion();
@@ -102,6 +105,7 @@ export function PedidoBoard({
   }, []);
 
   const patch = (id: string, f: (i: Item) => Item) => setItems((prev) => prev.map((i) => (i.id === id ? f(i) : i)));
+  const drop = (id: string) => setItems((prev) => prev.filter((i) => i.id !== id));
 
   const toggle = useCallback(async (id: string) => {
     const prev = itemsRef.current.find((i) => i.id === id);
@@ -115,6 +119,17 @@ export function PedidoBoard({
       .eq("id", id)
       .select("id, status, updated_at")
       .single();
+    // Sin filas (PGRST116): o alguien quitó el renglón desde otro dispositivo (ese borrado no llega en vivo: el filtro por
+    // restaurante no aplica a los DELETE, solo se ve al volver a la app), o la base no dejó (RLS tampoco da error).
+    // Si ya no existe se quita de la lista; si sigue ahí, cae al aviso de siempre.
+    if (error?.code === "PGRST116") {
+      const sigue = await createClient().from("order_items").select("id").eq("id", id).maybeSingle();
+      if (!sigue.error && !sigue.data) {
+        setItems((all) => all.filter((i) => i.id !== id));
+        toast("Ese producto ya no está en el pedido.");
+        return;
+      }
+    }
     if (error || !data) {
       // Revierte solo si la fila sigue en el estado que puso esta peticion (otro toque o evento ya pudo cambiarla).
       setItems((all) => all.map((i) => (i.id === id && i.status === status ? { ...i, status: prev.status } : i)));
@@ -329,7 +344,7 @@ export function PedidoBoard({
           <ToggleGroupItem value="pendientes" className="min-h-11 px-4">Pendientes</ToggleGroupItem>
         </ToggleGroup>
         <div className="flex flex-wrap items-center gap-2">
-          <CopyPending title={`Pedido ${restaurant.name} – ${label}`} items={pending} suppliers={suppliers} canEdit={canEdit(area)} onMarkOrdered={markOrdered} />
+          <CopyPending title={`Pedido ${restaurant.name} – ${label}`} items={pending} suppliers={suppliers} canEdit={canEdit(area)} onMarkOrdered={markOrdered} onOpen={resync} />
           {editable.length > 0 && (
             <Proveedores
               restaurantId={restaurant.id}
@@ -430,7 +445,7 @@ export function PedidoBoard({
                   >
                     <ul>
                       {rows.map((i) => (
-                        <ItemRow key={i.id} item={i} supplier={supplierName(i.supplier_id)} flash={flash === i.id} onToggle={canEdit(i.area) ? toggle : undefined} />
+                        <ItemRow key={i.id} item={i} supplier={supplierName(i.supplier_id)} flash={flash === i.id} onToggle={canEdit(i.area) ? toggle : undefined} onEdit={canEdit(i.area) ? setEditId : undefined} />
                       ))}
                     </ul>
                   </motion.div>
@@ -440,6 +455,15 @@ export function PedidoBoard({
           );
         })}
       </div>
+      <EditItem
+        item={(editId && items.find((i) => i.id === editId)) || null}
+        onClose={() => setEditId(null)}
+        onSaved={(id, cambio) => {
+          patch(id, (i) => mergeItem(i, { ...i, ...cambio }));
+          setEditId((abierto) => (abierto === id ? null : abierto));
+        }}
+        onRemoved={drop}
+      />
     </div>
   );
 }

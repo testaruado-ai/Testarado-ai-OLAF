@@ -25,12 +25,15 @@ export function CopyPending({
   suppliers,
   canEdit,
   onMarkOrdered,
+  onOpen,
 }: {
   title: string;
   items: Item[];
   suppliers: Supplier[];
   canEdit: boolean;
   onMarkOrdered: (itemIds: string[]) => Promise<boolean>;
+  /** Al abrir se relee el pedido: lo que alguien quitó desde otro dispositivo no llega en vivo y saldría en el mensaje. */
+  onOpen?: () => void;
 }) {
   // Proveedores a los que ya se les abrio WhatsApp, con los renglones del mensaje; ahi aparece "Marcar como pedido".
   // Se guardan al mandar: un pendiente que llegue despues no se marca sin haberse mandado.
@@ -46,7 +49,7 @@ export function CopyPending({
   );
 
   return (
-    <Dialog onOpenChange={(open) => !open && setSent(new Map())}>
+    <Dialog onOpenChange={(open) => (open ? onOpen?.() : setSent(new Map()))}>
       <DialogTrigger render={<Button variant="outline" className="min-h-11" />}>
         <ClipboardCopy strokeWidth={1.75} aria-hidden />
         Copiar pendientes
