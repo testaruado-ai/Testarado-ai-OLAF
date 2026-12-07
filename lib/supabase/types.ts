@@ -1409,6 +1409,9 @@ export type Database = {
       week_payments: {
         Row: {
           signed_firma: string | null
+          signed_asistencia: Json | null
+          signed_turnos: Json | null
+          signed_ajuste: number | null
           dias: number
           id: string
           nomina: number
@@ -1436,6 +1439,9 @@ export type Database = {
         }
         Insert: {
           signed_firma?: string | null
+          signed_asistencia?: Json | null
+          signed_turnos?: Json | null
+          signed_ajuste?: number | null
           dias: number
           id?: string
           nomina: number
@@ -1463,6 +1469,9 @@ export type Database = {
         }
         Update: {
           signed_firma?: string | null
+          signed_asistencia?: Json | null
+          signed_turnos?: Json | null
+          signed_ajuste?: number | null
           dias?: number
           id?: string
           nomina?: number

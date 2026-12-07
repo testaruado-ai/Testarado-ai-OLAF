@@ -32,6 +32,21 @@ export const conFirmasLocales = (recibos: ReciboData[], locales: Record<string, 
 export const TITULO: Record<TipoRecibo, string> = { nomina: "RECIBO DE NÓMINA", propina: "RECIBO DE PROPINA" };
 export const CONCEPTO: Record<TipoRecibo, string> = { nomina: "Sueldo de la semana", propina: "Propina de la semana" };
 
+/**
+ * Los días de la semana de un recibo de nómina, para "Tu semana": las asistencias con sus turnos, o nada si no cuadran con lo pagado.
+ * Sin turnos (`suyos` vacío) valen los días de `isOpen`. Si las asistencias no dan `dias` (cambio después de pagar, pago de antes de la regla
+ * de 7 o del descanso), o la semana no ha cerrado (`hoy`), no se muestra. Igual para mis_recibos y para el dueño.
+ */
+function diasPagados(i: { week: string; lista: { day: string; points: number | string }[]; suyos: string[]; isOpen: (day: string) => boolean; dias: number; pagoFijo: boolean; ajuste: number; rest: number; hoy?: string }) {
+  const lista = i.lista.map((a) => ({ day: a.day, points: Number(a.points) })).filter((a) => a.points > 0);
+  const days = weekDays(i.week);
+  const turnos = i.suyos.length ? days.filter((d) => i.suyos.includes(d)) : days.filter(i.isOpen);
+  const calc = weekAttendance(days.map((day) => ({ points: lista.find((a) => a.day === day)?.points ?? 0, expected: turnos.includes(day) })), i.pagoFijo, i.ajuste, i.rest);
+  // Pagado a media semana: hasta que la semana cierre, los días que faltan saldrían como faltas.
+  const cuadra = round2(calc) === i.dias && (!i.hoy || days[6] <= i.hoy);
+  return { asistencia: cuadra ? lista : null, turnos: cuadra ? turnos : null };
+}
+
 /** Lo congelado del pago manda; si aun no hay (o no se guardo), lo actual. */
 export function fromPayRow(r: PayRow, ctx: { week: string; days: string[]; points: Points; expected: (id: string, day: string) => boolean; ajuste?: Record<string, number>; rest?: number; enCurso?: boolean; fijo?: Record<string, number> }, tipo: TipoRecibo): ReciboData {
   const p = r.paid;
@@ -39,6 +54,10 @@ export function fromPayRow(r: PayRow, ctx: { week: string; days: string[]; point
   // Si la asistencia cambio despues de pagar, la de hoy no cuadraria con lo pagado.
   // Con la semana en curso las asistencias son lo que va, y un número fijo lo puso el dueño: la semana no se explicaría.
   const sinSemana = r.now || ctx.enCurso || ctx.fijo?.[r.person.id] !== undefined;
+  // Recibo de nómina firmado con foto (0064): sus días son los de la firma, aunque después corrijan la asistencia.
+  const foto = tipo === "nomina" && p?.signed_at && p.signed_name && !ctx.enCurso && Array.isArray(p.signed_asistencia)
+    ? diasPagados({ week: ctx.week, lista: p.signed_asistencia, suyos: p.signed_turnos ?? [], isOpen: () => false, dias: p.dias, pagoFijo: p.pago_fijo ?? r.person.fixed_weekly !== null, ajuste: p.signed_ajuste ?? 0, rest: ctx.rest ?? 0 })
+    : null;
   return {
     id: r.person.id,
     tipo,
@@ -47,8 +66,8 @@ export function fromPayRow(r: PayRow, ctx: { week: string; days: string[]; point
     week: ctx.week,
     monto: tipo === "propina" ? r.propina : r.nomina,
     pagoFijo: p?.pago_fijo ?? r.person.fixed_weekly !== null,
-    asistencia: sinSemana ? null : ctx.days.map((day) => ({ day, points: ctx.points[pointKey(r.person.id, day)] ?? 0 })).filter((a) => a.points > 0),
-    turnos: sinSemana ? null : ctx.days.filter((day) => ctx.expected(r.person.id, day)),
+    asistencia: foto ? foto.asistencia : sinSemana ? null : ctx.days.map((day) => ({ day, points: ctx.points[pointKey(r.person.id, day)] ?? 0 })).filter((a) => a.points > 0),
+    turnos: foto ? foto.turnos : sinSemana ? null : ctx.days.filter((day) => ctx.expected(r.person.id, day)),
     firma: name && at ? { nombre: name, fecha: at, ruta: ruta ?? null } : null,
   };
 }
@@ -66,26 +85,12 @@ type MisRecibosRow = {
  * Si con eso las asistencias no dan lo pagado (cambio despues de pagar, pago de antes de la regla de 7 o del descanso), no se muestra "Tu semana".
  */
 export function fromMisRecibos(row: MisRecibosRow, isOpen: (day: string) => boolean, rest = 0, hoy?: string): ReciboData[] {
-  const lista = (Array.isArray(row.asistencia) ? (row.asistencia as { day: string; points: number | string }[]) : [])
-    .map((a) => ({ day: a.day, points: Number(a.points) }))
-    .filter((a) => a.points > 0);
   const dias = Number(row.dias);
-  const days = weekDays(row.week);
-  const suyos = Array.isArray(row.turnos) ? (row.turnos as string[]) : [];
-  const turnos = suyos.length ? days.filter((d) => suyos.includes(d)) : days.filter(isOpen);
-  const ajuste = Number(row.ajuste ?? 0);
-  const calc = weekAttendance(days.map((day) => ({ points: lista.find((a) => a.day === day)?.points ?? 0, expected: turnos.includes(day) })), row.pago_fijo, ajuste, rest);
-  // Pagado a media semana: hasta que la semana cierre, los días que faltan saldrían como faltas.
-  const cuadra = round2(calc) === dias && (!hoy || days[6] <= hoy);
-  const base = {
-    id: row.id,
-    nombre: row.staff_name,
-    area: row.staff_area,
-    week: row.week,
-    pagoFijo: row.pago_fijo,
-    asistencia: cuadra ? lista : null,
-    turnos: cuadra ? turnos : null,
-  };
+  const { asistencia, turnos } = diasPagados({
+    week: row.week, lista: Array.isArray(row.asistencia) ? (row.asistencia as { day: string; points: number | string }[]) : [],
+    suyos: Array.isArray(row.turnos) ? (row.turnos as string[]) : [], isOpen, dias, pagoFijo: row.pago_fijo, ajuste: Number(row.ajuste ?? 0), rest, hoy,
+  });
+  const base = { id: row.id, nombre: row.staff_name, area: row.staff_area, week: row.week, pagoFijo: row.pago_fijo, asistencia, turnos };
   const nomina: ReciboData = { ...base, tipo: "nomina", monto: Number(row.nomina), firma: row.signed_name && row.signed_at ? { nombre: row.signed_name, fecha: row.signed_at, ruta: row.signed_firma ?? null } : null };
   const propina = Number(row.propina ?? 0);
   if (!row.propina_pagada || !(propina > 0)) return [nomina];

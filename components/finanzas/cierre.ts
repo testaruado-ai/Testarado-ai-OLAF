@@ -128,6 +128,8 @@ export type Paid = {
   // Congelado al pagar y firma del recibo; opcionales porque el insert del pago no los manda.
   sueldo_semanal?: number | null; pago_fijo?: boolean | null; bolsa?: number | null; puntos_total?: number | null; signed_at?: string | null; signed_name?: string | null; propina_paid_at?: string | null;
   signed_firma?: string | null; // ruta del PNG en el bucket privado "firmas"
+  // Los días del recibo de nómina congelados al firmar (0064); null = sin foto.
+  signed_asistencia?: { day: string; points: number | string }[] | null; signed_turnos?: string[] | null; signed_ajuste?: number | null;
   propina_signed_at?: string | null; propina_signed_name?: string | null; propina_signed_firma?: string | null; // la firma del recibo de propina
 };
 export type PayRow = {

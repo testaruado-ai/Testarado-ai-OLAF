@@ -1,5 +1,6 @@
 "use client";
 
+import type { Json } from "@/lib/supabase/types";
 import { useRef, useState } from "react";
 import { FileSignature, FileText, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -20,17 +21,18 @@ export type Deduction = { id: string; amount: number; note: string };
 const GOLD = "bg-ref/15 text-[color-mix(in_oklab,var(--ref)_60%,black)]";
 const AMOUNTS = "grid grid-cols-3 gap-2 sm:w-72 sm:text-right"; // misma rejilla en filas y encabezado
 const CAPTION = "block text-[11px] text-muted-foreground sm:hidden";
-const COLS = "staff_id, dias, puntos, nomina, propina, sueldo_semanal, pago_fijo, bolsa, puntos_total, signed_at, signed_name, propina_paid_at, signed_firma, propina_signed_at, propina_signed_name, propina_signed_firma";
+const COLS = "staff_id, dias, puntos, nomina, propina, sueldo_semanal, pago_fijo, bolsa, puntos_total, signed_at, signed_name, propina_paid_at, signed_firma, propina_signed_at, propina_signed_name, propina_signed_firma, signed_asistencia, signed_turnos, signed_ajuste";
 const FAIL = "No se pudo guardar el pago. Intenta de nuevo.";
 const SIGNED = "Firmado: ya no se puede quitar";
 const SIGNED_MSG = "Ya está firmado, no se puede quitar.";
 const TIP_SIGNED = "La propina ya está firmada, no se puede cambiar.";
 const num = (x: number | null | undefined) => (x == null ? null : Number(x));
-const toPaid = (r: Paid): Paid => ({
+const toPaid = (r: Omit<Paid, "signed_asistencia" | "signed_turnos"> & { signed_asistencia?: Json | null; signed_turnos?: Json | null }): Paid => ({
   staff_id: r.staff_id, dias: Number(r.dias), puntos: Number(r.puntos), nomina: Number(r.nomina), propina: Number(r.propina),
   sueldo_semanal: num(r.sueldo_semanal), pago_fijo: r.pago_fijo ?? null, bolsa: num(r.bolsa), puntos_total: num(r.puntos_total),
   signed_at: r.signed_at ?? null, signed_name: r.signed_name ?? null, propina_paid_at: r.propina_paid_at ?? null, signed_firma: r.signed_firma ?? null,
   propina_signed_at: r.propina_signed_at ?? null, propina_signed_name: r.propina_signed_name ?? null, propina_signed_firma: r.propina_signed_firma ?? null,
+  signed_asistencia: (r.signed_asistencia ?? null) as Paid["signed_asistencia"], signed_turnos: (r.signed_turnos ?? null) as Paid["signed_turnos"], signed_ajuste: num(r.signed_ajuste),
 });
 const stamp = new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Mexico_City" });
 /** "Nómina firmada 16 nov, 10:42" / "Propina firmada 18 nov, 09:10" */

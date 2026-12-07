@@ -114,6 +114,34 @@ describe("dos recibos por semana", () => {
   });
 });
 
+describe("fromPayRow con lo congelado al firmar (0064)", () => {
+  // Lo firmado: 3 turnos (mar, mié, jue) y faltó el martes: 3 × 7/3 − 1 = 6 asistencias.
+  const turnos = ["2026-11-10", "2026-11-11", "2026-11-12"];
+  const vivo = Object.fromEntries(["2026-11-10", "2026-11-12"].map((d) => [`a|${d}`, 1])); // hoy: la falta cayó el miércoles
+  const snap = [{ day: "2026-11-11", points: 1 }, { day: "2026-11-12", points: 1 }]; // al firmar: faltó el martes
+  const pagado = { staff_id: "a", dias: 6, puntos: 6, nomina: 3214.29, propina: 0, signed_at: "2026-11-16T16:42:00Z", signed_name: "Ana P", signed_asistencia: snap, signed_turnos: turnos, signed_ajuste: 0 };
+  const ctx3 = { ...ctx, points: vivo, expected: (_: string, d: string) => turnos.includes(d) };
+  const rowDe = (p: object) => payRows({ expected: ctx3.expected, people: [person], points: vivo, days, pool: 0, paid: [{ ...pagado, ...p }] }).rows[0];
+  const estado = (r: ReturnType<typeof fromPayRow>, day: string) => semanaDe(r)?.find((x) => x.day === day)?.estado;
+  it("firmado con foto: los días son los de la firma, no los de hoy", () => {
+    const r = fromPayRow(rowDe({}), ctx3, "nomina");
+    expect(estado(r, "2026-11-10")).toBe("falta");
+    expect(estado(r, "2026-11-11")).toBe("completo");
+  });
+  it("firmado sin foto: usa lo de hoy como antes", () => {
+    const r = fromPayRow(rowDe({ signed_asistencia: null, signed_turnos: null, signed_ajuste: null }), ctx3, "nomina");
+    expect(estado(r, "2026-11-10")).toBe("completo");
+    expect(estado(r, "2026-11-11")).toBe("falta");
+  });
+  it("sin firmar no lee la foto", () => {
+    const r = fromPayRow(rowDe({ signed_at: null, signed_name: null }), ctx3, "nomina");
+    expect(estado(r, "2026-11-10")).not.toBe("falta");
+  });
+  it("si la foto no cuadra con lo pagado, no se muestran días", () => {
+    expect(semanaDe(fromPayRow(rowDe({ dias: 3 }), ctx3, "nomina"))).toBeNull();
+  });
+});
+
 describe("conFirmasLocales", () => {
   const f = (nombre: string) => ({ nombre, fecha: "2026-11-16T16:42:00Z" });
   const a = { id: "x", tipo: "nomina", firma: null } as ReciboData;

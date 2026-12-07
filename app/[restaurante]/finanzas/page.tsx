@@ -1,6 +1,6 @@
 import type { Gasto } from "@/lib/caja";
 import { FinanzasBoard } from "@/components/finanzas/finanzas-board";
-import { defaultWeek, sectionFromParams } from "@/components/finanzas/cierre";
+import { defaultWeek, sectionFromParams, type Paid } from "@/components/finanzas/cierre";
 import { isoWeekday, pointKey, type Points } from "@/components/finanzas/types";
 import { PageHeader } from "@/components/shell/page-header";
 import { restFraction } from "@/lib/reglas/nomina";
@@ -33,7 +33,7 @@ export default async function Page({ params, searchParams }: {
     supabase.from("staff").select("id, name, apellido_paterno, apellido_materno, area, weekly_salary, fixed_weekly, gets_tips, active, user_id, tip_offset").eq("restaurant_id", rid).order("name"),
     supabase.from("attendance").select("staff_id, day, points, source").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
     supabase.from("shifts").select("staff_id, day, starts_at").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
-    supabase.from("week_payments").select("staff_id, week, dias, puntos, nomina, propina, sueldo_semanal, pago_fijo, bolsa, puntos_total, signed_at, signed_name, propina_paid_at, signed_firma, propina_signed_at, propina_signed_name, propina_signed_firma").eq("restaurant_id", rid).in("week", [week, prev]),
+    supabase.from("week_payments").select("staff_id, week, dias, puntos, nomina, propina, sueldo_semanal, pago_fijo, bolsa, puntos_total, signed_at, signed_name, propina_paid_at, signed_firma, propina_signed_at, propina_signed_name, propina_signed_firma, signed_asistencia, signed_turnos, signed_ajuste").eq("restaurant_id", rid).in("week", [week, prev]),
     supabase.from("attendance_adjust").select("staff_id, week, delta, tip_delta, total, tip_total").eq("restaurant_id", rid).in("week", [week, prev]),
     // Ordenadas por hora: las reglas de avisos suponen marcas en orden.
     supabase.from("attendance_marks").select("staff_id, day, kind, at, result, distance_m").eq("restaurant_id", rid).in("day", days).order("at"),
@@ -60,6 +60,7 @@ export default async function Page({ params, searchParams }: {
     staff_id: p.staff_id, dias: Number(p.dias), puntos: Number(p.puntos), nomina: Number(p.nomina), propina: Number(p.propina),
     sueldo_semanal: num(p.sueldo_semanal), pago_fijo: p.pago_fijo, bolsa: num(p.bolsa), puntos_total: num(p.puntos_total), signed_at: p.signed_at, signed_name: p.signed_name, signed_firma: p.signed_firma, propina_paid_at: p.propina_paid_at,
     propina_signed_at: p.propina_signed_at, propina_signed_name: p.propina_signed_name, propina_signed_firma: p.propina_signed_firma,
+    signed_asistencia: p.signed_asistencia as Paid["signed_asistencia"], signed_turnos: p.signed_turnos as Paid["signed_turnos"], signed_ajuste: num(p.signed_ajuste),
   });
 
   const descuentos = (w: string) => (desc ?? []).filter((d) => d.week === w).map((d) => ({ id: d.id, amount: Number(d.amount), note: d.note }));
