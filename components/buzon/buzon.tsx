@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { LiveRefresh } from "@/components/inicio/live-refresh";
 import { ChevronLeft, ChevronRight, FileText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import type { Fiscal, ReciboData } from "@/components/finanzas/recibo";
+import { claveRecibo, conFirmasLocales, type Fiscal, type ReciboData } from "@/components/finanzas/recibo";
 import { ReciboVista } from "@/components/finanzas/recibo-vista";
 import { PdfReady } from "@/components/vinos/pdf-ready";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ const semana = (week: string) => {
   return `Semana del ${from.split(" ")[1] === to.split(" ")[1] ? from.split(" ")[0] : from} al ${to}`;
 };
 
-export function Buzon({ recibos: initial, restaurantId, userId, restaurantName, brand, fiscal }: {
+export function Buzon({ recibos: delServidor, restaurantId, userId, restaurantName, brand, fiscal }: {
   recibos: ReciboData[];
   restaurantId: string;
   userId: string;
@@ -34,9 +34,11 @@ export function Buzon({ recibos: initial, restaurantId, userId, restaurantName, 
   brand: Brand;
   fiscal: Fiscal;
 }) {
-  const [recibos, setRecibos] = useState(initial);
+  // Siempre lo que trae la página; aquí solo las firmas hechas en este aparato en esta visita (con su liga local).
+  const [locales, setLocales] = useState<Record<string, NonNullable<ReciboData["firma"]>>>({});
+  const recibos = conFirmasLocales(delServidor, locales);
   const [openId, setOpenId] = useState<string | null>(null);
-  const open = recibos.find((r) => r.id === openId);
+  const open = recibos.find((r) => claveRecibo(r) === openId);
   const router = useRouter();
   // En vivo (cuando te pagan, te marcan la propina o corrigen tu recibo) solo con la lista a la vista:
   // con un recibo abierto no se refresca, para no borrar una firma a medio dibujar. Al regresar a la lista se vuelve a leer.
@@ -45,7 +47,7 @@ export function Buzon({ recibos: initial, restaurantId, userId, restaurantName, 
   if (open) {
     return (
       <Detalle
-        key={open.id}
+        key={claveRecibo(open)}
         recibo={open}
         restaurantId={restaurantId}
         userId={userId}
@@ -56,7 +58,7 @@ export function Buzon({ recibos: initial, restaurantId, userId, restaurantName, 
           setOpenId(null);
           router.refresh();
         }}
-        onSigned={(firma) => setRecibos((rs) => rs.map((r) => (r.id === open.id ? { ...r, firma } : r)))}
+        onSigned={(firma) => setLocales((l) => ({ ...l, [claveRecibo(open)]: firma }))}
       />
     );
   }
@@ -68,23 +70,23 @@ export function Buzon({ recibos: initial, restaurantId, userId, restaurantName, 
     {vivo}
     <ul className="grid gap-3">
       {recibos.map((r) => (
-        <li key={r.id}>
+        <li key={claveRecibo(r)}>
           <button
             type="button"
-            onClick={() => setOpenId(r.id)}
+            onClick={() => setOpenId(claveRecibo(r))}
             className="surface tocable flex min-h-14 w-full items-center justify-between gap-3 p-4 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <span className="min-w-0">
-              <span className="block font-medium">{semana(r.week)}</span>
-              <span className="block text-sm text-muted-foreground tabular-nums">{money(r.total)}</span>
+              <span className="block font-medium">{r.tipo === "propina" ? "Propina" : "Nómina"} · {semana(r.week)}</span>
+              <span className="block text-sm text-muted-foreground tabular-nums">{money(r.monto)}</span>
             </span>
             <span
               className={cn(
                 "shrink-0 rounded-full px-2.5 py-1 text-xs font-medium",
-                r.firma ? "bg-ok/15 text-[color-mix(in_oklab,var(--ok)_60%,black)]" : r.propinaPagada ? "bg-ref/20 text-[color-mix(in_oklab,var(--ref)_60%,black)]" : "bg-muted text-muted-foreground",
+                r.firma ? "bg-ok/15 text-[color-mix(in_oklab,var(--ok)_60%,black)]" : "bg-ref/20 text-[color-mix(in_oklab,var(--ref)_60%,black)]",
               )}
             >
-              {r.firma ? "Firmado" : r.propinaPagada ? "Por firmar" : "Propina el martes"}
+              {r.firma ? "Firmado" : "Por firmar"}
             </span>
             <ChevronRight className="size-4 shrink-0 text-brand" aria-hidden />
           </button>
@@ -129,9 +131,9 @@ function Detalle({ recibo, restaurantId, userId, restaurantName, brand, fiscal, 
       : await fetch("/api/firmas/firmar", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ slug: restaurante, recibo: recibo.id, firma: ruta, intento: fallidos + 1 }),
+          body: JSON.stringify({ slug: restaurante, recibo: recibo.id, tipo: recibo.tipo, monto: recibo.monto, firma: ruta, intento: fallidos + 1 }),
         })
-          .then((r) => r.json())
+          .then(async (r) => ({ ...(await r.json()), status: r.status }))
           .catch(() => ({ error: null }));
     sendingRef.current = false;
     setSending(false);
@@ -143,7 +145,11 @@ function Detalle({ recibo, restaurantId, userId, restaurantName, brand, fiscal, 
       setLienzo((k) => k + 1);
       return;
     }
-    if (!j.ok) return void toast.error(j.error || "No se pudo firmar. Intenta de nuevo.");
+    if (!j.ok) {
+      toast.error(j.error || "No se pudo firmar. Intenta de nuevo.");
+      if (j.status === 409) router.refresh(); // el monto cambió: la página lo trae nuevo y remonta la lista
+      return;
+    }
     toast(j.mensaje);
     onSigned({ nombre: j.signed_name, fecha: j.signed_at, ruta, url: URL.createObjectURL(png) });
     router.refresh();
@@ -169,7 +175,7 @@ function Detalle({ recibo, restaurantId, userId, restaurantName, brand, fiscal, 
         Mis recibos
       </Button>
       <ReciboVista recibo={recibo} restaurant={restaurantName} brand={brand} fiscal={fiscal} />
-      {!recibo.firma && recibo.propinaPagada && (
+      {!recibo.firma && (
         <form
           className="surface grid gap-3 p-4"
           onSubmit={(e) => {
@@ -188,13 +194,11 @@ function Detalle({ recibo, restaurantId, userId, restaurantName, brand, fiscal, 
           </p>
         </form>
       )}
-      {recibo.propinaPagada && (
-        <Button variant="outline" className="min-h-11" onClick={prepararPdf} disabled={making}>
-          {making ? <Loader2 className="animate-spin" strokeWidth={1.75} aria-hidden /> : <FileText strokeWidth={1.75} aria-hidden />}
-          Mi recibo en PDF
-        </Button>
-      )}
-      {file && <PdfReady file={file} title="Recibo listo" whatsapp={`Mi recibo de nómina – ${semana(recibo.week)}`} onClose={() => setFile(null)} />}
+      <Button variant="outline" className="min-h-11" onClick={prepararPdf} disabled={making}>
+        {making ? <Loader2 className="animate-spin" strokeWidth={1.75} aria-hidden /> : <FileText strokeWidth={1.75} aria-hidden />}
+        Mi recibo en PDF
+      </Button>
+      {file && <PdfReady file={file} title="Recibo listo" whatsapp={`Mi recibo de ${recibo.tipo === "propina" ? "propina" : "nómina"} – ${semana(recibo.week)}`} onClose={() => setFile(null)} />}
     </div>
   );
 }

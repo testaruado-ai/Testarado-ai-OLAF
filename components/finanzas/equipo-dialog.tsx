@@ -59,7 +59,7 @@ function PersonRow({ person, restaurantId }: { person: Person; restaurantId: str
   const [busy, setBusy] = useState(false);
   const id = `eq-${person.id}`;
 
-  async function patch(values: Partial<Pick<Person, "area" | "monthly_salary" | "fixed_weekly" | "gets_tips" | "tip_offset" | "active">>) {
+  async function patch(values: Partial<Pick<Person, "area" | "weekly_salary" | "fixed_weekly" | "gets_tips" | "tip_offset" | "active">>) {
     setBusy(true);
     try {
       const { error } = await createClient().from("staff").update(values).eq("id", person.id).eq("restaurant_id", restaurantId);
@@ -103,8 +103,8 @@ function PersonRow({ person, restaurantId }: { person: Person; restaurantId: str
           <AreaSelect value={person.area ?? ""} labelId={`${id}-area`} onChange={(v) => v !== person.area && patch({ area: v })} />
         </div>
         <label className="grid gap-1 text-sm">
-          Sueldo mensual
-          {amount(person.monthly_salary, `Sueldo mensual de ${person.name}`, (n) => patch({ monthly_salary: n ?? 0 }), "0")}
+          Sueldo semanal
+          {amount(person.weekly_salary, `Sueldo semanal de ${person.name}`, (n) => patch({ weekly_salary: n ?? 0 }), "0")}
         </label>
         <label className="grid gap-1 text-sm">
           Pago fijo semanal
@@ -181,7 +181,7 @@ function AddPerson({ restaurantId, staff, onDone }: { restaurantId: string; staf
     try {
       const { error } = await createClient()
         .from("staff")
-        .insert({ restaurant_id: restaurantId, name: trimmed, area, monthly_salary: sal ?? 0, fixed_weekly: fix, gets_tips: tips });
+        .insert({ restaurant_id: restaurantId, name: trimmed, area, weekly_salary: sal ?? 0, fixed_weekly: fix, gets_tips: tips });
       if (error) return void toast.error(SAVE_ERROR);
       toast(`Se agregó a ${trimmed}`);
       router.refresh();
@@ -212,7 +212,7 @@ function AddPerson({ restaurantId, staff, onDone }: { restaurantId: string; staf
           />
         </div>
         <label className="grid gap-1 text-sm">
-          Sueldo mensual
+          Sueldo semanal
           <Input className={field} inputMode="decimal" placeholder="0" value={salary} onChange={(e) => setSalary(e.target.value)} />
         </label>
         <label className="grid gap-1 text-sm">

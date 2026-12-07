@@ -18,7 +18,7 @@ import type { AsistenciaCfg, Marca } from "@/lib/reglas/asistencia";
 import { netPool, tipPool } from "@/lib/reglas/propinas";
 import type { Brand } from "@/lib/tenant";
 import {
-  countableDays, pagoSemana, payRows, prevElapsed, payTotals, saleAlertText, saleAlerts, scheduleDiffs, sectionToOpen, stepTone, weekPeople,
+  countableDays, firmadasTexto, pagoSemana, payRows, prevElapsed, payTotals, saleAlertText, saleAlerts, scheduleDiffs, sectionToOpen, stepTone, weekPeople,
   type Mark, type Paid, type Section, type Shift, type Tone,
 } from "./cierre";
 import { afectaFinanzas, alLlegar } from "./en-vivo";
@@ -233,7 +233,7 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
     venta: `Venta · ${money(weekSale)} · ${dias(ventaDays, countable.length)}`,
     asistencia: `Asistencia · ${dias(asistDays, countable.length)}${diffs > 0 ? ` · ${diffs} ${diffs === 1 ? "distinto" : "distintos"} al horario` : ""}`,
     reporte: `Reporte · Utilidad estimada ${money(reporte.indicadores.utilidad)}`,
-    pagar: `Pagar · Nómina ${totals.paid} de ${totals.payable} · Propina ${totals.propinaPaid} de ${totals.propinaPayable}${totals.signed > 0 ? ` · ${totals.signed} ${totals.signed === 1 ? "firmado" : "firmados"}` : ""}`,
+    pagar: `Pagar · Nómina ${totals.paid} de ${totals.payable} · Propina ${totals.propinaPaid} de ${totals.propinaPayable}${totals.signed + totals.propinaSigned > 0 ? ` · ${firmadasTexto(totals.signed, totals.propinaSigned)}` : ""}`,
   };
   // Propina de la semana pasada sin pagar: solo se avisa viendo la semana en curso.
   const prevTipsDue = current ? prevPaid.filter((p) => p.propina > 0 && !p.propina_paid_at).length : 0;
@@ -426,7 +426,7 @@ export function FinanzasBoard({ slug, restaurantId, restaurantName, brand, fisca
         );
       })}
 
-      <FirmasIne slug={slug} week={week} firmados={paid.filter((p) => p.signed_firma).length} />
+      <FirmasIne slug={slug} week={week} nominas={paid.filter((p) => p.signed_firma).length} propinas={paid.filter((p) => p.propina_signed_firma).length} />
     </div>
   );
 }

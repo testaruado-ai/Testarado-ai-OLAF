@@ -98,18 +98,18 @@ Finanzas [finanzas]
 - El cierre de la semana, solo del dueño. Arriba eliges la semana. Cuatro partes, cada una con su resumen y su color: Venta, Asistencia, Pagar y Reporte.
 - Venta: cada día con efectivo, propina en efectivo, tarjeta, propina con tarjeta, total y bebidas (opcional). Se llena sola con los cortes aprobados y se puede corregir.
 - Asistencia: a cada persona, cada día, 1 (completo), ½ o 0. Las marcas del QR traen sus avisos y el dueño decide "Está bien" o lo cambia. "Llenar con el horario" llena los días sin asistencia hasta hoy con los turnos. Las asistencias y los puntos de propina van sumando solos hasta 7. Si el dueño escribe otro número (con decimales) queda fijo: es lo que se paga y ya no se mueve; − y + mueven de medio en medio y "Volver al cálculo" lo quita.
-- Pagar: cada persona con su nómina, su propina y el total. La nómina se paga el domingo: se palomea "Nómina". La propina de esa semana se paga el martes siguiente: se palomea "Propina" (solo después de la nómina) y se calcula con los datos de ese momento. Al marcarla, a la persona le llega su recibo para firmar.
+- Pagar: cada persona con su nómina, su propina y el total. La nómina se paga el domingo: se palomea "Nómina". La propina de esa semana se paga el martes siguiente: se palomea "Propina" (solo después de la nómina) y se calcula con los datos de ese momento. Son dos recibos, cada uno con su firma; al marcar, le llega su recibo.
 - "Agregar descuento" (motivo y monto) se resta de la propina. Si falta la venta de algún día, sale "Propina provisional".
-- "Equipo": sueldo mensual o pago fijo semanal, puntos fijos de propina, si recibe propina, "Agregar persona" y "Dar de baja".
-- "Recibos para firmar": PDF para imprimir, para quien no tiene cuenta. "Resumen": PDF de nómina y propinas para la contadora. Un pago ya firmado no se puede quitar.
+- "Equipo": sueldo semanal o pago fijo semanal, puntos fijos de propina, si recibe propina, "Agregar persona" y "Dar de baja".
+- "Recibos de nómina" y "Recibos de propina": PDF para imprimir, para quien no tiene cuenta. "Resumen": PDF de nómina y propinas para la contadora. Propina firmada: ya no cambia. Con cualquier firma no se quita la nómina.
 - La propina: al ingreso de la semana (venta más propinas, en efectivo y con tarjeta) se le quita la comisión de la terminal; de eso se toma el porcentaje de Ajustes, se restan los descuentos y se reparte por puntos.
 - Reporte: venta por día y de la semana, gastos, vales de tarjeta, propinas repartidas y utilidad estimada (venta menos gastos menos sueldos), con "Descargar PDF". Se cierra el domingo a las 7 de la noche y llega como aviso.
-- "Firmas contra INE": sale si en la semana hay recibos firmados. Cada firma ya se comparó con la INE al firmar; la tarjeta dice "Coincide", "No coincide (3 intentos): revísala", "Falta su INE" o "No se pudo revisar", y "Ver firma e INE" muestra las dos. Es una guía para el dueño, no un perito.
+- "Firmas contra INE": sale si hay recibos firmados: un renglón por recibo. Cada firma se compara con la INE al firmar; dice "Coincide", "No coincide (3 intentos): revísala", "Falta su INE" o "No se pudo revisar", y "Ver firma e INE" muestra las dos. Es guía, no peritaje.
 - Costos, sobre la venta sin IVA: costo de alimentos = gastos de "Proveedores de cocina" entre la venta sin bebidas, meta menos de 30 %; costo de bebidas = gastos de "Proveedores de barra" entre la venta de bebidas, meta menos de 25 %; y el costo global. Si te pasas, dice "Te estás pasando del…". Si falta separar las bebidas de algún día, solo sale el global.
 
 Mi nómina (pantalla del equipo; el dueño no la ve)
-- "Mis recibos" por semana, con "Propina el martes", "Por firmar" o "Firmado". Cada recibo muestra asistencias, sueldo y propina; la propina se muestra el martes, cuando se paga.
-- Ya pagada la propina, se firma una sola vez: solo la firma dibujada con el dedo ("Borrar" para repetir) y "Enviar firma"; ya no se escribe el nombre, el recibo ya lo trae. Al enviarla se compara con su INE: si coincide dice "Firma coincidida correctamente"; si no, "Tu firma no coincide, inténtalo de nuevo". Al tercer intento, o si no tiene INE, se firma igual y el dueño lo ve en "Firmas contra INE". Después, "Mi recibo en PDF".
+- "Mis recibos": un renglón por recibo, "Por firmar" o "Firmado". Cada semana trae recibo de nómina y recibo de propina; este sale el martes, cuando se paga.
+- Cada recibo pagado se firma una vez: solo la firma dibujada con el dedo ("Borrar" para repetir) y "Enviar firma"; ya no se escribe el nombre, el recibo ya lo trae. Al enviarla se compara con su INE: si coincide dice "Firma coincidida correctamente"; si no, "Tu firma no coincide, inténtalo de nuevo". Al tercer intento, o si no tiene INE, se firma igual y el dueño lo ve en "Firmas contra INE". Después, "Mi recibo en PDF".
 - Al dueño le llega un aviso cuando alguien firma.
 
 Ajustes [ajustes] (solo el dueño)

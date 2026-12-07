@@ -4,7 +4,7 @@ export type Person = {
   apellido_paterno?: string | null; // 0054: solo para el nombre completo del recibo
   apellido_materno?: string | null;
   area: string | null;
-  monthly_salary: number;
+  weekly_salary: number;
   fixed_weekly: number | null;
   gets_tips: boolean;
   active: boolean;

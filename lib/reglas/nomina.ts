@@ -9,15 +9,18 @@ export const restFraction = (s: { falta_descanso?: boolean; closed_weekdays: num
  * Van sumando: cada dia que le tocaba y ya paso vale 7 / turnos (1.17 con 6 turnos), asi a media semana se ve lo ganado hasta hoy.
  * Falta a un turno -(1 + rest), medio turno -(1/2)(1 + rest), dia de mas sin turno +lo trabajado. Si no vino ningun dia, 0.
  * `days`: solo los dias que ya cuentan (`expected` = le tocaba y ya paso). `turnos`: los que le tocan en toda la semana; sin el dato, los de `days`.
- * `rest`: ver `restFraction` (0 = la falta solo quita el turno). Resultado a 2 decimales.
+ * `rest`: ver `restFraction` (0 = la falta solo quita el turno). Resultado sin redondear: es el que usa el dinero (`weekAttendance` lo redondea a 2 decimales para mostrar).
  * Pago fijo (eventual): solo lo que vino. Probado en su herramienta: $10,000 con 6.5 = $2,321.43; con 7.5 = $2,678.57.
  * `ajuste`: el ± del dueño; nunca baja de 0.
  */
-export function weekAttendance(days: { points: number; expected: boolean }[], fijo = false, ajuste = 0, rest = 0, turnos = days.filter((d) => d.expected).length): number {
+export function weekAttendanceExact(days: { points: number; expected: boolean }[], fijo = false, ajuste = 0, rest = 0, turnos = days.filter((d) => d.expected).length): number {
   const worked = days.reduce((a, d) => a + d.points, 0);
   const base = fijo || worked === 0 ? worked : days.reduce((a, d) => a + (d.expected ? 7 / turnos - (1 - Math.min(d.points, 1)) * (1 + rest) : d.points), 0);
-  return round2(Math.max(0, base + ajuste));
+  return Math.max(0, base + ajuste);
 }
+
+/** Lo mismo a 2 decimales, para mostrar. El dinero se calcula con `weekAttendanceExact`. */
+export const weekAttendance = (...a: Parameters<typeof weekAttendanceExact>): number => round2(weekAttendanceExact(...a));
 
 /** Dias que le tocaba venir y ya pasaron; `turnos` cuenta los de toda la semana (para weekAttendance). */
 export type Expected = ((id: string, day: string) => boolean) & { turnos?: (id: string, week: string[]) => number };
@@ -32,5 +35,5 @@ export function expectedDays(shifts: { staff_id: string; day: string }[], isOpen
   });
 }
 
-export const weeklyPay = (p: { monthly_salary: number; fixed_weekly: number | null }, days: number): number =>
-  round2(p.fixed_weekly !== null ? (days > 0 ? p.fixed_weekly : 0) : (p.monthly_salary / 28) * days);
+export const weeklyPay = (p: { weekly_salary: number; fixed_weekly: number | null }, days: number): number =>
+  round2(p.fixed_weekly !== null ? (days > 0 ? p.fixed_weekly : 0) : (p.weekly_salary / 7) * days);

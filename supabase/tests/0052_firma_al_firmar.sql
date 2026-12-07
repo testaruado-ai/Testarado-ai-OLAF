@@ -1,3 +1,4 @@
+-- Desde 0063 la nómina se firma sin esperar la propina: los casos de "Podrás firmar cuando se pague tu propina" ya no aplican.
 -- Prueba de 0052. Corre en un do que termina en raise exception 'OK: ...': se deshace solo.
 -- Correr con execute_sql en una sola llamada, después de aplicar 0052.
 -- Usuarios de 'olaf': andres (dueño), edras (personal, staff 'Edraz'), alma (personal).

@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Resultado } from "@/lib/ia/firma-reglas";
 import { createClient } from "@/lib/supabase/client";
+import { firmadasTexto } from "./cierre";
+import type { TipoRecibo } from "./recibo";
 
-/** Un recibo firmado de la semana. resultado null = aún sin revisar (la ruta revisa 12 por llamada). */
-export type FilaFirma = { id: string; nombre: string; resultado: Resultado | null; nota: string | null; firma: string; ine: string | null };
+/** Un recibo firmado de la semana (id lleva el tipo). resultado null = aún sin revisar (la ruta revisa 12 por llamada). */
+export type FilaFirma = { id: string; tipo: TipoRecibo; nombre: string; resultado: Resultado | null; nota: string | null; firma: string; ine: string | null };
 
 /** La nota ya es el texto corto ("Coincide", "No coincide (3 intentos)", "Falta su INE"…); las que no coinciden piden revisarla. */
 export const textoFirma = ({ resultado, nota }: Pick<FilaFirma, "resultado" | "nota">) =>
@@ -25,8 +27,8 @@ export function ListaFirmas({ filas, onVer }: { filas: FilaFirma[]; onVer: (f: F
         return (
           <li key={f.id} className={`grid gap-1 rounded-xl border p-3 ${mala ? "border-down bg-down/10" : "border-border"}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium [overflow-wrap:anywhere]">{f.nombre}</span>
-              <Button type="button" variant="outline" className="min-h-11" onClick={() => onVer(f)} aria-label={`Ver la firma y la INE de ${f.nombre}`}>
+              <span className="font-medium [overflow-wrap:anywhere]">{f.nombre} · {f.tipo === "propina" ? "Propina" : "Nómina"}</span>
+              <Button type="button" variant="outline" className="min-h-11" onClick={() => onVer(f)} aria-label={`Ver la firma y la INE de ${f.nombre}, ${f.tipo === "propina" ? "propina" : "nómina"}`}>
                 Ver firma e INE
               </Button>
             </div>
@@ -42,23 +44,30 @@ export function ListaFirmas({ filas, onVer }: { filas: FilaFirma[]; onVer: (f: F
 }
 
 /** Tarjeta de Finanzas: la firma dibujada de cada recibo contra la de su INE, revisada al firmar. Guía para el dueño. */
-export function FirmasIne({ slug, week, firmados }: { slug: string; week: string; firmados: number }) {
+export function FirmasIne({ slug, week, nominas, propinas }: { slug: string; week: string; nominas: number; propinas: number }) {
   const [abierta, setAbierta] = useState(false);
   const [filas, setFilas] = useState<FilaFirma[] | null>(null);
   const [faltan, setFaltan] = useState(0);
   const [cargando, setCargando] = useState(false);
   const [ver, setVer] = useState<{ fila: FilaFirma; firma: string; ine: string | null } | null>(null);
-  if (firmados === 0) return null;
+  if (nominas + propinas === 0) return null;
 
   // Casi todas se revisaron al firmar; la ruta solo llama a la IA con las que no tienen revisión (recibos de antes) o les falló hace más de 12 h.
   async function revisar() {
     setCargando(true);
     try {
-      const res = await fetch("/api/firmas/revisar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, week }) });
-      const j = await res.json();
-      if (!res.ok) return void toast.error(j.error ?? ERROR);
-      setFilas(j.filas);
-      setFaltan(j.faltan);
+      // Una llamada por tipo de recibo: cada una revisa hasta 12 y guarda por (pago, tipo).
+      const tipos = (["nomina", "propina"] as const).filter((t) => (t === "nomina" ? nominas : propinas) > 0);
+      const js = await Promise.all(
+        tipos.map(async (tipo) => {
+          const res = await fetch("/api/firmas/revisar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, week, tipo }) });
+          return { ok: res.ok, j: await res.json() };
+        }),
+      );
+      const mala = js.find((x) => !x.ok);
+      if (mala) return void toast.error(mala.j.error ?? ERROR);
+      setFilas(js.flatMap((x) => x.j.filas as FilaFirma[]).sort((a, b) => a.nombre.localeCompare(b.nombre, "es") || a.tipo.localeCompare(b.tipo)));
+      setFaltan(js.reduce((a, x) => a + (x.j.faltan as number), 0));
     } catch {
       toast.error(ERROR);
     } finally {
@@ -87,7 +96,7 @@ export function FirmasIne({ slug, week, firmados }: { slug: string; week: string
   }
 
   const malas = filas?.filter((f) => f.resultado === "no_se_parece").length ?? 0;
-  const titulo = `Firmas contra INE · ${firmados} ${firmados === 1 ? "firmado" : "firmados"}${malas > 0 ? ` · ${malas} no ${malas === 1 ? "coincide" : "coinciden"}` : ""}`;
+  const titulo = `Firmas contra INE · ${firmadasTexto(nominas, propinas)}${malas > 0 ? ` · ${malas} no ${malas === 1 ? "coincide" : "coinciden"}` : ""}`;
 
   return (
     <section className="surface">
@@ -126,7 +135,7 @@ export function FirmasIne({ slug, week, firmados }: { slug: string; week: string
       <Dialog open={!!ver} onOpenChange={(o) => !o && setVer(null)}>
         <DialogContent className="glass max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{ver?.fila.nombre}</DialogTitle>
+            <DialogTitle>{ver && `${ver.fila.nombre} · ${ver.fila.tipo === "propina" ? "Propina" : "Nómina"}`}</DialogTitle>
             <DialogDescription>{ver && textoFirma(ver.fila)}</DialogDescription>
           </DialogHeader>
           {ver && (

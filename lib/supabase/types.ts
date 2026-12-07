@@ -374,9 +374,11 @@ export type Database = {
           revisado_at: string
           staff_id: string
           week_payment_id: string
+          tipo: string
         }
         Insert: {
           id?: string
+          tipo?: string
           modelo?: string | null
           nota: string
           restaurant_id: string
@@ -387,6 +389,7 @@ export type Database = {
         }
         Update: {
           id?: string
+          tipo?: string
           modelo?: string | null
           nota?: string
           restaurant_id?: string
@@ -413,7 +416,7 @@ export type Database = {
           {
             foreignKeyName: "firma_revisiones_week_payment_id_fkey"
             columns: ["week_payment_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "week_payments"
             referencedColumns: ["id"]
           },
@@ -1074,6 +1077,7 @@ export type Database = {
           gets_tips: boolean
           id: string
           monthly_salary: number
+          weekly_salary: number
           name: string
           restaurant_id: string
           tip_offset: number
@@ -1091,6 +1095,7 @@ export type Database = {
           gets_tips?: boolean
           id?: string
           monthly_salary?: number
+          weekly_salary?: number
           name: string
           restaurant_id: string
           tip_offset?: number
@@ -1108,6 +1113,7 @@ export type Database = {
           gets_tips?: boolean
           id?: string
           monthly_salary?: number
+          weekly_salary?: number
           name?: string
           restaurant_id?: string
           tip_offset?: number
@@ -1421,6 +1427,12 @@ export type Database = {
           signed_name: string | null
           signed_user: string | null
           sueldo_mensual: number | null
+          sueldo_semanal: number | null
+          propina_signed_at: string | null
+          propina_signed_name: string | null
+          propina_signed_by: string | null
+          propina_signed_user: string | null
+          propina_signed_firma: string | null
         }
         Insert: {
           signed_firma?: string | null
@@ -1442,6 +1454,12 @@ export type Database = {
           signed_name?: string | null
           signed_user?: string | null
           sueldo_mensual?: number | null
+          sueldo_semanal?: number | null
+          propina_signed_at?: string | null
+          propina_signed_name?: string | null
+          propina_signed_by?: string | null
+          propina_signed_user?: string | null
+          propina_signed_firma?: string | null
         }
         Update: {
           signed_firma?: string | null
@@ -1463,6 +1481,12 @@ export type Database = {
           signed_name?: string | null
           signed_user?: string | null
           sueldo_mensual?: number | null
+          sueldo_semanal?: number | null
+          propina_signed_at?: string | null
+          propina_signed_name?: string | null
+          propina_signed_by?: string | null
+          propina_signed_user?: string | null
+          propina_signed_firma?: string | null
         }
         Relationships: [
           {
@@ -1693,7 +1717,7 @@ export type Database = {
         Returns: undefined
       }
       firmar_recibo: {
-        Args: { p_id: string; p_nombre: string; p_firma?: string }
+        Args: { p_id: string; p_nombre: string; p_firma?: string; p_tipo?: string; p_monto?: number }
         Returns: {
           signed_at: string
           signed_name: string
@@ -1719,9 +1743,9 @@ export type Database = {
         Args: { p_restaurant: string; p_user: string; p_modulos: string[] | null }
         Returns: undefined
       }
-      ine_para_firmar: { Args: { p_recibo: string }; Returns: string }
+      ine_para_firmar: { Args: { p_recibo: string; p_tipo?: string }; Returns: string }
       registrar_revision_firma: {
-        Args: { p_recibo: string; p_resultado: string; p_nota: string; p_modelo?: string }
+        Args: { p_recibo: string; p_resultado: string; p_nota: string; p_modelo?: string; p_tipo?: string }
         Returns: undefined
       }
       marcar_asistencia: {
@@ -1771,25 +1795,24 @@ export type Database = {
       mis_recibos: {
         Args: never
         Returns: {
-          ajuste: number
-          asistencia: Json
-          bolsa: number | null
-          dias: number
           id: string
-          nomina: number
-          pago_fijo: boolean
-          propina: number | null
-          puntos: number
-          puntos_total: number | null
-          signed_at: string
-          signed_name: string
-          staff_area: string
-          staff_name: string
-          sueldo_mensual: number
-          turnos: Json
           week: string
-          propina_pagada: boolean
+          dias: number
+          nomina: number
+          propina: number | null
+          pago_fijo: boolean
+          signed_at: string | null
+          signed_name: string | null
           signed_firma: string | null
+          propina_signed_at: string | null
+          propina_signed_name: string | null
+          propina_signed_firma: string | null
+          staff_name: string
+          staff_area: string | null
+          asistencia: Json
+          turnos: Json
+          ajuste: number
+          propina_pagada: boolean
         }[]
       }
       pase_qr: { Args: { p_codigo: string; p_slug: string }; Returns: string | null }

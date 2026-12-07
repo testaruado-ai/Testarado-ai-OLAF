@@ -25,12 +25,12 @@ describe("panel", () => {
 
   test("payroll: empieza en 7 y resta faltas (½ por medio turno); pago fijo si trabajó al menos medio día", () => {
     const staff = [
-      { id: "x", monthly_salary: 14000, fixed_weekly: null },
-      { id: "y", monthly_salary: 0, fixed_weekly: 2500 },
+      { id: "x", weekly_salary: 3500, fixed_weekly: null },
+      { id: "y", weekly_salary: 0, fixed_weekly: 2500 },
     ];
     const days = ["2026-11-09", "2026-11-10", "2026-11-11"];
     const points = { "x|2026-11-09": 1, "x|2026-11-10": 0.5, "x|2026-11-11": 0, "y|2026-11-09": 0.5 };
-    // x: 7 - 1/2 (martes) - 1 (miércoles) = 5.5 -> 14000/28*5.5 = 2750; y: fijo 2500.
+    // x: 7 - 1/2 (martes) - 1 (miércoles) = 5.5 -> 3500 ÷ 7 × 5.5 = 2750; y: fijo 2500.
     expect(payroll(staff, days, points, () => true)).toBe(5250);
   });
 
@@ -44,8 +44,8 @@ describe("panel", () => {
       ]),
     );
     const people = [
-      { id: "x", monthly_salary: 2800, fixed_weekly: null }, // 100 por día
-      { id: "y", monthly_salary: 0, fixed_weekly: 2500 },
+      { id: "x", weekly_salary: 700, fixed_weekly: null }, // 100 por día
+      { id: "y", weekly_salary: 0, fixed_weekly: 2500 },
     ];
     const points = Object.fromEntries([...prevDays, ...days.slice(0, 3)].flatMap((d) => [[`x|${d}`, 1], [`y|${d}`, 1]]));
     const m = weekMoney({ days, prevDays, today: "2026-11-11", sale, people, points, shifts: [], isOpen: () => true, tipPct: 0.1 });
@@ -68,16 +68,16 @@ describe("panel", () => {
   test("weekMoney: con 6 días abiertos cada día trabajado vale 1.17 (los $36,000 con 2 días de Andrés)", () => {
     const days = weekDays("2026-11-09");
     const prevDays = weekDays("2026-11-02");
-    const people = [{ id: "x", monthly_salary: 14000, fixed_weekly: null }];
+    const people = [{ id: "x", weekly_salary: 3500, fixed_weekly: null }];
     // Lunes cerrado; hoy es miércoles: x vino martes y miércoles, igual que la semana pasada.
     const points = Object.fromEntries([prevDays[1], prevDays[2], days[1], days[2]].map((d) => [`x|${d}`, 1]));
     const m = weekMoney({ days, prevDays, today: days[2], sale: new Map(), people, points, shifts: [], isOpen: (d) => d !== days[0] && d !== prevDays[0], tipPct: 0.12, rest: 1 / 6 });
-    // 2 × 7/6 = 2.33 asistencias → 14000 / 28 × 2.33 = 1165. Antes daba la semana completa: 3500.
-    expect(m.nomina).toBe(1165);
-    expect(m.nominaPrev).toBe(1165);
+    // 2 × 7/6 asistencias exactas → 3500 / 7 × 2.3333 = 1166.67 (antes, redondeando a 2.33 primero: 1165). Antes daba la semana completa: 3500.
+    expect(m.nomina).toBe(1166.67);
+    expect(m.nominaPrev).toBe(1166.67);
     // Número fijo de Andrés: manda esta semana; el de la pasada se prorratea a los mismos 3 días de 7 (solo es la comparación).
     const f = weekMoney({ days, prevDays, today: days[2], sale: new Map(), people, points, shifts: [], isOpen: (d) => d !== days[0] && d !== prevDays[0], tipPct: 0.12, rest: 1 / 6, fijo: { x: 6 }, prevFijo: { x: 7 } });
-    expect(f.nomina).toBe(3000); // 14000 / 28 × 6
-    expect(f.nominaPrev).toBe(1500); // 14000 / 28 × 7 × 3/7
+    expect(f.nomina).toBe(3000); // 3500 / 7 × 6
+    expect(f.nominaPrev).toBe(1500); // 3500 / 7 × 7 × 3/7
   });
 });

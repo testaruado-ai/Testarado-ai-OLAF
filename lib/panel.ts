@@ -2,7 +2,7 @@ import { AREAS } from "@/components/pedido/types";
 import { isoWeekday, pointKey, type Points } from "@/components/finanzas/types";
 import { isLow, stock, suggestedOrder } from "@/lib/reglas/barra";
 import { round2 } from "@/lib/reglas/dinero";
-import { expectedDays, restFraction, weekAttendance, weeklyPay, type Expected } from "@/lib/reglas/nomina";
+import { expectedDays, restFraction, weekAttendanceExact, weeklyPay, type Expected } from "@/lib/reglas/nomina";
 import { progress, type OrderStatus } from "@/lib/reglas/pedido";
 import { cardFee, netPool, tipPool } from "@/lib/reglas/propinas";
 import { shiftWeek, todayIso, weekDays, weekStart } from "@/lib/reglas/semana";
@@ -57,13 +57,13 @@ export function barAlerts(products: BarProduct[], latest: Map<string, { bottles:
     .sort((a, b) => ratio(a) - ratio(b));
 }
 
-type Payee = { id: string; monthly_salary: number; fixed_weekly: number | null };
+type Payee = { id: string; weekly_salary: number; fixed_weekly: number | null };
 
 /** Nomina hasta hoy: pago de cada persona activa con las asistencias que lleva (como Finanzas). `semana`: todos los dias de esa semana, para contar sus turnos aunque `days` venga recortado. */
 export const payroll = (staff: Payee[], days: string[], points: Points, expected: Expected, ajuste: Record<string, number> = {}, rest = 0, semana: string[] = days, fijo: Record<string, number> = {}): number =>
   round2(
     staff.reduce(
-      (a, p) => a + weeklyPay(p, (p.fixed_weekly === null ? fijo[p.id] : undefined) ?? weekAttendance(days.map((d) => ({ points: points[pointKey(p.id, d)] ?? 0, expected: expected(p.id, d) })), p.fixed_weekly !== null, ajuste[p.id] ?? 0, rest, expected.turnos?.(p.id, semana))),
+      (a, p) => a + weeklyPay(p, (p.fixed_weekly === null ? fijo[p.id] : undefined) ?? weekAttendanceExact(days.map((d) => ({ points: points[pointKey(p.id, d)] ?? 0, expected: expected(p.id, d) })), p.fixed_weekly !== null, ajuste[p.id] ?? 0, rest, expected.turnos?.(p.id, semana))),
       0,
     ),
   );
@@ -158,7 +158,7 @@ export async function getPanel({ restaurant, membership, userId }: Tenant): Prom
     owner
       ? Promise.all([
           supabase.from("sales_days").select("day, cash, cash_tips, debit, credit, credit_tips, debit_tips").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
-          supabase.from("staff").select("id, monthly_salary, fixed_weekly").eq("restaurant_id", rid).eq("active", true),
+          supabase.from("staff").select("id, weekly_salary, fixed_weekly").eq("restaurant_id", rid).eq("active", true),
           supabase.from("attendance").select("staff_id, day, points").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
           supabase.from("shifts").select("staff_id, day").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
           supabase.from("attendance_adjust").select("staff_id, week, delta, total").eq("restaurant_id", rid).in("week", [days[0], prevDays[0]]),
@@ -221,7 +221,7 @@ export async function getPanel({ restaurant, membership, userId }: Tenant): Prom
   );
   const points: Points = {};
   for (const a of att ?? []) points[pointKey(a.staff_id, a.day)] = Number(a.points);
-  const people = (staff ?? []).map((p) => ({ id: p.id, monthly_salary: Number(p.monthly_salary), fixed_weekly: p.fixed_weekly === null ? null : Number(p.fixed_weekly) }));
+  const people = (staff ?? []).map((p) => ({ id: p.id, weekly_salary: Number(p.weekly_salary), fixed_weekly: p.fixed_weekly === null ? null : Number(p.fixed_weekly) }));
   const daily = (d: string) => {
     const s = sale.get(d);
     return s ? daySale(s) : 0;

@@ -3,7 +3,7 @@ import { conLetra } from "@/lib/reglas/letra";
 import { weekDays } from "@/lib/reglas/semana";
 import type { Brand } from "@/lib/tenant";
 import { weekWhen } from "../horarios/horario";
-import { desglose, firmadoTexto, recibiTexto, type Estado, type Fiscal, type ReciboData } from "./recibo";
+import { CONCEPTO, TITULO, firmadoTexto, recibiTexto, semanaDe, type Estado, type Fiscal, type ReciboData } from "./recibo";
 
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 const wd = new Intl.DateTimeFormat("es-MX", { weekday: "short", timeZone: "UTC" });
@@ -23,14 +23,12 @@ export function Dot({ estado, color }: { estado: Estado; color: string }) {
 /** Mismo contenido que el PDF. La forma de firmar la agrega quien lo usa, junto a este bloque. */
 export function ReciboVista({ recibo: r, restaurant, brand, fiscal }: { recibo: ReciboData; restaurant: string; brand: Brand; fiscal?: Fiscal }) {
   const when = weekWhen(weekDays(r.week));
-  const d = desglose(r);
-  const bloques: [string, number, string[]][] = [["Sueldo de la semana", r.nomina, d.sueldo]];
-  if (d.propina) bloques.push(["Propina de la semana", r.propina, d.propina]);
+  const semana = semanaDe(r);
   const kicker = "text-xs font-semibold tracking-wider";
   return (
     <article className="surface grid gap-4 p-4 tabular-nums">
       <header className="grid gap-1">
-        <p className={kicker} style={{ color: brand.primary }}>RECIBO DE NÓMINA Y PROPINAS</p>
+        <p className={kicker} style={{ color: brand.primary }}>{TITULO[r.tipo]}</p>
         <p className="font-semibold">{restaurant}</p>
         {fiscal?.razon_social && <p className="text-xs text-muted-foreground">{fiscal.razon_social}</p>}
         {fiscal?.rfc && <p className="text-xs text-muted-foreground">RFC {fiscal.rfc}</p>}
@@ -41,18 +39,16 @@ export function ReciboVista({ recibo: r, restaurant, brand, fiscal }: { recibo: 
         <div><dt className="text-xs text-muted-foreground">Área</dt><dd>{r.area ? cap(r.area) : "—"}</dd></div>
       </dl>
 
-      <section className="grid gap-2" aria-label="Tu semana">
-        <p className={`${kicker} text-muted-foreground`}>TU SEMANA</p>
-        {d.semana && (
+      {semana && (
+        <section className="grid gap-2" aria-label="Tu semana">
+          <p className={`${kicker} text-muted-foreground`}>TU SEMANA</p>
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
             {LEYENDA.map(([e, texto]) => (
               <span key={e} className="inline-flex items-center gap-1.5"><span className="flex size-3.5 items-center justify-center"><Dot estado={e} color={brand.primary} /></span>{texto}</span>
             ))}
           </p>
-        )}
-        {d.semana && (
           <ul className="grid max-w-md grid-cols-7 gap-1 text-center text-xs">
-            {d.semana.map(({ day, estado }) => (
+            {semana.map(({ day, estado }) => (
               <li key={day} className="grid justify-items-center gap-1">
                 <span className="text-muted-foreground">{weekday(day)}</span>
                 <span>{Number(day.slice(8))}</span>
@@ -61,35 +57,18 @@ export function ReciboVista({ recibo: r, restaurant, brand, fiscal }: { recibo: 
               </li>
             ))}
           </ul>
-        )}
-        <p className="text-sm font-medium">{d.asistencias}</p>
-        {d.detalle && <p className="-mt-1 text-sm text-muted-foreground">{d.detalle}</p>}
-      </section>
-
-      {!r.propinaPagada && <p className="rounded-lg border border-border p-3 text-sm text-muted-foreground">Tu propina se muestra el martes, cuando se paga.</p>}
-      <div className={`grid gap-3 ${bloques.length > 1 ? "sm:grid-cols-2" : ""}`}>
-        {bloques.map(([titulo, monto, lineas]) => (
-          <section key={titulo} className="grid content-start gap-1 rounded-lg border border-border p-3">
-            <p className="flex justify-between gap-3 font-semibold"><span>{titulo}</span><span>{money(monto)}</span></p>
-            {lineas.map((l) => <p key={l} className="text-sm text-muted-foreground">{l}</p>)}
-          </section>
-        ))}
-      </div>
-
-      {r.propinaPagada && (
-      <div className="grid gap-1 rounded-lg px-4 py-3" style={{ backgroundColor: brand.cream }}>
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-          <div>
-            <p className={kicker} style={{ color: brand.primary }}>TOTAL A RECIBIR ESTA SEMANA</p>
-            {d.suma && <p className="text-sm text-muted-foreground">{d.suma}</p>}
-          </div>
-          <p className="text-3xl font-bold">{money(r.total)}</p>
-        </div>
-        <p className="text-right text-xs text-muted-foreground">{`(${conLetra(r.total)})`}</p>
-      </div>
+        </section>
       )}
 
-      {r.propinaPagada ? <p className="text-sm">{recibiTexto(r, restaurant, when, fiscal)}</p> : <p className="text-sm">Podrás firmar cuando se pague tu propina.</p>}
+      <div className="grid gap-1 rounded-lg px-4 py-3" style={{ backgroundColor: brand.cream }}>
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+          <p className={kicker} style={{ color: brand.primary }}>{CONCEPTO[r.tipo]}</p>
+          <p className="text-3xl font-bold">{money(r.monto)}</p>
+        </div>
+        <p className="text-right text-xs text-muted-foreground">{`(${conLetra(r.monto)})`}</p>
+      </div>
+
+      <p className="text-sm">{recibiTexto(r, restaurant, when, fiscal)}</p>
       {r.firma ? (
         <div className="grid justify-items-center text-center">
           {/* eslint-disable-next-line @next/next/no-img-element -- liga firmada temporal del bucket privado */}

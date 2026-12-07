@@ -30,8 +30,8 @@ describe("consultar", () => {
 
   it("rechaza columna no permitida", async () => {
     const { ctx } = armar();
-    expect(await consultar(ctx, { tabla: "staff", filtros: [{ columna: "monthly_salary", op: "gte", valor: 1 }] })).toEqual({
-      error: "Columna no permitida: monthly_salary.",
+    expect(await consultar(ctx, { tabla: "staff", filtros: [{ columna: "weekly_salary", op: "gte", valor: 1 }] })).toEqual({
+      error: "Columna no permitida: weekly_salary.",
     });
   });
 
@@ -84,8 +84,8 @@ describe("consultar", () => {
     const { ctx } = armar();
     expect(await consultar(ctx, { tabla: "staff", filtros: "x" as never })).toEqual({ error: "Consulta mal formada." });
     expect(await consultar(ctx, { tabla: "staff", orden: { asc: true } as never })).toEqual({ error: "Consulta mal formada." });
-    expect(await consultar(ctx, { tabla: "staff", orden: { columna: "monthly_salary", asc: true } })).toEqual({
-      error: "Columna no permitida: monthly_salary.",
+    expect(await consultar(ctx, { tabla: "staff", orden: { columna: "weekly_salary", asc: true } })).toEqual({
+      error: "Columna no permitida: weekly_salary.",
     });
   });
 

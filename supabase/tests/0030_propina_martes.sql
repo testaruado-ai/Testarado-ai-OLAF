@@ -1,3 +1,4 @@
+-- Desde 0063 la nómina se firma sin esperar la propina: los casos de "Podrás firmar cuando se pague tu propina" ya no aplican.
 -- Prueba de 0030 propina hasta el martes. Un solo do que termina en raise exception 'OK: ...': se deshace solo.
 -- Correr con execute_sql en una sola llamada, después de aplicar 0030. Usuarios de 'olaf' por memberships.username:
 -- andres (dueño), alma (personal, con staff ligado), paco (jefe). Semanas de prueba: 2026-01-05 y 2026-01-12 (lunes).

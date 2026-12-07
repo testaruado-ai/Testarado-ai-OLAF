@@ -2,7 +2,7 @@ import { money, num } from "@/lib/format";
 import { round2 } from "@/lib/reglas/dinero";
 import { shiftWeek, weekDays } from "@/lib/reglas/semana";
 import type { Marca } from "@/lib/reglas/asistencia";
-import { expectedDays, weekAttendance, weeklyPay, type Expected } from "@/lib/reglas/nomina";
+import { expectedDays, weekAttendanceExact, weeklyPay, type Expected } from "@/lib/reglas/nomina";
 import { netPool, tipPool, tipShares } from "@/lib/reglas/propinas";
 import { daySale, weekTotals, type SaleDay } from "@/lib/reglas/ventas";
 import { pointKey, type Person, type Points } from "./types";
@@ -126,8 +126,9 @@ export function weekPeople(staff: Person[], points: Points, days: string[], paid
 export type Paid = {
   staff_id: string; dias: number; puntos: number; nomina: number; propina: number;
   // Congelado al pagar y firma del recibo; opcionales porque el insert del pago no los manda.
-  sueldo_mensual?: number | null; pago_fijo?: boolean | null; bolsa?: number | null; puntos_total?: number | null; signed_at?: string | null; signed_name?: string | null; propina_paid_at?: string | null;
+  sueldo_semanal?: number | null; pago_fijo?: boolean | null; bolsa?: number | null; puntos_total?: number | null; signed_at?: string | null; signed_name?: string | null; propina_paid_at?: string | null;
   signed_firma?: string | null; // ruta del PNG en el bucket privado "firmas"
+  propina_signed_at?: string | null; propina_signed_name?: string | null; propina_signed_firma?: string | null; // la firma del recibo de propina
 };
 export type PayRow = {
   person: Person;
@@ -150,14 +151,14 @@ export function payRows(input: { people: Person[]; points: Points; days: string[
   const { people, points, days, pool, paid, expected, ajuste = {}, rest = 0, tipAjuste = {}, fijo = {}, tipFijo = {} } = input;
   const base = people.map((person) => {
     const sueldo = person.fixed_weekly === null; // pago fijo semanal no usa asistencias: un número fijo de antes no le aplica
-    const asis = (sueldo ? fijo[person.id] : undefined) ?? weekAttendance(days.map((d) => ({ points: points[pointKey(person.id, d)] ?? 0, expected: expected(person.id, d) })), person.fixed_weekly !== null, ajuste[person.id] ?? 0, rest, expected.turnos?.(person.id, days));
+    const asis = (sueldo ? fijo[person.id] : undefined) ?? weekAttendanceExact(days.map((d) => ({ points: points[pointKey(person.id, d)] ?? 0, expected: expected(person.id, d) })), person.fixed_weekly !== null, ajuste[person.id] ?? 0, rest, expected.turnos?.(person.id, days));
     // Puntos: asistencias + ajuste fijo de la persona (solo si vino) + ajuste de la semana; nunca bajan de 0. Si el dueño los escribió, esos.
-    return { person, days: asis, points: person.gets_tips ? ((sueldo ? tipFijo[person.id] : undefined) ?? Math.max(0, round2(asis + (asis > 0 ? person.tip_offset : 0) + (tipAjuste[person.id] ?? 0)))) : 0 };
+    return { person, asis, days: round2(asis), points: person.gets_tips ? ((sueldo ? tipFijo[person.id] : undefined) ?? Math.max(0, round2(asis + (asis > 0 ? person.tip_offset : 0) + (tipAjuste[person.id] ?? 0)))) : 0 };
   });
   const { pointValue, shares } = tipShares(pool, base.filter((b) => b.person.gets_tips && b.points > 0).map((b) => ({ id: b.person.id, points: b.points })));
   const rows: PayRow[] = [];
-  for (const b of base) {
-    const nomina = weeklyPay(b.person, b.days);
+  for (const { asis, ...b } of base) {
+    const nomina = weeklyPay(b.person, asis);
     const propina = shares.find((s) => s.id === b.person.id)?.amount ?? 0;
     const total = round2(nomina + propina);
     const p = paid.find((x) => x.staff_id === b.person.id) ?? null;
@@ -191,7 +192,7 @@ export function pagoSemana(i: {
  * con puntos y la bolsa todavía en $0 se deja abierta, para marcarla cuando entre la venta. */
 export const pagoNomina = (r: PayRow, pool: number, totalPoints: number, ahora: string): Paid => ({
   staff_id: r.person.id, dias: r.days, puntos: r.points, nomina: r.nomina, propina: r.propina,
-  sueldo_mensual: r.person.monthly_salary, pago_fijo: r.person.fixed_weekly !== null, bolsa: pool, puntos_total: totalPoints,
+  sueldo_semanal: r.person.weekly_salary, pago_fijo: r.person.fixed_weekly !== null, bolsa: pool, puntos_total: totalPoints,
   propina_paid_at: r.propina > 0 || r.points > 0 ? null : ahora,
 });
 
@@ -214,8 +215,18 @@ export function payTotals(rows: PayRow[]) {
     propinaPayable: rows.filter(hasTip).length,
     propinaPaid: rows.filter((r) => hasTip(r) && r.paid?.propina_paid_at).length,
     signed: rows.filter((r) => r.paid?.signed_at).length,
+    propinaSigned: rows.filter((r) => r.paid?.propina_signed_at).length,
   };
 }
+
+/** Quitar el pago de nómina: ya no se puede si cualquiera de los dos recibos está firmado. */
+export const nominaBloqueada = (p: Pick<Paid, "signed_at" | "propina_signed_at"> | null | undefined): boolean => !!(p?.signed_at || p?.propina_signed_at);
+/** La propina se paga o se corrige con el pago hecho y mientras su recibo no esté firmado. */
+export const propinaBloqueada = (p: Pick<Paid, "propina_signed_at"> | null | undefined): boolean => !p || !!p.propina_signed_at;
+
+/** "3 nóminas firmadas · 2 propinas firmadas" */
+export const firmadasTexto = (nominas: number, propinas: number) =>
+  `${nominas} ${nominas === 1 ? "nómina firmada" : "nóminas firmadas"} · ${propinas} ${propinas === 1 ? "propina firmada" : "propinas firmadas"}`;
 
 // --- Secciones ---
 
@@ -235,16 +246,16 @@ export function sectionFromParams(sp: { seccion?: string; tab?: string }): Secti
 
 // --- Equipo y PDF ---
 
-/** Sueldo mensual mas comun del area entre activos con sueldo (sin pago fijo); empate gana el primero. */
+/** Sueldo semanal mas comun del area entre activos con sueldo (sin pago fijo); empate gana el primero. */
 export function defaultSalary(staff: Person[], area: string): number | null {
   const counts = new Map<number, number>();
-  for (const p of staff) if (p.active && p.fixed_weekly === null && p.area === area) counts.set(p.monthly_salary, (counts.get(p.monthly_salary) ?? 0) + 1);
+  for (const p of staff) if (p.active && p.fixed_weekly === null && p.area === area) counts.set(p.weekly_salary, (counts.get(p.weekly_salary) ?? 0) + 1);
   let best: number | null = null;
   for (const [salary, n] of counts) if (best === null || n > counts.get(best)!) best = salary;
   return best;
 }
 
-export function nominaFileName(restaurant: string, weekIso: string, prefix: "Nomina" | "Recibos" | "Recibo" = "Nomina"): string {
+export function nominaFileName(restaurant: string, weekIso: string, prefix: "Nomina" | "Recibos" | "Recibo" | "Propinas" | "Propina" = "Nomina"): string {
   const d = new Date(`${weekIso}T00:00:00Z`);
   const month = cap(new Intl.DateTimeFormat("es-MX", { month: "long", timeZone: "UTC" }).format(d));
   const name = restaurant.normalize("NFD").replace(/\p{M}/gu, "").trim().replace(/\s+/g, "_");

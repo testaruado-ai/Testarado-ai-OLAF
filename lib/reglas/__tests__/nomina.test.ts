@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { expectedDays, restFraction, weekAttendance, weeklyPay } from "../nomina";
+import { expectedDays, restFraction, weekAttendance, weekAttendanceExact, weeklyPay } from "../nomina";
 
 // Semana lun..dom; el lunes cierra. `d` arma los dias: puntos y si le tocaba venir.
 const d = (points: number[], expected: boolean[]) => points.map((p, i) => ({ points: p, expected: expected[i] }));
@@ -61,12 +61,12 @@ describe("expectedDays", () => {
 });
 
 describe("weeklyPay", () => {
-  test("mensual: 7 asistencias = sueldo semanal", () => expect(weeklyPay({ monthly_salary: 10000, fixed_weekly: null }, 7)).toBe(2500));
+  test("semanal: 7 asistencias = sueldo semanal", () => expect(weeklyPay({ weekly_salary: 2500, fixed_weekly: null }, 7)).toBe(2500));
   test("con medio turno: igual que Olaf Herramientas ($10,000, 6.5 asistencias)", () =>
-    expect(weeklyPay({ monthly_salary: 10000, fixed_weekly: null }, 6.5)).toBe(2321.43));
-  test("fijo semanal", () => expect(weeklyPay({ monthly_salary: 0, fixed_weekly: 2500 }, 2)).toBe(2500));
-  test("fijo sin dias no paga", () => expect(weeklyPay({ monthly_salary: 0, fixed_weekly: 2500 }, 0)).toBe(0));
-  test("fijo con medio dia paga", () => expect(weeklyPay({ monthly_salary: 0, fixed_weekly: 2500 }, 0.5)).toBe(2500));
+    expect(weeklyPay({ weekly_salary: 2500, fixed_weekly: null }, 6.5)).toBe(2321.43));
+  test("fijo semanal", () => expect(weeklyPay({ weekly_salary: 0, fixed_weekly: 2500 }, 2)).toBe(2500));
+  test("fijo sin dias no paga", () => expect(weeklyPay({ weekly_salary: 0, fixed_weekly: 2500 }, 0)).toBe(0));
+  test("fijo con medio dia paga", () => expect(weeklyPay({ weekly_salary: 0, fixed_weekly: 2500 }, 0.5)).toBe(2500));
 });
 
 describe("restFraction", () => {
@@ -88,5 +88,21 @@ describe("weekAttendance con descanso", () => {
   test("dia de mas suma", () =>
     expect(weekAttendance([...[1, 1, 1, 1, 1, 1].map((points) => ({ points, expected: true })), { points: 1, expected: false }], false, 0, 1 / 6)).toBe(8));
   test("rest = 0 no cambia", () => expect(weekAttendance(six(0))).toBe(6));
-  test("pago 5.83", () => expect(weeklyPay({ monthly_salary: 15000, fixed_weekly: null }, 5.83)).toBe(3123.21));
+  test("pago 5.83", () => expect(weeklyPay({ weekly_salary: 3750, fixed_weekly: null }, 5.83)).toBe(3123.21));
+});
+
+describe("dinero exacto", () => {
+  const six = [{ points: 0, expected: true }, ...[1, 1, 1, 1, 1].map((points) => ({ points, expected: true })), { points: 0, expected: false }];
+  test("weeklyPay: sueldo semanal / 7 por asistencia", () => {
+    expect(weeklyPay({ weekly_salary: 3500, fixed_weekly: null }, 7)).toBe(3500);
+    expect(weeklyPay({ weekly_salary: 3500, fixed_weekly: null }, 1)).toBe(500);
+  });
+  test("weeklyPay: fijo", () => {
+    expect(weeklyPay({ weekly_salary: 3500, fixed_weekly: 2000 }, 3)).toBe(2000);
+    expect(weeklyPay({ weekly_salary: 3500, fixed_weekly: 2000 }, 0)).toBe(0);
+  });
+  test("weekAttendanceExact no redondea; weekAttendance si", () => {
+    expect(weekAttendanceExact(six, false, 0, 1 / 6)).toBeCloseTo(5.8333, 4);
+    expect(weekAttendance(six, false, 0, 1 / 6)).toBe(5.83);
+  });
 });

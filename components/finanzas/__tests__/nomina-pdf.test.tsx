@@ -13,7 +13,7 @@ registerPdfFonts(path.resolve(process.cwd(), "public/fonts"));
 const brand = { primary: "#504A2C", cream: "#E5E1D8", logo_url: null as string | null, address: "Liverpool 92, Ciudad de México", phone: "56 1307 5124", email: "contacto@olaf.mx" };
 const areas = ["cocina", "sala", "barra", "loza"];
 const people: Person[] = Array.from({ length: 12 }, (_, i) => ({
-  id: `p${i}`, name: `Persona Numero ${i + 1}`, area: areas[i % 4], monthly_salary: 9000, fixed_weekly: i === 11 ? 1500 : null, gets_tips: i % 4 !== 3, active: true, user_id: null, tip_offset: 0,
+  id: `p${i}`, name: `Persona Numero ${i + 1}`, area: areas[i % 4], weekly_salary: 2250, fixed_weekly: i === 11 ? 1500 : null, gets_tips: i % 4 !== 3, active: true, user_id: null, tip_offset: 0,
 }));
 const days = weekDays("2026-11-09");
 

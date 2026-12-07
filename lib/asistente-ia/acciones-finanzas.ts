@@ -1,4 +1,4 @@
-import { countableDays, fillFromShifts, pagoNomina, pagoPropina, pagoSemana, type PayRow } from "@/components/finanzas/cierre";
+import { countableDays, fillFromShifts, pagoNomina, pagoPropina, pagoSemana, propinaBloqueada, type PayRow } from "@/components/finanzas/cierre";
 import { isoWeekday, pointKey } from "@/components/finanzas/types";
 import { weekWhen } from "@/components/horarios/horario";
 import { CATEGORIAS_OMISION, descuadre, descuadreTexto, diasPermitidos, montoValido } from "@/lib/caja";
@@ -214,10 +214,10 @@ async function semanaPagar(ctx: Ctx, week: string, hoy: string) {
   const [sales, staff, att, shifts, paid, adj, desc] = await Promise.all([
     ctx.db.from("sales_days").select("day, cash, cash_tips, debit, credit, credit_tips, debit_tips").eq("restaurant_id", rid).in("day", days),
     // Sin filtrar por activo: quien se dio de baja pero tiene asistencia o pago esa semana sigue saliendo.
-    ctx.db.from("staff").select("id, name, area, monthly_salary, fixed_weekly, gets_tips, active, user_id, tip_offset").eq("restaurant_id", rid).order("name"),
+    ctx.db.from("staff").select("id, name, area, weekly_salary, fixed_weekly, gets_tips, active, user_id, tip_offset").eq("restaurant_id", rid).order("name"),
     ctx.db.from("attendance").select("staff_id, day, points").eq("restaurant_id", rid).in("day", days),
     ctx.db.from("shifts").select("staff_id, day").eq("restaurant_id", rid).in("day", days),
-    ctx.db.from("week_payments").select("staff_id, dias, puntos, nomina, propina, signed_at, propina_paid_at").eq("restaurant_id", rid).eq("week", week),
+    ctx.db.from("week_payments").select("staff_id, dias, puntos, nomina, propina, signed_at, propina_paid_at, propina_signed_at").eq("restaurant_id", rid).eq("week", week),
     ctx.db.from("attendance_adjust").select("staff_id, delta, tip_delta, total, tip_total").eq("restaurant_id", rid).eq("week", week),
     ctx.db.from("tip_deductions").select("amount").eq("restaurant_id", rid).eq("week", week),
   ]);
@@ -225,7 +225,7 @@ async function semanaPagar(ctx: Ctx, week: string, hoy: string) {
   const ajustes = leer(adj).data ?? [];
   const closed = (d: string) => cerrado(ctx, d);
   const s = pagoSemana({
-    staff: (leer(staff).data ?? []).map((p) => ({ ...p, monthly_salary: Number(p.monthly_salary), fixed_weekly: p.fixed_weekly === null ? null : Number(p.fixed_weekly), tip_offset: Number(p.tip_offset) })),
+    staff: (leer(staff).data ?? []).map((p) => ({ ...p, weekly_salary: Number(p.weekly_salary), fixed_weekly: p.fixed_weekly === null ? null : Number(p.fixed_weekly), tip_offset: Number(p.tip_offset) })),
     sales: ventas,
     points: Object.fromEntries((leer(att).data ?? []).map((a) => [pointKey(a.staff_id, a.day), Number(a.points)])),
     shifts: leer(shifts).data ?? [],
@@ -248,13 +248,13 @@ async function semanaPagar(ctx: Ctx, week: string, hoy: string) {
   return { ...s, days, sinVenta };
 }
 
-/** Como las casillas de Pagar: la nómina, si no está pagada; la propina, con la nómina pagada, sin firmar y sin propina pagada. */
-const pagable = (r: PayRow, nomina: boolean) => (nomina ? !r.paid : !!r.paid && !r.paid.propina_paid_at && !r.paid.signed_at);
+/** Como las casillas de Pagar: la nómina, si no está pagada; la propina, con la nómina pagada (firmada o no), sin propina pagada y con su recibo sin firmar. */
+const pagable = (r: PayRow, nomina: boolean) => (nomina ? !r.paid : !propinaBloqueada(r.paid) && !r.paid?.propina_paid_at);
 /** Lo que se guarda de cada persona; la tarjeta y el Sí lo calculan igual. */
 const pagoDe = (r: PayRow, nomina: boolean, s: { pool: number; totalPoints: number }, ahora: string): Record<string, unknown> =>
   nomina ? pagoNomina(r, s.pool, s.totalPoints, ahora) : { staff_id: r.person.id, ...pagoPropina(r, s.pool, s.totalPoints, ahora) };
 
-const NOMINA = ["dias", "puntos", "nomina", "propina", "sueldo_mensual", "bolsa", "puntos_total"];
+const NOMINA = ["dias", "puntos", "nomina", "propina", "sueldo_semanal", "bolsa", "puntos_total"];
 const PROPINA = ["propina", "bolsa", "puntos", "puntos_total"];
 const conNumeros = (x: unknown, campos: string[]): x is Record<string, unknown> & { staff_id: string } => {
   const o = obj(x);
@@ -304,7 +304,7 @@ export const PAGO: Accion = {
       };
     }
 
-    // Como la casilla de Propina: solo con la nómina pagada y sin firmar.
+    // Como la casilla de Propina: con la nómina pagada y el recibo de propina sin firmar.
     const pagar = filas.filter((r) => pagable(r, false));
     if (!pagar.length) return falla(filas.some((r) => !r.paid && r.propina > 0) ? `Primero hay que pagar la nómina ${de}.` : `No hay propina pendiente ${de}.`);
     const total = round2(pagar.reduce((a, r) => a + r.propinaHoy, 0));
@@ -353,8 +353,8 @@ export const PAGO: Accion = {
     const fallaron: string[] = [];
     for (const p of pagos) {
       const patch = { ...Object.fromEntries(PROPINA.map((k) => [k, p[k]])), propina_paid_at: ahora };
-      // Solo sin firmar y sin propina pagada: una tarjeta vieja no paga dos veces.
-      const r = await t().update(patch).eq("restaurant_id", rid).eq("week", week).eq("staff_id", p.staff_id).is("signed_at", null).is("propina_paid_at", null).select("staff_id");
+      // Solo con la propina sin firmar y sin pagar: una tarjeta vieja no paga dos veces.
+      const r = await t().update(patch).eq("restaurant_id", rid).eq("week", week).eq("staff_id", p.staff_id).is("propina_signed_at", null).is("propina_paid_at", null).select("staff_id");
       if (!cambio(r).ok) fallaron.push(nombre.get(p.staff_id) ?? "?");
     }
     if (!fallaron.length) return { ok: true };

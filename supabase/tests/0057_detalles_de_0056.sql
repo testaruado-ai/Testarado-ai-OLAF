@@ -1,3 +1,4 @@
+-- Desde 0063 la nómina se firma sin esperar la propina: los casos de "Podrás firmar cuando se pague tu propina" ya no aplican.
 -- Prueba de 0057. Corre en un do que termina en raise exception 'OK: ...': se deshace solo.
 -- Usa la semana del 6 de enero de 2020 (sin datos reales).
 -- 1. Sin INE cargada, lo que escriba el empleado queda como "no_se_ve / Falta su INE"; con INE se guarda lo que manda, sin modelo.

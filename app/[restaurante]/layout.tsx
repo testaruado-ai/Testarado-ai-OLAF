@@ -56,7 +56,8 @@ export default async function RestauranteLayout({
     // Solo el dueño aprueba cortes: a los demás no se les consulta nada.
     membership.role === "dueno" && restaurant.modules.includes("caja") ? supabase.from("cortes").select("id", { count: "exact", head: true }).eq("restaurant_id", restaurant.id).eq("estado", "pendiente") : null,
   ]);
-  const porFirmar = (recibos?.data ?? []).filter((r) => !r.signed_at && r.propina_pagada).length;
+  // Dos recibos por semana: la nómina sin firma, y la propina ya pagada (mayor que 0) sin firma.
+  const porFirmar = (recibos?.data ?? []).reduce((n, r) => n + (r.signed_at ? 0 : 1) + (r.propina_pagada && Number(r.propina) > 0 && !r.propina_signed_at ? 1 : 0), 0);
   const cortesPorAprobar = cortes?.count ?? 0;
   const badges = { buzon: porFirmar, caja: cortesPorAprobar };
   const campana = <Campana restaurantId={restaurant.id} initial={avisos ?? []} unread={sinLeer ?? 0} slug={restaurante} />;

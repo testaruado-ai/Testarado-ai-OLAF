@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectedDays } from "@/lib/reglas/nomina";
 import { cardFee, netPool, tipPool } from "@/lib/reglas/propinas";
 import { weekTotals } from "@/lib/reglas/ventas";
-import { payRows, weekPeople } from "@/components/finanzas/cierre";
+import { nominaBloqueada, payRows, weekPeople } from "@/components/finanzas/cierre";
 import { pointKey, type Person } from "@/components/finanzas/types";
 import { ACCIONES } from "../acciones";
 import { esDia } from "../ayudas";
@@ -187,9 +187,9 @@ describe("pago", () => {
   const DIAS = ["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29"];
   // Como llegan de Supabase: numeric a veces como texto.
   const staffDb = [
-    { id: "s1", name: "Ana", area: "sala", monthly_salary: "15000", fixed_weekly: null, gets_tips: true, active: true, user_id: null, tip_offset: "1" },
-    { id: "s2", name: "Luis", area: "cocina", monthly_salary: 12000, fixed_weekly: null, gets_tips: true, active: true, user_id: "u2", tip_offset: 0 },
-    { id: "s3", name: "Eva", area: "barra", monthly_salary: 0, fixed_weekly: "2500", gets_tips: false, active: true, user_id: null, tip_offset: 0 },
+    { id: "s1", name: "Ana", area: "sala", weekly_salary: "3750", fixed_weekly: null, gets_tips: true, active: true, user_id: null, tip_offset: "1" },
+    { id: "s2", name: "Luis", area: "cocina", weekly_salary: 3000, fixed_weekly: null, gets_tips: true, active: true, user_id: "u2", tip_offset: 0 },
+    { id: "s3", name: "Eva", area: "barra", weekly_salary: 0, fixed_weekly: "2500", gets_tips: false, active: true, user_id: null, tip_offset: 0 },
   ];
   const att = [
     { staff_id: "s1", day: "2026-11-24", points: 1 }, { staff_id: "s1", day: "2026-11-25", points: "0.5" }, { staff_id: "s1", day: "2026-11-26", points: 1 },
@@ -205,7 +205,7 @@ describe("pago", () => {
 
   /** Lo que calcula la pantalla (page.tsx + finanzas-board.tsx) con los mismos datos, ya convertidos. */
   function pantalla(paid: Parameters<typeof payRows>[0]["paid"] = []) {
-    const staff: Person[] = staffDb.map((p) => ({ ...p, monthly_salary: Number(p.monthly_salary), fixed_weekly: p.fixed_weekly === null ? null : Number(p.fixed_weekly), tip_offset: Number(p.tip_offset) }));
+    const staff: Person[] = staffDb.map((p) => ({ ...p, weekly_salary: Number(p.weekly_salary), fixed_weekly: p.fixed_weekly === null ? null : Number(p.fixed_weekly), tip_offset: Number(p.tip_offset) }));
     const points = Object.fromEntries(att.map((a) => [pointKey(a.staff_id, a.day), Number(a.points)]));
     const sales = Object.fromEntries(ventas.map((s) => [s.day, { day: s.day, cash: Number(s.cash), cash_tips: Number(s.cash_tips), debit: Number(s.debit), credit: Number(s.credit) }]));
     // Como la pantalla: la bolsa sale del ingreso (venta y propinas) menos la comisión de Ajustes (2.49 % si no hay otra).
@@ -263,7 +263,7 @@ describe("pago", () => {
     const ana = p.rows.find((x) => x.person.id === "s1")!;
     expect(filas[0]).toEqual({
       restaurant_id: "r1", week: "2026-11-23", staff_id: "s1", pago_fijo: false, dias: ana.days, puntos: ana.points, nomina: ana.nomina, propina: ana.propina,
-      sueldo_mensual: 15000, bolsa: p.pool, puntos_total: p.totalPoints, propina_paid_at: null,
+      sueldo_semanal: 3750, bolsa: p.pool, puntos_total: p.totalPoints, propina_paid_at: null,
     });
     // Eva no recibe propina: su propina queda pagada con la hora del Sí.
     expect(filas.find((f) => f.staff_id === "s3")?.propina_paid_at).toBe("2026-11-27T19:00:00.000Z");
@@ -283,10 +283,10 @@ describe("pago", () => {
     expect(llamo(b.db, "upsert")).toEqual([]);
   });
 
-  it("propina: solo con nómina pagada y sin firmar; montos de hoy", async () => {
+  it("propina: con la nómina pagada (aunque esté firmada) y la propina sin firmar; montos de hoy", async () => {
     const paid = [
-      { staff_id: "s1", dias: 3, puntos: 3, nomina: 1000, propina: 1, signed_at: null, propina_paid_at: null },
-      { staff_id: "s2", dias: 3, puntos: 3, nomina: 900, propina: 1, signed_at: "2026-11-29T10:00:00Z", propina_paid_at: null },
+      { staff_id: "s1", dias: 3, puntos: 3, nomina: 1000, propina: 1, signed_at: "2026-11-29T10:00:00Z", propina_paid_at: null, propina_signed_at: null },
+      { staff_id: "s2", dias: 3, puntos: 3, nomina: 900, propina: 1, signed_at: "2026-11-29T10:00:00Z", propina_paid_at: null, propina_signed_at: "2026-12-01T10:00:00Z" },
     ];
     const { ctx } = armar(resp(paid));
     const r = await ACCIONES.pago.proponer(ctx, { que: "propina", semana: "2026-11-23", persona: "" });
@@ -303,21 +303,22 @@ describe("pago", () => {
     expect(await ACCIONES.pago.proponer(armar(resp()).ctx, { que: "propina", semana: "2026-11-23", persona: "" })).toMatchObject({ ok: false, mensaje: expect.stringContaining("Primero hay que pagar la nómina") });
   });
 
-  const nominaPagada = ["s1", "s2"].map((staff_id) => ({ staff_id, dias: 3, puntos: 3, nomina: 1000, propina: 1, signed_at: null, propina_paid_at: null }));
+  // La nómina de Luis ya está firmada: eso no frena la propina, solo la firma de la propina.
+  const nominaPagada = ["s1", "s2"].map((staff_id) => ({ staff_id, dias: 3, puntos: 3, nomina: 1000, propina: 1, signed_at: staff_id === "s2" ? "2026-11-29T10:00:00Z" : null, propina_paid_at: null, propina_signed_at: null }));
   const propuestaPropina = async () => {
     const r = await ACCIONES.pago.proponer(armar(resp(nominaPagada)).ctx, { que: "propina", semana: "2026-11-23", persona: "" });
     if (!r.ok) throw new Error("sin propuesta");
     return r.propuesta.datos as { que: string; week: string; pagos: Record<string, unknown>[] };
   };
 
-  it("ejecutar propina actualiza solo sin firmar y sin propina pagada", async () => {
+  it("ejecutar propina actualiza solo con la propina sin firmar y sin pagar", async () => {
     const datos = await propuestaPropina();
     expect(datos.pagos.map((p) => p.staff_id)).toEqual(["s1", "s2"]);
     const { db, ctx } = armar({ ...resp(), week_payments: [{ data: nominaPagada }, { data: [{ staff_id: "s1" }] }] });
     expect(await ACCIONES.pago.ejecutar(ctx, datos)).toEqual({ ok: true });
     const p = datos.pagos[0];
     expect(llamo(db, "update")[0].args[0]).toEqual({ propina: p.propina, bolsa: p.bolsa, puntos: p.puntos, puntos_total: p.puntos_total, propina_paid_at: "2026-11-27T18:00:00.000Z" });
-    expect(llamo(db, "is").map((l) => l.args)).toEqual([["signed_at", null], ["propina_paid_at", null], ["signed_at", null], ["propina_paid_at", null]]);
+    expect(llamo(db, "is").map((l) => l.args)).toEqual([["propina_signed_at", null], ["propina_paid_at", null], ["propina_signed_at", null], ["propina_paid_at", null]]);
     expect(await ACCIONES.pago.ejecutar(ctx, { ...datos, pagos: [{ staff_id: "s1", propina: "500" }] })).toEqual({ ok: false });
   });
 
@@ -340,6 +341,19 @@ describe("pago", () => {
     // Nadie: el fallo de siempre.
     const nadie = armar({ ...resp(), week_payments: [{ data: nominaPagada }, { data: [] }] });
     expect(await ACCIONES.pago.ejecutar(nadie.ctx, datos)).toEqual({ ok: false });
+  });
+
+  // Candados por recibo
+  const paid = (o: object) => ({ staff_id: "s1", dias: 3, puntos: 3, nomina: 1000, propina: 1, signed_at: null, propina_paid_at: null, propina_signed_at: null, ...o });
+  it("quitar el pago de nómina no se puede con cualquiera de las dos firmas", () => {
+    expect(nominaBloqueada(null)).toBe(false);
+    expect(nominaBloqueada(paid({}))).toBe(false);
+    expect(nominaBloqueada(paid({ signed_at: "2026-11-29T10:00:00Z" }))).toBe(true);
+    expect(nominaBloqueada(paid({ propina_signed_at: "2026-12-01T10:00:00Z" }))).toBe(true);
+  });
+  it("la propina firmada ya no se paga ni se corrige", async () => {
+    const firmada = paid({ propina_signed_at: "2026-12-01T10:00:00Z" });
+    expect(await ACCIONES.pago.proponer(armar(resp([firmada])).ctx, { que: "propina", semana: "2026-11-23", persona: "Ana" })).toMatchObject({ ok: false });
   });
 });
 

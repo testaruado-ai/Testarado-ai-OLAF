@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  bolsaLine, countableDays, defaultSalary, defaultWeek, prevElapsed, fillFromShifts, nominaFileName, pagoNomina, pagoPropina, pagoSemana, payRows, payTotals, saleAlertText, saleAlerts,
+  bolsaLine, countableDays, firmadasTexto, defaultSalary, defaultWeek, prevElapsed, fillFromShifts, nominaFileName, pagoNomina, pagoPropina, pagoSemana, payRows, payTotals, saleAlertText, saleAlerts,
   scheduleDiffs, sectionFromParams, sectionToOpen, stepTone, weekPeople, type Paid, type PayRow,
 } from "../cierre";
 import { expectedDays } from "@/lib/reglas/nomina";
@@ -11,7 +11,7 @@ import { pointKey, type Person } from "../types";
 const semana = ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15"];
 const sale = (day: string, cash: number) => ({ day, cash, cash_tips: 0, debit: 0, credit: 0 });
 const person = (id: string, o: Partial<Person> = {}): Person => ({
-  id, name: id, area: "sala", monthly_salary: 15000, fixed_weekly: null, gets_tips: true, active: true, user_id: null, tip_offset: 0, ...o,
+  id, name: id, area: "sala", weekly_salary: 3750, fixed_weekly: null, gets_tips: true, active: true, user_id: null, tip_offset: 0, ...o,
 });
 
 describe("semaforo", () => {
@@ -140,7 +140,7 @@ describe("payRows", () => {
     expect(rows[0]).toMatchObject({ propina: 50, propinaHoy: 1000 });
   });
   test("sueldo distinto no dispara now", () => {
-    const { rows } = payRows({ expected: () => true, ...two(5), people: [person("a", { monthly_salary: 20000 }), person("b")], paid: [paid] });
+    const { rows } = payRows({ expected: () => true, ...two(5), people: [person("a", { weekly_salary: 5000 }), person("b")], paid: [paid] });
     expect(rows[0].now).toBeNull();
     expect(rows[0].nomina).toBe(2142.86);
   });
@@ -150,7 +150,7 @@ describe("payRows", () => {
     expect(rows[0].now).not.toBeNull();
   });
   test("pago fijo pagado: mismo total no dispara now aunque cambien los dias", () => {
-    const e = person("e", { fixed_weekly: 2500, gets_tips: false, monthly_salary: 0 });
+    const e = person("e", { fixed_weekly: 2500, gets_tips: false, weekly_salary: 0 });
     const { rows } = payRows({ expected: () => true, people: [e], points: pts("e", 4), days: semana, pool, paid: [{ staff_id: "e", dias: 3, puntos: 0, nomina: 2500, propina: 0 }] });
     expect(rows[0]).toMatchObject({ total: 2500, now: null });
   });
@@ -162,7 +162,7 @@ describe("payRows", () => {
   test("sin pago ni monto no sale", () =>
     expect(payRows({ expected: () => true, people: [person("a")], points: {}, days: semana, pool, paid: [] }).rows).toEqual([]));
   test("pago fijo sin propina", () => {
-    const e = person("e", { fixed_weekly: 2500, gets_tips: false, monthly_salary: 0 });
+    const e = person("e", { fixed_weekly: 2500, gets_tips: false, weekly_salary: 0 });
     const { rows, totalPoints } = payRows({ expected: () => true, people: [e, person("a")], points: { ...pts("e", 3), ...pts("a", 2) }, days: semana, pool, paid: [] });
     expect(rows[0]).toMatchObject({ nomina: 2500, propina: 0, points: 0, days: 3 });
     expect(totalPoints).toBe(2);
@@ -215,13 +215,23 @@ describe("payTotals", () => {
       { ...base, person: person("a"), days: 5, nomina: 100, propina: 10, propinaHoy: 10, total: 110, paid: { staff_id: "a", dias: 5, puntos: 0, nomina: 100, propina: 10 } },
       { ...base, person: person("b"), days: 5, nomina: 200, propina: 20, propinaHoy: 20, total: 220, paid: null },
     ];
-    expect(payTotals(rows)).toEqual({ nomina: 300, propina: 30, total: 330, paid: 1, payable: 2, propinaPaid: 0, propinaPayable: 2, signed: 0 });
+    expect(payTotals(rows)).toEqual({ nomina: 300, propina: 30, total: 330, paid: 1, payable: 2, propinaPaid: 0, propinaPayable: 2, signed: 0, propinaSigned: 0 });
   });
   test("cuenta los recibos firmados", () => {
     const paid = (id: string, signed_at: string | null) => ({ staff_id: id, dias: 5, puntos: 0, nomina: 100, propina: 0, signed_at });
     const row = (id: string, p: ReturnType<typeof paid> | null): PayRow => ({ person: person(id), days: 5, points: 0, nomina: 100, propina: 0, propinaHoy: 0, total: 100, paid: p, now: null });
     const rows = [row("a", paid("a", "2026-11-16T16:42:00Z")), row("b", paid("b", null)), row("c", null)];
     expect(payTotals(rows).signed).toBe(1);
+  });
+  test("nómina firmada y las dos firmadas: signed 2, propinaSigned 1", () => {
+    const paid = (id: string, propina_signed_at: string | null) => ({ staff_id: id, dias: 5, puntos: 0, nomina: 100, propina: 0, signed_at: "2026-11-16T16:42:00Z", propina_signed_at });
+    const row = (id: string, p: ReturnType<typeof paid>): PayRow => ({ person: person(id), days: 5, points: 0, nomina: 100, propina: 0, propinaHoy: 0, total: 100, paid: p, now: null });
+    const t = payTotals([row("a", paid("a", null)), row("b", paid("b", "2026-11-18T09:10:00Z"))]);
+    expect([t.signed, t.propinaSigned]).toEqual([2, 1]);
+  });
+  test("textos de firmadas", () => {
+    expect(firmadasTexto(3, 2)).toBe("3 nóminas firmadas · 2 propinas firmadas");
+    expect(firmadasTexto(1, 1)).toBe("1 nómina firmada · 1 propina firmada");
   });
 });
 
@@ -241,21 +251,34 @@ describe("secciones", () => {
   });
 });
 
+describe("payRows: dinero exacto", () => {
+  const e = (puntos: number[], extra: object = {}) =>
+    payRows({
+      expected: Object.assign((_: string, d: string) => d !== semana[0], { turnos: () => 6 }), rest: 1 / 6, pool: 0, paid: [], days: semana,
+      people: [person("a", { weekly_salary: 3500, gets_tips: false })], points: Object.fromEntries(puntos.map((p, i) => [pointKey("a", semana[i]), p])), ...extra,
+    }).rows[0];
+  test("semana completa", () => expect(e([0, 1, 1, 1, 1, 1, 1])).toMatchObject({ days: 7, nomina: 3500 }));
+  test("una falta", () => expect(e([0, 0, 1, 1, 1, 1, 1])).toMatchObject({ days: 5.83, nomina: 2916.67 }));
+  test("un medio turno", () => expect(e([0, 0.5, 1, 1, 1, 1, 1])).toMatchObject({ days: 6.42, nomina: 3208.33 }));
+  test("dos faltas", () => expect(e([0, 0, 0, 1, 1, 1, 1])).toMatchObject({ days: 4.67, nomina: 2333.33 }));
+  test("numero fijo del dueño", () => expect(e([0, 0, 1, 1, 1, 1, 1], { fijo: { a: 6.5 } })).toMatchObject({ nomina: 3250 }));
+});
+
 describe("equipo y pdf", () => {
   test("defaultSalary", () => {
-    const staff = [person("a"), person("b"), person("c", { monthly_salary: 16000 })];
-    expect(defaultSalary(staff, "sala")).toBe(15000);
+    const staff = [person("a"), person("b"), person("c", { weekly_salary: 4000 })];
+    expect(defaultSalary(staff, "sala")).toBe(3750);
     expect(defaultSalary(staff, "cocina")).toBeNull();
   });
   test("defaultSalary ignora pago fijo y bajas", () => {
     const staff = [
-      person("e1", { area: "cocina", monthly_salary: 0, fixed_weekly: 3000 }),
-      person("e2", { area: "cocina", monthly_salary: 0, fixed_weekly: 2500 }),
-      person("c", { area: "cocina", monthly_salary: 12000 }),
-      person("x1", { area: "cocina", monthly_salary: 9000, active: false }),
-      person("x2", { area: "cocina", monthly_salary: 9000, active: false }),
+      person("e1", { area: "cocina", weekly_salary: 0, fixed_weekly: 3000 }),
+      person("e2", { area: "cocina", weekly_salary: 0, fixed_weekly: 2500 }),
+      person("c", { area: "cocina", weekly_salary: 3000 }),
+      person("x1", { area: "cocina", weekly_salary: 2250, active: false }),
+      person("x2", { area: "cocina", weekly_salary: 2250, active: false }),
     ];
-    expect(defaultSalary(staff, "cocina")).toBe(12000);
+    expect(defaultSalary(staff, "cocina")).toBe(3000);
     expect(defaultSalary([staff[0]], "cocina")).toBeNull();
   });
   test("nominaFileName", () => {
@@ -274,7 +297,7 @@ describe("payRows con número fijo: lo que Andrés escribe queda tal cual (llama
   test("asistencias fijas: no se mueven con el cálculo ni con el ±", () => {
     const r = payRows({ ...base, ajuste: { a: 1 }, fijo: { a: 6 } });
     expect(r.asistencias.a).toBe(6);
-    expect(r.rows[0].nomina).toBe(3214.29); // 15000 / 28 × 6
+    expect(r.rows[0].nomina).toBe(3214.29); // 3750 ÷ 7 × 6
     expect(r.puntos.a).toBe(6); // los puntos salen de las asistencias fijas
   });
   test("0 fijo es un valor (no paga), no 'sin fijar'", () => {
@@ -328,7 +351,7 @@ describe("payTotals propina", () => {
 
 describe("pagoSemana, pagoNomina y pagoPropina", () => {
   // Datos de una semana con de todo: lunes cerrado, pago fijo, ajuste, descuento, un pagado y venta faltante.
-  const staff = [person("a", { tip_offset: 1 }), person("b", { area: "cocina", monthly_salary: 12000 }), person("e", { fixed_weekly: 2500, gets_tips: false, monthly_salary: 0 }), person("x", { active: false })];
+  const staff = [person("a", { tip_offset: 1 }), person("b", { area: "cocina", weekly_salary: 3000 }), person("e", { fixed_weekly: 2500, gets_tips: false, weekly_salary: 0 }), person("x", { active: false })];
   const ventas = [sale("2026-11-10", 20000), { ...sale("2026-11-11", 18000), debit: 4000, credit: 1500 }, sale("2026-11-12", 0)];
   const points = { [pointKey("a", semana[1])]: 1, [pointKey("a", semana[2])]: 0.5, [pointKey("b", semana[1])]: 1, [pointKey("e", semana[2])]: 1 };
   const shifts = [{ staff_id: "a", day: semana[1] }, { staff_id: "a", day: semana[2] }, { staff_id: "a", day: semana[3] }];
@@ -354,7 +377,7 @@ describe("pagoSemana, pagoNomina y pagoPropina", () => {
     const a = rows.find((r) => r.person.id === "a")!;
     expect(pagoNomina(a, pool, totalPoints, "T")).toEqual({
       staff_id: "a", dias: a.days, puntos: a.points, nomina: a.nomina, propina: a.propina,
-      sueldo_mensual: 15000, pago_fijo: false, bolsa: pool, puntos_total: totalPoints, propina_paid_at: null,
+      sueldo_semanal: 3750, pago_fijo: false, bolsa: pool, puntos_total: totalPoints, propina_paid_at: null,
     });
     expect(pagoNomina({ ...a, propina: 0, points: 0 }, pool, totalPoints, "T").propina_paid_at).toBe("T");
     // Con puntos y la bolsa todavía en $0 (aún no entra la venta) se deja abierta: antes quedaba sellada en $0 y sin casilla.

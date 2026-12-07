@@ -30,10 +30,10 @@ export default async function Page({ params, searchParams }: {
   const respuestas = await Promise.all([
     supabase.from("sales_days").select("day, cash, cash_tips, debit, credit, credit_tips, debit_tips, bebidas").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
     // Sin filtrar por activo: quien se dio de baja pero tiene asistencia o pago esa semana sigue saliendo.
-    supabase.from("staff").select("id, name, apellido_paterno, apellido_materno, area, monthly_salary, fixed_weekly, gets_tips, active, user_id, tip_offset").eq("restaurant_id", rid).order("name"),
+    supabase.from("staff").select("id, name, apellido_paterno, apellido_materno, area, weekly_salary, fixed_weekly, gets_tips, active, user_id, tip_offset").eq("restaurant_id", rid).order("name"),
     supabase.from("attendance").select("staff_id, day, points, source").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
     supabase.from("shifts").select("staff_id, day, starts_at").eq("restaurant_id", rid).in("day", [...prevDays, ...days]),
-    supabase.from("week_payments").select("staff_id, week, dias, puntos, nomina, propina, sueldo_mensual, pago_fijo, bolsa, puntos_total, signed_at, signed_name, propina_paid_at, signed_firma").eq("restaurant_id", rid).in("week", [week, prev]),
+    supabase.from("week_payments").select("staff_id, week, dias, puntos, nomina, propina, sueldo_semanal, pago_fijo, bolsa, puntos_total, signed_at, signed_name, propina_paid_at, signed_firma, propina_signed_at, propina_signed_name, propina_signed_firma").eq("restaurant_id", rid).in("week", [week, prev]),
     supabase.from("attendance_adjust").select("staff_id, week, delta, tip_delta, total, tip_total").eq("restaurant_id", rid).in("week", [week, prev]),
     // Ordenadas por hora: las reglas de avisos suponen marcas en orden.
     supabase.from("attendance_marks").select("staff_id, day, kind, at, result, distance_m").eq("restaurant_id", rid).in("day", days).order("at"),
@@ -58,7 +58,8 @@ export default async function Page({ params, searchParams }: {
   const fijos = (w: string, col: "total" | "tip_total") => Object.fromEntries((adj ?? []).filter((a) => a.week === w && a[col] != null).map((a) => [a.staff_id, Number(a[col])]));
   const toPaid = (p: NonNullable<typeof paid>[number]) => ({
     staff_id: p.staff_id, dias: Number(p.dias), puntos: Number(p.puntos), nomina: Number(p.nomina), propina: Number(p.propina),
-    sueldo_mensual: num(p.sueldo_mensual), pago_fijo: p.pago_fijo, bolsa: num(p.bolsa), puntos_total: num(p.puntos_total), signed_at: p.signed_at, signed_name: p.signed_name, signed_firma: p.signed_firma, propina_paid_at: p.propina_paid_at,
+    sueldo_semanal: num(p.sueldo_semanal), pago_fijo: p.pago_fijo, bolsa: num(p.bolsa), puntos_total: num(p.puntos_total), signed_at: p.signed_at, signed_name: p.signed_name, signed_firma: p.signed_firma, propina_paid_at: p.propina_paid_at,
+    propina_signed_at: p.propina_signed_at, propina_signed_name: p.propina_signed_name, propina_signed_firma: p.propina_signed_firma,
   });
 
   const descuentos = (w: string) => (desc ?? []).filter((d) => d.week === w).map((d) => ({ id: d.id, amount: Number(d.amount), note: d.note }));
@@ -76,7 +77,7 @@ export default async function Page({ params, searchParams }: {
         week={week}
         today={today}
         initialSection={sectionFromParams(sp)}
-        staff={(staff ?? []).map((p) => ({ ...p, monthly_salary: Number(p.monthly_salary), fixed_weekly: p.fixed_weekly === null ? null : Number(p.fixed_weekly), tip_offset: Number(p.tip_offset) }))}
+        staff={(staff ?? []).map((p) => ({ ...p, weekly_salary: Number(p.weekly_salary), fixed_weekly: p.fixed_weekly === null ? null : Number(p.fixed_weekly), tip_offset: Number(p.tip_offset) }))}
         sales={(sales ?? []).filter((s) => days.includes(s.day)).map(toSale)}
         prevSales={(sales ?? []).filter((s) => prevDays.includes(s.day)).map(toSale)}
         points={points}

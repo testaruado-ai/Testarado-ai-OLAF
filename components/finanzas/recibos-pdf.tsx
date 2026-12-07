@@ -1,18 +1,17 @@
 import { Circle, Document, G, Image as PdfImage, Page, Path, StyleSheet, Svg, Text, View, pdf } from "@react-pdf/renderer";
-import { money, num } from "@/lib/format";
+import { money } from "@/lib/format";
 import { registerPdfFonts } from "@/lib/pdf-fonts";
 import { conLetra } from "@/lib/reglas/letra";
 import type { Brand } from "@/lib/tenant";
 import { weekWhen } from "../horarios/horario";
 import { weekDays } from "@/lib/reglas/semana";
 import { nominaFileName } from "./cierre";
-import { desglose, firmadoTexto, recibiTexto, type Estado, type Fiscal, type ReciboData } from "./recibo";
+import { CONCEPTO, claveRecibo, TITULO, firmadoTexto, recibiTexto, semanaDe, type Estado, type Fiscal, type ReciboData } from "./recibo";
 
 export type RecibosPdfProps = { restaurant: string; brand: Brand; recibos: ReciboData[]; fiscal?: Fiscal };
 
 const INK = "#1F1D18";
 const MUTED = "#6B6860";
-const HAIR = "#DDD9CF";
 // Carta vertical: 736 pt utiles entre margenes, dos recibos de media hoja cada uno.
 const HALF = 368;
 
@@ -42,13 +41,7 @@ const s = StyleSheet.create({
   weekNum: { fontSize: 7.5, marginTop: 1 },
   semanaRow: { flexDirection: "row", alignItems: "flex-end", marginTop: 3, marginBottom: 8 },
   legend: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
-  detalle: { fontSize: 7.5, color: MUTED, marginTop: 3 },
-  blocks: { flexDirection: "row" },
-  block: { flexGrow: 1, flexBasis: 0, borderWidth: 0.5, borderColor: HAIR, borderRadius: 4, padding: 7 },
-  blockHead: { flexDirection: "row", justifyContent: "space-between", fontWeight: 600, fontSize: 9.5, marginBottom: 3 },
-  blockLine: { fontSize: 7.5, color: MUTED, lineHeight: 1.35 },
-  total: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 8, paddingVertical: 7, paddingHorizontal: 9, borderRadius: 4 },
-  suma: { fontSize: 8, color: MUTED, marginTop: 2 },
+  total: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 4, paddingVertical: 7, paddingHorizontal: 9, borderRadius: 4 },
   totalAmount: { fontWeight: 600, fontSize: 15, textAlign: "right" },
   letter: { marginTop: 2, fontSize: 7, color: MUTED, textAlign: "right" },
   text: { marginTop: 7, fontSize: 8.5, lineHeight: 1.4 },
@@ -94,9 +87,7 @@ function Dot({ estado, color }: { estado: Estado; color: string }) {
 function Recibo({ r, restaurant, brand, cut, fiscal }: { r: ReciboData; restaurant: string; brand: Brand; cut: boolean; fiscal?: Fiscal }) {
   const letterhead = [brand.address, brand.phone, brand.email].filter(Boolean).join(" · ");
   const when = weekWhen(weekDays(r.week));
-  const d = desglose(r);
-  const bloques: [string, number, string[]][] = [["Sueldo de la semana", r.nomina, d.sueldo]];
-  if (d.propina) bloques.push(["Propina de la semana", r.propina, d.propina]);
+  const semana = semanaDe(r);
 
   return (
     <View style={[s.recibo, cut ? s.cut : {}]} wrap={false}>
@@ -106,7 +97,7 @@ function Recibo({ r, restaurant, brand, cut, fiscal }: { r: ReciboData; restaura
           {letterhead ? <Text style={s.letterhead}>{letterhead}</Text> : null}
         </View>
         <View style={s.docBox}>
-          <Text style={[s.kicker, { color: brand.primary }]}>RECIBO DE NÓMINA Y PROPINAS</Text>
+          <Text style={[s.kicker, { color: brand.primary }]}>{TITULO[r.tipo]}</Text>
           <Text style={s.when}>{cap(when)}</Text>
           {fiscal?.razon_social ? <Text style={s.fiscal}>{fiscal.razon_social}</Text> : null}
           {fiscal?.rfc ? <Text style={[s.fiscal, { marginTop: 1 }]}>{`RFC ${fiscal.rfc}`}</Text> : null}
@@ -118,7 +109,6 @@ function Recibo({ r, restaurant, brand, cut, fiscal }: { r: ReciboData; restaura
           [
             ["NOMBRE", r.nombre],
             ["ÁREA", r.area ? cap(r.area) : "—"],
-            [r.pagoFijo ? "DÍAS TRABAJADOS" : "ASISTENCIAS", num(r.dias)],
           ] as const
         ).map(([k, v]) => (
           <View key={k} style={s.field}>
@@ -127,12 +117,12 @@ function Recibo({ r, restaurant, brand, cut, fiscal }: { r: ReciboData; restaura
           </View>
         ))}
       </View>
-      {d.semana ? (
+      {semana ? (
         <View>
           <Text style={s.label}>TU SEMANA</Text>
           <View style={s.semanaRow}>
             <View style={{ flexDirection: "row" }}>
-              {d.semana.map(({ day, estado }) => (
+              {semana.map(({ day, estado }) => (
                 <View key={day} style={s.weekCol}>
                   <Text style={s.weekDay}>{weekday(day)}</Text>
                   <Text style={s.weekNum}>{Number(day.slice(8))}</Text>
@@ -149,32 +139,15 @@ function Recibo({ r, restaurant, brand, cut, fiscal }: { r: ReciboData; restaura
                   </View>
                 ))}
               </View>
-              {d.detalle ? <Text style={s.detalle}>{d.detalle}</Text> : null}
             </View>
           </View>
         </View>
       ) : null}
-      <View style={s.blocks}>
-        {bloques.map(([titulo, monto, lineas], i) => (
-          <View key={titulo} style={[s.block, i > 0 ? { marginLeft: 8 } : {}]}>
-            <View style={s.blockHead}>
-              <Text>{titulo}</Text>
-              <Text>{money(monto)}</Text>
-            </View>
-            {lineas.map((l) => (
-              <Text key={l} style={s.blockLine}>{l}</Text>
-            ))}
-          </View>
-        ))}
-      </View>
       <View style={[s.total, { backgroundColor: brand.cream }]}>
-        <View>
-          <Text style={[s.kicker, { color: brand.primary }]}>TOTAL A RECIBIR ESTA SEMANA</Text>
-          {d.suma ? <Text style={s.suma}>{d.suma}</Text> : null}
-        </View>
+        <Text style={[s.kicker, { color: brand.primary }]}>{CONCEPTO[r.tipo]}</Text>
         <View style={{ alignItems: "flex-end" }}>
-          <Text style={s.totalAmount}>{money(r.total)}</Text>
-          <Text style={s.letter}>{`(${conLetra(r.total)})`}</Text>
+          <Text style={s.totalAmount}>{money(r.monto)}</Text>
+          <Text style={s.letter}>{`(${conLetra(r.monto)})`}</Text>
         </View>
       </View>
       <Text style={s.text}>{recibiTexto(r, restaurant, when, fiscal)}</Text>
@@ -207,10 +180,10 @@ function Recibo({ r, restaurant, brand, cut, fiscal }: { r: ReciboData; restaura
 export function RecibosPdf({ restaurant, brand, recibos, fiscal }: RecibosPdfProps) {
   const when = weekWhen(weekDays(recibos[0].week));
   return (
-    <Document title={`Recibos de nómina y propinas – ${restaurant} – ${when}`} author={restaurant}>
+    <Document title={`${recibos[0].tipo === "propina" ? "Recibos de propina" : "Recibos de nómina"} – ${restaurant} – ${when}`} author={restaurant}>
       <Page size="LETTER" style={s.page}>
         {recibos.map((r, i) => (
-          <Recibo key={r.id} r={r} restaurant={restaurant} brand={brand} cut={i % 2 === 1} fiscal={fiscal} />
+          <Recibo key={claveRecibo(r)} r={r} restaurant={restaurant} brand={brand} cut={i % 2 === 1} fiscal={fiscal} />
         ))}
       </Page>
     </Document>
@@ -223,6 +196,7 @@ export async function recibosPdfFile(props: RecibosPdfProps): Promise<File> {
   const blob = await pdf(<RecibosPdf {...props} />).toBlob();
   const [one] = props.recibos;
   // Un solo recibo es de la persona: lleva su nombre; varios, el del restaurante.
-  const name = props.recibos.length === 1 ? nominaFileName(one.nombre, one.week, "Recibo") : nominaFileName(props.restaurant, one.week, "Recibos");
+  const propina = one.tipo === "propina";
+  const name = props.recibos.length === 1 ? nominaFileName(one.nombre, one.week, propina ? "Propina" : "Recibo") : nominaFileName(props.restaurant, one.week, propina ? "Propinas" : "Recibos");
   return new File([blob], name, { type: "application/pdf" });
 }
