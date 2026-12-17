@@ -128,7 +128,7 @@ function WineHead({ w, step, onUse, onEdit, busy, status }: { w: Wine; step: num
   );
 }
 
-export function WineTable({ restaurantId, wines, step, canEdit, isOwner }: { restaurantId: string; wines: Wine[]; step: number; canEdit: boolean; isOwner: boolean }) {
+export function WineTable({ restaurantId, wines, proveedores, step, canEdit, isOwner }: { restaurantId: string; wines: Wine[]; proveedores: { id: string; name: string }[]; step: number; canEdit: boolean; isOwner: boolean }) {
   const router = useRouter();
   // `editing` se conserva al cerrar: el titulo no cambia durante la animacion de salida.
   const [editing, setEditing] = useState<Wine | null>(null);
@@ -411,7 +411,7 @@ export function WineTable({ restaurantId, wines, step, canEdit, isOwner }: { res
           </div>
         </>
       )}
-      {canEdit && <VinoDialog restaurantId={restaurantId} wine={editing} wines={list} isOwner={isOwner} open={editOpen} onOpenChange={setEditOpen} />}
+      {canEdit && <VinoDialog restaurantId={restaurantId} wine={editing} wines={list} proveedores={proveedores} isOwner={isOwner} open={editOpen} onOpenChange={setEditOpen} />}
     </div>
   );
 }

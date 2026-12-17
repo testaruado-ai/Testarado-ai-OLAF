@@ -39,7 +39,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
       <PageHeader title="Vinos" subtitle={`${wines.length} etiquetas · ${wines.filter((w) => w.on_list).length} en carta`}
         actions={
           <div className="flex flex-wrap gap-2">
-            {canEdit && <AgregarVino restaurantId={restaurant.id} wines={wines} isOwner={membership.role === "dueno"} />}
+            {canEdit && <AgregarVino restaurantId={restaurant.id} wines={wines} proveedores={sup ?? []} isOwner={membership.role === "dueno"} />}
             {canEdit && <SubirFactura restaurantId={restaurant.id} slug={restaurant.slug} vinos={wines} proveedores={sup ?? []} />}
           </div>
         }
@@ -56,7 +56,7 @@ export default async function Page({ params }: { params: Promise<{ restaurante: 
           </TabsTrigger>
         </TabsList>
         <TabsContent value="catalogo" keepMounted>
-          <WineTable restaurantId={restaurant.id} wines={wines} step={restaurant.settings.wine_rounding_step} canEdit={canEdit} isOwner={membership.role === "dueno"} />
+          <WineTable restaurantId={restaurant.id} wines={wines} proveedores={sup ?? []} step={restaurant.settings.wine_rounding_step} canEdit={canEdit} isOwner={membership.role === "dueno"} />
         </TabsContent>
         <TabsContent value="pedido">
           <WineOrder

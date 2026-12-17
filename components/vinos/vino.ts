@@ -25,6 +25,13 @@ export function validarPrecios(
   return { ok: true, value: { cost, bottle_price_override, glass_price } };
 }
 
+/** Proveedor más común entre los vinos; si ninguno tiene, el primero de la lista (o "" sin proveedores). */
+export function proveedorComun(vinos: { supplier_id: string | null }[], proveedores: { id: string }[]): string {
+  const cuenta = new Map<string, number>();
+  for (const v of vinos) if (v.supplier_id) cuenta.set(v.supplier_id, (cuenta.get(v.supplier_id) ?? 0) + 1);
+  return [...cuenta].sort((a, b) => b[1] - a[1])[0]?.[0] ?? proveedores[0]?.id ?? "";
+}
+
 const clave = (s: string | null) => (s ?? "").trim().toLocaleLowerCase("es");
 
 /** `otros`: los demás vinos (sin el que se edita). */

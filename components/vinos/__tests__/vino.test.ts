@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { juntarStock, partesStock, validarPrecios, validarVino } from "../vino";
+import { juntarStock, partesStock, proveedorComun, validarPrecios, validarVino } from "../vino";
 
 describe("validarPrecios", () => {
   it.each(["0", "0.00"])("rechaza %s: la carta saldría en $0.00", (cero) => {
@@ -54,5 +54,16 @@ describe("vino válido", () => {
     expect(validarVino({ color: "tinto", name: "barolo", winery: "ODDERO", grape: "" }, otros)).toEqual({ ok: false, error: "Ya existe." });
     expect(validarVino({ color: "tinto", name: "barolo", winery: "Otra", grape: "" }, otros).ok).toBe(true);
     expect(validarVino({ color: "", name: "Rosso", winery: "", grape: "" }, [{ name: "rosso", winery: null }])).toEqual({ ok: false, error: "Ya existe." });
+  });
+});
+
+describe("proveedorComun", () => {
+  const provs = [{ id: "a" }, { id: "tm" }];
+  it("elige el proveedor con más vinos e ignora los vinos sin proveedor", () => {
+    expect(proveedorComun([{ supplier_id: "tm" }, { supplier_id: null }, { supplier_id: "tm" }, { supplier_id: "a" }], provs)).toBe("tm");
+  });
+  it("sin vinos con proveedor usa el primero de la lista, y sin lista queda vacío", () => {
+    expect(proveedorComun([{ supplier_id: null }], provs)).toBe("a");
+    expect(proveedorComun([], [])).toBe("");
   });
 });
